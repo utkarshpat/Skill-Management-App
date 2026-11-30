@@ -336,6 +336,25 @@ test('open assistant removes request actions after workspace access changes', as
   assert.doesNotMatch(document.body.textContent!, /Preview request draft|Check request progress/);
 });
 
+test('a refreshed workspace revision updates actions without reopening the chat', async () => {
+  grants = true;
+  const widget = (accessRevision: number) => (
+    <MemoryRouter>
+      <AssistantWidget accessRevision={accessRevision} />
+      <LocationProbe />
+    </MemoryRouter>
+  );
+  view = await render(widget(7));
+  await click('Open AI assistant');
+  await replyWith('request_draft');
+  assert.match(document.body.textContent!, /Preview request draft/);
+
+  grants = false;
+  await view.update(widget(8));
+  assert.doesNotMatch(document.body.textContent!, /Preview request draft|Check request progress/);
+  assert.match(document.body.textContent!, /Open Requests to review the current request status/);
+});
+
 test('assistant announcement action requires publishing access and rechecks it on click', async () => {
   await mount();
   artifact = {

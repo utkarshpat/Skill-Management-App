@@ -48,14 +48,21 @@ const statusLabels = {
   DECLINED: 'Declined',
 };
 
-export function CertificationRecommendations({ sentOnly = false }: { sentOnly?: boolean }) {
+export function CertificationRecommendations({
+  sentOnly = false,
+  receivedOnly = false,
+}: {
+  sentOnly?: boolean;
+  receivedOnly?: boolean;
+}) {
   const [params, setParams] = useSearchParams();
   const sendIntent = useRef(new WriteIntent());
   const responseOperation = useRef<AbortController | undefined>(undefined);
   const [responseError, setResponseError] = useState('');
   const [responseRecheck, setResponseRecheck] = useState(false);
   const focused = params.get('type') === 'skills' ? '' : (params.get('recommendation') ?? '');
-  const view = sentOnly || params.get('direction') === 'sent' ? 'sent' : 'received';
+  const view =
+    !receivedOnly && (sentOnly || params.get('direction') === 'sent') ? 'sent' : 'received';
   const [loadedFeed, setFeed] = useState<{ key: string; value: Feed }>();
   const [recipientLoading, setRecipientLoading] = useState(true);
   const [people, setPeople] = useState<Person[]>([]);
@@ -418,7 +425,7 @@ export function CertificationRecommendations({ sentOnly = false }: { sentOnly?: 
           </button>
         )}
       </header>
-      {!sentOnly && feed?.canSend && (
+      {!sentOnly && !receivedOnly && feed?.canSend && (
         <nav className="recommendation-tabs" aria-label="Recommendation direction">
           <button
             className="secondary-button"

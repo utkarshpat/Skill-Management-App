@@ -2,6 +2,75 @@ import { test, expect, fixture, ids } from './browser-fixture';
 import { claims, certificates } from './workforce-data';
 import { commonLevels } from '../apps/web/src/proficiency';
 import type { Page } from '@playwright/test';
+
+test('a received certification recommendation link works without portfolio access', async ({
+  page,
+}) => {
+  await fixture(page, { role: 'employee' });
+  await page.route('**/api/workspace', route =>
+    route.fulfill({
+      json: {
+        person: { id: ids.person, displayName: 'Employee', employeeCode: '100', roles: [] },
+        capabilities: {
+          ownProfile: true,
+          certifications: false,
+          receivedCertificationRecommendations: true,
+        },
+        upcoming: [],
+        authentication: 'microsoft',
+      },
+    }),
+  );
+  const recommendation = '88888888-8888-4888-8888-000000000099';
+  const requested: string[] = [];
+  await page.route('**/api/certification-recommendations?**', route => {
+    const params = new URL(route.request().url()).searchParams;
+    requested.push(params.get('view') ?? '', params.get('id') ?? '');
+    return route.fulfill({
+      json: {
+        items: [
+          {
+            id: recommendation,
+            revision: 1,
+            personId: ids.person,
+            personName: 'Employee',
+            employeeCode: '100',
+            senderName: 'Manager',
+            certificationName: 'Cloud Architect',
+            provider: 'Example',
+            category: 'Cloud',
+            reason: 'Build cloud architecture skills.',
+            credentialUrl: '',
+            status: 'PENDING',
+            response: '',
+            canRespond: false,
+            updatedAt: '2026-11-30T10:00:00Z',
+          },
+        ],
+        total: 1,
+        page: 1,
+        pageSize: 25,
+        canSend: false,
+      },
+    });
+  });
+  const portfolioReads: string[] = [];
+  await page.route('**/api/certifications?**', route => {
+    portfolioReads.push(route.request().url());
+    return route.fulfill({ status: 403 });
+  });
+  await page.goto('/certifications?tab=recommendations&recommendation=' + recommendation);
+  await expect(page.getByRole('dialog', { name: 'Cloud Architect' })).toBeVisible();
+  await expect.poll(() => requested).toEqual(['received', recommendation]);
+  expect(portfolioReads).toEqual([]);
+
+  await page.goto('/certifications');
+  await expect(page.getByRole('heading', { name: 'Access is not assigned' })).toBeVisible();
+  await page.goto('/certifications?tab=recommendations&direction=sent');
+  await expect(page.getByRole('heading', { name: 'Access is not assigned' })).toBeVisible();
+  expect(requested).toEqual(['received', recommendation]);
+});
+
 const submission = '88888888-8888-4888-8888-000000000001';
 const submitted = {
   id: submission,

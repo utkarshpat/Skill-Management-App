@@ -40,7 +40,7 @@ interface ChatMessage {
   peopleSearch?: { query: PeopleQuery };
 }
 type SkillHandoff = { id?: string; name: string; description: string; intent: 'draft' | 'submit' };
-export function AssistantWidget() {
+export function AssistantWidget({ accessRevision }: { accessRevision?: number } = {}) {
   const navigate = useNavigate(),
     location = useLocation();
   const [arrivingReply, setArrivingReply] = useState<ChatMessage>();
@@ -445,7 +445,7 @@ export function AssistantWidget() {
       window.removeEventListener('workspace-access-updated', refreshNavigation);
       controller?.abort();
     };
-  }, [open, location.pathname, location.search]);
+  }, [open, location.pathname, location.search, accessRevision]);
   async function action(
     destination: string,
     kind: 'open_page' | 'review_own_skill',

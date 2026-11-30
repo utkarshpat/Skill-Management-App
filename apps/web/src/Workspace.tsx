@@ -22,6 +22,11 @@ const SkillReviews = lazy(() =>
 const CapabilityPortfolio = lazy(() =>
   import('./CapabilityPortfolio').then(module => ({ default: module.CapabilityPortfolio })),
 );
+const CertificationRecommendations = lazy(() =>
+  import('./certifications/CertificationRecommendations').then(module => ({
+    default: module.CertificationRecommendations,
+  })),
+);
 const Announcements = lazy(() =>
   import('./Announcements').then(module => ({ default: module.Announcements })),
 );
@@ -59,6 +64,7 @@ export interface WorkspaceState {
     requests?: boolean;
     requestProfileCorrection?: boolean;
     certifications?: boolean;
+    receivedCertificationRecommendations?: boolean;
     businessOperations?: boolean;
     businessAdministration?: boolean;
     amendments?: boolean;
@@ -188,11 +194,18 @@ export function Workspace({
   sidebarItems.sort(
     (left, right) => orderedSections.indexOf(left.id) - orderedSections.indexOf(right.id),
   );
+  const certificateParams = new URLSearchParams(routeSearch);
+  const receivedRecommendationsOnly =
+    view === 'certifications' &&
+    !state?.capabilities.certifications &&
+    state?.capabilities.receivedCertificationRecommendations === true &&
+    certificateParams.get('tab') === 'recommendations' &&
+    certificateParams.get('direction') !== 'sent';
   const permitted =
     view === 'overview' ||
     (view === 'announcements' && Boolean(state?.capabilities.ownProfile)) ||
     (view === 'certifications'
-      ? Boolean(state?.capabilities.certifications)
+      ? Boolean(state?.capabilities.certifications || receivedRecommendationsOnly)
       : view === 'my-skills'
         ? Boolean(state?.capabilities.ownSkills)
         : view === 'skills'
@@ -268,9 +281,12 @@ export function Workspace({
       {analytics}
       {view === 'overview' && <Dashboard />}
       {view === 'profile' && <PersonalProfile workspace={state} />}
-      {(view === 'my-skills' || view === 'certifications') && (
-        <CapabilityPortfolio workspace={state} actionsContainer={pageActions} />
-      )}
+      {(view === 'my-skills' || view === 'certifications') &&
+        (receivedRecommendationsOnly ? (
+          <CertificationRecommendations receivedOnly />
+        ) : (
+          <CapabilityPortfolio workspace={state} actionsContainer={pageActions} />
+        ))}
       {view === 'requests' && <Requests actionsContainer={pageActions} />}
       {view === 'learning' && <Learning actionsContainer={pageActions} />}
       {view === 'skill-reviews' && (

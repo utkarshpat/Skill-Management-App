@@ -207,6 +207,17 @@ test('workspace exposes each template module only when its effective availabilit
   viewer.business = { ...viewer.business, learningEnabled: false, requestsEnabled: true };
   assert.equal(workspaceFor(current, viewer).capabilities.learning, false);
   assert.equal(workspaceFor(current, viewer).capabilities.requests, true);
+  viewer.business.employeePermissions = ['profile.view', 'learning.view'];
+  assert.equal(workspaceFor(current, viewer).capabilities.certifications, false);
+  assert.equal(
+    workspaceFor(current, viewer).capabilities.receivedCertificationRecommendations,
+    true,
+  );
+  viewer.overrides.push({ permission: 'learning.view', effect: 'DENY', scope: 'OWN' });
+  assert.equal(
+    workspaceFor(current, viewer).capabilities.receivedCertificationRecommendations,
+    false,
+  );
 });
 
 test('employee permission edits preserve required profile and change only the baseline grant', () => {

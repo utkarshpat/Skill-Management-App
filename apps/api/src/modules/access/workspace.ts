@@ -5,7 +5,7 @@ import {
   type LocalPerson,
 } from './local-access-store.js';
 import { templateFeatureAvailable } from './business-policy.js';
-import { effectiveAccess } from './effective-access.js';
+import { canUseCertificationRecommendations, effectiveAccess } from './effective-access.js';
 
 // Navigation describes effective authority; it never grants that authority.
 // Future workflows remain explicitly unavailable until their services exist.
@@ -50,6 +50,8 @@ export function workspaceFor(state: LocalAccessState, person: LocalPerson) {
       ownProfile,
       ownSkills,
       certifications: ownSkills,
+      receivedCertificationRecommendations:
+        ownProfile && canUseCertificationRecommendations(state, person, 'view'),
       learning: learning && can(state, person, 'learning.view', true),
       claimSkills:
         ownSkills && can(state, person, 'skill.claim', true) && can(state, person, 'skill.view'),

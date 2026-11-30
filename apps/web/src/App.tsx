@@ -373,7 +373,7 @@ export function App() {
             workspaceContext={workspace}
           />
           <Suspense fallback={null}>
-            <AssistantWidget />
+            <AssistantWidget accessRevision={workspace?.businessPolicyRevision} />
           </Suspense>
         </Suspense>
         {recovery}
@@ -391,7 +391,7 @@ export function App() {
       >
         <Workspace initialWorkspace={workspace} />
         <Suspense fallback={null}>
-          <AssistantWidget />
+          <AssistantWidget accessRevision={workspace?.businessPolicyRevision} />
         </Suspense>
       </Suspense>
       {recovery}
