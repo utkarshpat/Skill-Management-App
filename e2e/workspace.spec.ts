@@ -45,9 +45,17 @@ for (const role of ['employee', 'manager', 'admin'] as const) {
     const employment = page.getByRole('heading', { name: 'Business role' }).locator('xpath=../..');
     const completeness = page.getByRole('region', { name: 'Profile completeness' });
     await expect(completeness).toContainText('5 of 6 required fields complete.');
-    const organizationBox = (await organization.boundingBox())!;
-    const employmentBox = (await employment.boundingBox())!;
-    const completenessBox = (await completeness.boundingBox())!;
+    // The profile entrance translates the whole page. Read all cards in one
+    // browser frame so their relative positions share the same animation offset.
+    const [organizationBox, employmentBox, completenessBox] = await organization
+      .or(employment)
+      .or(completeness)
+      .evaluateAll(cards =>
+        cards.map(card => {
+          const { x, y, width, height } = card.getBoundingClientRect();
+          return { x, y, width, height };
+        }),
+      );
     expect(completenessBox.y).toBeGreaterThan(employmentBox.y + employmentBox.height);
     if (page.viewportSize()!.width > 850) {
       expect(Math.abs(employmentBox.y - organizationBox.y)).toBeLessThan(1);
