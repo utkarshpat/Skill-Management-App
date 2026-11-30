@@ -16,7 +16,7 @@ export function CertificatePdfPreview({ url, fileName }: { url: string; fileName
       ]);
       if (closed) return;
       pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
-      loading = pdfjs.getDocument({ url });
+      loading = pdfjs.getDocument({ url, enableXfa: false, maxImageSize: 16_000_000 });
       const document = await loading.promise;
       if (closed) return;
       const page = await document.getPage(1);
@@ -29,7 +29,11 @@ export function CertificatePdfPreview({ url, fileName }: { url: string; fileName
       const element = canvas.current;
       element.width = Math.ceil(viewport.width);
       element.height = Math.ceil(viewport.height);
-      rendering = page.render({ canvas: element, viewport });
+      rendering = page.render({
+        canvas: element,
+        viewport,
+        annotationMode: pdfjs.AnnotationMode.DISABLE,
+      });
       await rendering.promise;
       if (!closed) setState({ url, loading: false, error: '', pages: document.numPages });
     })().catch(() => {
@@ -37,7 +41,7 @@ export function CertificatePdfPreview({ url, fileName }: { url: string; fileName
         setState({
           url,
           loading: false,
-          error: 'Preview could not be loaded. Use View certificate or Download.',
+          error: 'Preview could not be loaded. Use Download to save the original file.',
           pages: 0,
         });
     });

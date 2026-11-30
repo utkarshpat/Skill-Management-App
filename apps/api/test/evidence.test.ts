@@ -31,8 +31,10 @@ test('dense images use the certificate allowance and compress to the skill WebP 
 test('certificate attachments allow validated PDF, DOCX and text, while images stay compressed', async () => {
   const document = await PDFDocument.create();
   document.addPage();
+  document.setAuthor('Certificate issuer');
+  const originalPdf = Buffer.from(await document.save());
   const pdf = await prepareCertificateFile(
-    Buffer.from(await document.save()),
+    originalPdf,
     'application/pdf',
     '../../private\r\nname.pdf',
   );
@@ -40,6 +42,7 @@ test('certificate attachments allow validated PDF, DOCX and text, while images s
   assert.equal(pdf.fileName, '.._.._private__name.pdf');
   assert.equal(pdf.width, null);
   assert.equal(pdf.data.toString('ascii', 0, 5), '%PDF-');
+  assert.deepEqual(pdf.data, originalPdf);
   const docx = await prepareCertificateFile(
       Buffer.from(
         zipSync({
@@ -78,6 +81,37 @@ test('certificate attachments allow validated PDF, DOCX and text, while images s
   await assert.rejects(
     prepareCertificateFile(Buffer.alloc(5 * 1024 * 1024 + 1), 'application/pdf', 'large.pdf'),
     /up to 5 MB/,
+  );
+});
+
+test('PDF evidence rejects document actions and embedded files', async () => {
+  const document = await PDFDocument.create();
+  const page = document.addPage();
+  document.catalog.set(PDFName.of('OpenAction'), document.context.obj([page.ref, 'Fit']));
+  const passive = Buffer.from(await document.save());
+  assert.deepEqual(
+    (await prepareCertificateFile(passive, 'application/pdf', 'passive.pdf')).data,
+    passive,
+  );
+
+  const extraActions = document.context.register(document.context.obj({}));
+  page.node.set(PDFName.of('AA'), extraActions);
+  const withActions = Buffer.from(await document.save());
+  await assert.rejects(
+    prepareCertificateFile(withActions, 'application/pdf', 'actions.pdf'),
+    /active actions, embedded files or dynamic forms/,
+  );
+  await assert.rejects(
+    prepareSkillEvidence(withActions, 'application/pdf', 'actions.pdf'),
+    /active actions, embedded files or dynamic forms/,
+  );
+
+  page.node.delete(PDFName.of('AA'));
+  await document.attach(Buffer.from('Verifier reference'), 'reference.txt');
+  const withAttachment = Buffer.from(await document.save());
+  await assert.rejects(
+    prepareCertificateFile(withAttachment, 'application/pdf', 'attachment.pdf'),
+    /active actions, embedded files or dynamic forms/,
   );
 });
 test('Evidence compression validates decoded image, limits dimensions and strips metadata', async () => {

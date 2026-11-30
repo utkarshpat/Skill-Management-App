@@ -20,7 +20,7 @@ export function CertificateFilePreview({
 }) {
   const image = mimeType.startsWith('image/');
   const pdf = mimeType === 'application/pdf';
-  const canOpen = image || pdf || mimeType === 'text/plain';
+  const canOpen = image || mimeType === 'text/plain';
   const hasVisualPreview = image || pdf;
 
   return (
@@ -77,7 +77,7 @@ export function CertificateFilePreview({
       ) : (
         <FileText size={32} aria-hidden="true" />
       )}
-      {!canOpen && (
+      {!canOpen && !pdf && (
         <p className="cert-help">Download this document to view it in Word or a compatible app.</p>
       )}
     </div>

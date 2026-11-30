@@ -1,7 +1,73 @@
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
-import { PDFDocument } from 'pdf-lib';
+import { PDFArray, PDFDict, PDFDocument, PDFName, PDFStream, type PDFObject } from 'pdf-lib';
 import { unzipSync } from 'fflate';
 import { XMLValidator, XMLParser } from 'fast-xml-parser';
+
+export class UnsupportedPdfContentError extends Error {
+  constructor() {
+    super('PDFs with active actions, embedded files or dynamic forms are not supported.');
+  }
+}
+
+const blockedPdfKeys = new Set([
+  'AA',
+  'JavaScript',
+  'JS',
+  'EmbeddedFiles',
+  'EF',
+  'RF',
+  'AF',
+  'XFA',
+  'RichMediaContent',
+  'RichMediaSettings',
+]);
+const blockedPdfTypes = new Set([
+  'JavaScript',
+  'Launch',
+  'GoToR',
+  'GoToE',
+  'GoToDp',
+  'SubmitForm',
+  'ImportData',
+  'Rendition',
+  'Movie',
+  'Sound',
+  'RichMediaExecute',
+  'EmbeddedFile',
+  'FileAttachment',
+  'RichMedia',
+  'Screen',
+  '3D',
+  'PS',
+]);
+
+function checkPdfContent(pdf: PDFDocument) {
+  const openAction = pdf.catalog.lookup(PDFName.of('OpenAction'));
+  // Ordinary page destinations can be opened without executing a PDF action.
+  if (openAction !== undefined && !(openAction instanceof PDFArray))
+    throw new UnsupportedPdfContentError();
+  const pending: PDFObject[] = pdf.context.enumerateIndirectObjects().map(([, value]) => value);
+  while (pending.length) {
+    const value = pending.pop();
+    const dict = value instanceof PDFStream ? value.dict : value;
+    if (dict instanceof PDFDict) {
+      for (const [key, child] of dict.entries()) {
+        const name = key.decodeText();
+        const isType = name === 'S' || name === 'Type' || name === 'Subtype';
+        const resolved = isType ? pdf.context.lookup(child) : undefined;
+        if (
+          blockedPdfKeys.has(name) ||
+          (value instanceof PDFStream && name === 'F') ||
+          (resolved instanceof PDFName && blockedPdfTypes.has(resolved.decodeText()))
+        )
+          throw new UnsupportedPdfContentError();
+        pending.push(child);
+      }
+    } else if (dict instanceof PDFArray) {
+      for (let i = 0; i < dict.size(); i++) pending.push(dict.get(i));
+    }
+  }
+}
 
 // Parse untrusted documents off the request thread with a time and heap budget.
 export function validateCertificateDocument(data: Buffer, mimeType: string): Promise<void> {
@@ -20,8 +86,14 @@ export function validateCertificateDocument(data: Buffer, mimeType: string): Pro
       if (error) reject(error);
       else resolve();
     };
-    worker.once('message', valid =>
-      finish(valid === true ? undefined : new Error('Invalid document.')),
+    worker.once('message', result =>
+      finish(
+        result === true
+          ? undefined
+          : result === 'unsupported-pdf-content'
+            ? new UnsupportedPdfContentError()
+            : new Error('Invalid document.'),
+      ),
     );
     worker.once('error', error =>
       finish(error instanceof Error ? error : new Error(String(error))),
@@ -40,6 +112,7 @@ async function validate(data: Buffer, mimeType: string) {
       throw Error();
     const pdf = await PDFDocument.load(data, { throwOnInvalidObject: true, updateMetadata: false });
     if (pdf.isEncrypted || pdf.getPageCount() < 1 || pdf.getPageCount() > 1000) throw Error();
+    checkPdfContent(pdf);
     pdf.getPages().forEach(page => {
       const size = page.getSize();
       if (!(size.width > 0 && size.height > 0)) throw Error();
@@ -99,6 +172,9 @@ async function validate(data: Buffer, mimeType: string) {
 if (!isMainThread) {
   validate(Buffer.from(workerData.data), workerData.mimeType).then(
     () => parentPort!.postMessage(true),
-    () => parentPort!.postMessage(false),
+    error =>
+      parentPort!.postMessage(
+        error instanceof UnsupportedPdfContentError ? 'unsupported-pdf-content' : false,
+      ),
   );
 }

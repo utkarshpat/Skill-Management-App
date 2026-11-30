@@ -1,6 +1,6 @@
 import sql from 'mssql';
 import sharp from 'sharp';
-import { validateCertificateDocument } from './certificate-document.js';
+import { UnsupportedPdfContentError, validateCertificateDocument } from './certificate-document.js';
 import { BlobServiceClient } from '@azure/storage-blob';
 import { withRuntimeDatabase } from '../../shared/database.js';
 import { AccessError } from '../../shared/errors.js';
@@ -129,7 +129,8 @@ async function prepareFile(
   } else if (mimeType === 'application/pdf') {
     try {
       await validateCertificateDocument(source, mimeType);
-    } catch {
+    } catch (error) {
+      if (error instanceof UnsupportedPdfContentError) throw new AccessError(400, error.message);
       throw new AccessError(400, 'This file is not a valid, readable PDF.');
     }
   } else if (mimeType === 'text/plain') {

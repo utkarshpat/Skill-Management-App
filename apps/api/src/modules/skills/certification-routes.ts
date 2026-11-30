@@ -270,6 +270,11 @@ export function registerCertificationRoutes(
       const data = await c.images.image(c.actor, c.id, imageId);
       await imageContext(res, c.id);
       res.setHeader('X-Content-Type-Options', 'nosniff').type(metadata.mimeType ?? 'image/webp');
+      if (metadata.mimeType === 'application/pdf')
+        res.setHeader(
+          'Content-Disposition',
+          `attachment; filename="certificate.pdf"; filename*=UTF-8''${encodeURIComponent(metadata.fileName ?? 'certificate.pdf')}`,
+        );
       await streamPrivateFile(res, data);
     } catch (e) {
       if (e instanceof AccessError) res.status(e.status).json({ error: { message: e.message } });

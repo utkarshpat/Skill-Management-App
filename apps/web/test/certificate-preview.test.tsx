@@ -38,7 +38,7 @@ test('a URL allocated during cancellation is immediately released', async () => 
   );
   assert.deepEqual(released, ['blob:file']);
 });
-test('DOCX downloads retain filenames; PDF/image previews retain their open action', () => {
+test('PDF uses a canvas and download, while DOCX downloads and images open separately', () => {
   const word = renderToStaticMarkup(
     <CertificateFilePreview
       url="blob:file"
@@ -52,7 +52,7 @@ test('DOCX downloads retain filenames; PDF/image previews retain their open acti
   const pdf = renderToStaticMarkup(
     <CertificateFilePreview url="blob:file" mimeType="application/pdf" fileName="credential.pdf" />,
   );
-  assert.match(pdf, /View certificate/);
+  assert.doesNotMatch(pdf, /target="_blank"|<iframe|View certificate/);
   assert.match(pdf, /First page of credential.pdf/);
   assert.match(pdf, /download="credential.pdf"/);
   const image = renderToStaticMarkup(
