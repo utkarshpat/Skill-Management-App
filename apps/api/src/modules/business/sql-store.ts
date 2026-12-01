@@ -198,8 +198,16 @@ export class SqlBusinessStore implements BusinessStore {
     const { revision, scopes, ...result } = await this.execute<
       Result & Pick<BusinessContext, 'revision' | 'scopes'>
     >(actor, 'dbo.BusinessDomainExperience', query);
-    assertBusinessScope({ revision, scopes: scopes ?? [] }, await this.context(actor));
-    return normalizeBusinessCollections(result, ['rows']);
+    const current = await this.context(actor);
+    assertBusinessScope({ revision, scopes: scopes ?? [] }, current);
+    return {
+      ...normalizeBusinessCollections(result, ['rows']),
+      asOf: /(?:Z|[+-]\d\d:\d\d)$/i.test(result.asOf) ? result.asOf : result.asOf + 'Z',
+      scopeLabel: query.scopeId
+        ? current.scopes.find(scope => scope.id === query.scopeId)?.label
+        : 'All authorized scopes',
+      hierarchyLabel: current.hierarchy?.find(item => item.id === query.hierarchyId)?.name,
+    };
   }
   async peopleSearch(actor: string, query: PeopleSearchQuery, exporting = false) {
     const result = await this.execute<PeopleSearchResult>(

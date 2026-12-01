@@ -1082,7 +1082,13 @@ test('business AI produces only human-review drafts and never invokes writes', a
 });
 
 test('business AI keeps analytics totals within context and aborts when the authorized revision changes', async () => {
-  for (const mode of ['reuse', 'revision change', 'aggregate fallback', 'filtered page']) {
+  for (const mode of [
+    'reuse',
+    'revision change',
+    'aggregate fallback',
+    'filtered page',
+    'domain page',
+  ]) {
     const s = state();
     const access: AccessStore = {
       snapshot: () => structuredClone(s),
@@ -1099,6 +1105,25 @@ test('business AI keeps analytics totals within context and aborts when the auth
     }));
     const business: BusinessStore = {
       context: async () => context(),
+      domainExperience: async (id, query) => {
+        reads++;
+        assert.equal(mode, 'domain page');
+        assert.equal(id, actor);
+        assert.equal(query.scopeId, scope);
+        assert.equal(query.hierarchyId, person);
+        assert.equal(query.industry, 'Healthcare');
+        assert.equal(query.skillType, 'FUNCTIONAL');
+        assert.equal(query.vendor, 'Oracle');
+        assert.equal(query.minMonths, 36);
+        return {
+          rows: [],
+          total: 0,
+          page: 1,
+          pageSize: 25,
+          asOf: context().asOf,
+          scopeLabel: 'Project A',
+        };
+      },
       dashboard: async (_actor, query) => {
         reads++;
         if (mode === 'filtered page') {
@@ -1139,15 +1164,21 @@ test('business AI keeps analytics totals within context and aborts when the auth
         name: 'synthetic',
         complete: async (messages, tools) => {
           rounds++;
-          if (mode === 'filtered page') {
+          if (mode === 'filtered page' || mode === 'domain page') {
             assert.equal(tools.length, 0);
             const facts = messages[0].content
               .split('Analytics data: ')[1]
               .split('\nEffective capability')[0];
             const result = JSON.parse(facts);
-            assert.equal(result.total, dashboard().total);
             assert.equal(result.scopeLabel, 'Project A');
-            assert.equal(result.filters.issuer, 'Oracle');
+            if (mode === 'domain page') {
+              assert.equal(result.total, 0);
+              assert.equal(result.filters.skillType, 'FUNCTIONAL');
+              assert.match(messages[0].content, /employee and work domain/);
+            } else {
+              assert.equal(result.total, dashboard().total);
+              assert.equal(result.filters.issuer, 'Oracle');
+            }
             return { content: 'Here are the authorized filtered totals.', calls: [] };
           }
           if (rounds > 1) {
@@ -1193,23 +1224,37 @@ test('business AI keeps analytics totals within context and aborts when the auth
     );
     const reply = service.chat(
       actor,
-      mode === 'filtered page'
+      mode === 'domain page'
         ? {
-            message: 'Summarize the records matching my current Analytics filters.',
-            currentPage: '/business?view=records',
+            message: 'Summarize the approved domain experience in my current Analytics view.',
+            currentPage: '/business?view=domain-experience',
             analyticsFilters: {
+              view: 'domain-experience',
               scopeId: scope,
               hierarchyId: person,
-              dataset: 'certifications',
-              issuer: 'Oracle',
-              validity: 'EXPIRED',
-              status: 'APPROVED',
-              search: 'Aditi',
-              from: '2026-10-01',
-              to: '2026-11-01',
+              industry: 'Healthcare',
+              skillType: 'FUNCTIONAL',
+              vendor: 'Oracle',
+              minMonths: '36',
             },
           }
-        : { messages: [{ role: 'user', content: 'Summarize business analytics' }] },
+        : mode === 'filtered page'
+          ? {
+              message: 'Summarize the records matching my current Analytics filters.',
+              currentPage: '/business?view=records',
+              analyticsFilters: {
+                scopeId: scope,
+                hierarchyId: person,
+                dataset: 'certifications',
+                issuer: 'Oracle',
+                validity: 'EXPIRED',
+                status: 'APPROVED',
+                search: 'Aditi',
+                from: '2026-10-01',
+                to: '2026-11-01',
+              },
+            }
+          : { messages: [{ role: 'user', content: 'Summarize business analytics' }] },
     );
     if (mode === 'revision change') await assert.rejects(reply, { status: 403 });
     else await reply;

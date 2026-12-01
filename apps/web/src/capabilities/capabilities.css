@@ -30,6 +30,13 @@
   align-items: center;
   gap: 8px;
 }
+.cap-skill-controls {
+  display: grid;
+  gap: 8px;
+  flex-shrink: 0;
+  max-width: 100%;
+  margin-bottom: 12px;
+}
 .cap-final-grid > section > .cap-step-actions {
   justify-content: space-between;
   margin-bottom: 12px;

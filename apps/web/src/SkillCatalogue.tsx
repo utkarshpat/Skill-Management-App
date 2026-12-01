@@ -24,11 +24,13 @@ export function SkillCatalogue({
   onChanged,
   amendmentsAllowed = false,
   experienceCatalogueAllowed = false,
+  experienceRequestsAllowed = false,
 }: {
   actionsContainer: HTMLElement | null;
   onChanged?: () => void;
   amendmentsAllowed?: boolean;
   experienceCatalogueAllowed?: boolean;
+  experienceRequestsAllowed?: boolean;
 }) {
   const [params, setParams] = useSearchParams();
   const amendments =
@@ -140,6 +142,8 @@ export function SkillCatalogue({
           </div>
         ) : context ? (
           <CatalogueAmendments
+            experienceCatalogueAllowed={experienceCatalogueAllowed}
+            experienceRequestsAllowed={experienceRequestsAllowed}
             key={certifications ? 'certifications' : 'amendments'}
             certifications={certifications}
             context={context}
@@ -161,9 +165,13 @@ export function SkillCatalogue({
 function CatalogueAmendments({
   certifications,
   context,
+  experienceCatalogueAllowed,
+  experienceRequestsAllowed,
 }: {
   certifications: boolean;
   context: BusinessContext;
+  experienceCatalogueAllowed: boolean;
+  experienceRequestsAllowed: boolean;
 }) {
   const [workbookRevision, setWorkbookRevision] = useState(0);
   return (
@@ -180,6 +188,8 @@ function CatalogueAmendments({
         context={context}
         view="amendments"
         catalogueMode={certifications}
+        experienceCatalogueAllowed={experienceCatalogueAllowed}
+        experienceRequestsAllowed={experienceRequestsAllowed}
       />
     </div>
   );
@@ -247,6 +257,7 @@ function SkillDefinitions({
   const [state, setState] = useState<State>(),
     [search, setSearch] = useState(''),
     [status, setStatus] = useState(''),
+    [skillType, setSkillType] = useState(''),
     [page, setPage] = useState(1),
     [attempt, setAttempt] = useState(0);
   const [draft, setDraft] = useState<Skill>(),
@@ -257,7 +268,12 @@ function SkillDefinitions({
     [busy, setBusy] = useState(false);
   const nameInput = useRef<HTMLInputElement>(null);
   const [editorPage, setEditorPage] = useState(0);
-  const query = () => new URLSearchParams({ search, status, page: String(page) }).toString();
+  const query = new URLSearchParams({
+    search,
+    status,
+    page: String(page),
+    ...(skillType ? { skillType } : {}),
+  }).toString();
   const requestedSearch = useRef(search);
   useEffect(() => {
     const controller = new AbortController();
@@ -266,10 +282,7 @@ function SkillDefinitions({
     const timer = setTimeout(
       () => {
         requestedSearch.current = search;
-        authenticatedFetch(
-          '/api/skills?' + new URLSearchParams({ search, status, page: String(page) }),
-          { signal: controller.signal },
-        )
+        authenticatedFetch('/api/skills?' + query, { signal: controller.signal })
           .then(responseBody)
           .then(body => {
             if (!controller.signal.aborted) setState(body);
@@ -287,7 +300,7 @@ function SkillDefinitions({
       clearTimeout(timer);
       controller.abort();
     };
-  }, [search, status, page, attempt]);
+  }, [search, query, attempt]);
   function create() {
     if (!state?.canManage) return;
     setEditorPage(0);
@@ -343,7 +356,7 @@ function SkillDefinitions({
       setDraft(undefined);
       setNotice('Skill saved.');
       onChanged?.();
-      const fresh = await responseBody(await authenticatedFetch('/api/skills?' + query()));
+      const fresh = await responseBody(await authenticatedFetch('/api/skills?' + query));
       setState(fresh);
     } catch (err) {
       setError(
@@ -420,7 +433,7 @@ function SkillDefinitions({
               <input
                 disabled={busy}
                 aria-label="Search skills"
-                placeholder="Skill or category…"
+                placeholder="Skill, category or vendor…"
                 maxLength={100}
                 value={search}
                 onChange={event => {
@@ -428,6 +441,21 @@ function SkillDefinitions({
                   setPage(1);
                 }}
               />
+            </label>
+            <label className="department-filter">
+              Skill type
+              <select
+                disabled={busy}
+                value={skillType}
+                onChange={event => {
+                  setSkillType(event.target.value);
+                  setPage(1);
+                }}
+              >
+                <option value="">All types</option>
+                <option value="TECHNICAL">Technical</option>
+                <option value="FUNCTIONAL">Functional</option>
+              </select>
             </label>
             {state?.canManage && (
               <label className="department-filter">
@@ -453,14 +481,14 @@ function SkillDefinitions({
             <div className="catalogue-empty">
               <BookOpen size={26} aria-hidden="true" />
               <h2>
-                {search || status
+                {search || status || skillType
                   ? 'No matching skills'
                   : state.canManage
                     ? 'Your catalogue is ready'
                     : 'No published skills yet'}
               </h2>
               <p>
-                {search || status
+                {search || status || skillType
                   ? 'Try another search or filter.'
                   : state.canManage
                     ? 'Create a skill and define its proficiency levels.'

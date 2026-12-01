@@ -1505,41 +1505,43 @@ export function CapabilityComposer({
                         supporting certificates.
                       </p>
                     </div>
-                    <div className="cap-step-actions">
-                      <button
-                        type="button"
-                        className="secondary-button"
-                        disabled={working}
-                        onClick={openCertificates}
-                      >
-                        {certs.length ? <Award size={16} /> : <Plus size={16} />}
-                        {certs.length ? 'Manage certificates' : 'Add certificate'}
-                      </button>
-                      <span className="cap-count">{skills.length}/10</span>
+                    <div className="cap-skill-controls">
+                      <div className="cap-step-actions">
+                        <button
+                          type="button"
+                          className="secondary-button"
+                          disabled={working}
+                          onClick={openCertificates}
+                        >
+                          {certs.length ? <Award size={16} /> : <Plus size={16} />}
+                          {certs.length ? 'Manage certificates' : 'Add certificate'}
+                        </button>
+                        <span className="cap-count">{skills.length}/10</span>
+                      </div>
+                      <div className="cap-step-actions" role="group" aria-label="Skill type">
+                        {(['TECHNICAL', 'FUNCTIONAL'] as const).map(type => (
+                          <button
+                            key={type}
+                            type="button"
+                            className={skillType === type ? 'primary-button' : 'secondary-button'}
+                            aria-pressed={skillType === type}
+                            disabled={working}
+                            onClick={() => {
+                              if (skillType === type) return;
+                              setSkillType(type);
+                              setCataloguePage(1);
+                              loadedCataloguePage.current = 0;
+                              setOptions([]);
+                              setCatalogueTotal(0);
+                              setSearching(true);
+                            }}
+                          >
+                            {type === 'TECHNICAL' ? 'Technical' : 'Functional'}
+                          </button>
+                        ))}
+                      </div>
                     </div>
                   </header>
-                  <div className="cap-step-actions" role="group" aria-label="Skill type">
-                    {(['TECHNICAL', 'FUNCTIONAL'] as const).map(type => (
-                      <button
-                        key={type}
-                        type="button"
-                        className={skillType === type ? 'primary-button' : 'secondary-button'}
-                        aria-pressed={skillType === type}
-                        disabled={working}
-                        onClick={() => {
-                          if (skillType === type) return;
-                          setSkillType(type);
-                          setCataloguePage(1);
-                          loadedCataloguePage.current = 0;
-                          setOptions([]);
-                          setCatalogueTotal(0);
-                          setSearching(true);
-                        }}
-                      >
-                        {type === 'TECHNICAL' ? 'Technical' : 'Functional'}
-                      </button>
-                    ))}
-                  </div>
                   <div className="cap-search">
                     <Search size={18} />
                     <input

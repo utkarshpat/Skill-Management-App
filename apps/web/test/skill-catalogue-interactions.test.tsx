@@ -86,7 +86,8 @@ beforeEach(async () => {
       const found = skills.filter(
         s =>
           (!q.get('search') || s.name.toLowerCase().includes(q.get('search')!.toLowerCase())) &&
-          (!q.get('status') || s.status === q.get('status')),
+          (!q.get('status') || s.status === q.get('status')) &&
+          (!q.get('skillType') || (s.skillType ?? 'TECHNICAL') === q.get('skillType')),
       );
       return Response.json({
         revision: 7,
@@ -141,6 +142,30 @@ test('published catalogue supports literal search and read-only level inspection
   assert.equal(writes.length, 0);
   assert.equal(document.querySelector('#skill-editor'), null);
 });
+test('the public catalogue filters skill types and treats older definitions as technical', async () => {
+  canManage = false;
+  skills.push({
+    ...skill,
+    id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+    name: 'Enterprise Planning',
+    category: 'Functional skills',
+    skillType: 'FUNCTIONAL',
+    vendor: 'Oracle',
+  });
+  await mount();
+  await fill('Skill type', 'FUNCTIONAL');
+  await debounce();
+  const rows = document.querySelector('.catalogue-table tbody')!;
+  assert.match(reads.at(-1)!, /skillType=FUNCTIONAL/);
+  assert.match(rows.textContent!, /Enterprise Planning.*Oracle/);
+  assert.doesNotMatch(rows.textContent!, /SQL/);
+  await fill('Skill type', 'TECHNICAL');
+  await debounce();
+  assert.match(reads.at(-1)!, /skillType=TECHNICAL/);
+  assert.match(rows.textContent!, /SQL/);
+  assert.doesNotMatch(rows.textContent!, /Enterprise Planning/);
+});
+
 test('skill creation validates required fields and saves the fixed four-level rubric without requiring certification mappings', async () => {
   await mount();
   await click('Add skill');

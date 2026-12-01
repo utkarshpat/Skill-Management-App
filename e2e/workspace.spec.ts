@@ -387,6 +387,32 @@ test('amendments: approver starts at type selection and can edit Provider', asyn
   await page.getByRole('button', { name: /Next: entry details/ }).click();
   await expect(page.getByText('Update provider: Synthetic issuer')).toBeVisible();
 });
+
+test('catalogue amendments expose skill types and experience terms to the administrator', async ({
+  page,
+}) => {
+  await fixture(page, { role: 'admin' });
+  await page.route('**/api/skills/experience-catalogue', route => {
+    expect(route.request().method()).toBe('POST');
+    expect(route.request().postDataJSON()).toEqual({ kind: 'INDUSTRY', name: 'Retail' });
+    return route.fulfill({ json: { saved: true } });
+  });
+  await page.goto('/skills?tab=amendments');
+  await page.getByRole('button', { name: 'New catalogue request' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('button', { name: 'Technical skill' })).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Work domain' })).toBeVisible();
+  await dialog.getByRole('button', { name: 'Functional skill' }).click();
+  await dialog.getByRole('button', { name: 'Next: entry details' }).click();
+  await expect(dialog.getByLabel('Vendor')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Back', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Industry', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Next: entry details' }).click();
+  await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill('Retail');
+  await dialog.getByRole('button', { name: 'Add term' }).click();
+  await expect(dialog).toHaveCount(0);
+});
+
 test('review search and category keep the assigned approvals workbench visible', async ({
   page,
 }) => {

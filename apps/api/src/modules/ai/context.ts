@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { AccessError } from '../../shared/errors.js';
-import { businessQuery } from '../business/index.js';
+import { businessExperienceQuery, businessQuery } from '../business/index.js';
 import type { Message } from './assistant.js';
 
 const lookupLists = [
@@ -47,11 +47,25 @@ export interface Session {
   task?: ReturnType<typeof taskSettings>;
   awaitingClarification?: boolean;
 }
+export type AnalyticsContext =
+  | { tool: 'business_insights'; filters: ReturnType<typeof businessQuery> }
+  | { tool: 'business_domain_experience'; filters: ReturnType<typeof businessExperienceQuery> };
+
+function analyticsContext(input: unknown): AnalyticsContext | undefined {
+  if (input === undefined) return;
+  if (input && typeof input === 'object' && !Array.isArray(input) && 'view' in input) {
+    const { view, ...filters } = input as Record<string, unknown>;
+    if (view !== 'domain-experience') throw new AccessError(400, 'Choose a valid Analytics view.');
+    return { tool: 'business_domain_experience', filters: businessExperienceQuery(filters) };
+  }
+  return { tool: 'business_insights', filters: businessQuery(input) };
+}
+
 interface PreparedConversation {
   id: string;
   message: string;
   currentPage?: string;
-  analyticsFilters?: ReturnType<typeof businessQuery>;
+  analyticsFilters?: AnalyticsContext;
   history: Message[];
   previous: Session;
   compacted: boolean;
@@ -139,8 +153,7 @@ export class ConversationMemory {
         !body.currentPage.includes('#')
           ? body.currentPage
           : undefined,
-      analyticsFilters:
-        body.analyticsFilters === undefined ? undefined : businessQuery(body.analyticsFilters),
+      analyticsFilters: analyticsContext(body.analyticsFilters),
       history,
       previous,
       compacted: previous.notes.length > 0 || Boolean(existing && existing.policy !== policy),

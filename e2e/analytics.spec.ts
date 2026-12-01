@@ -172,8 +172,17 @@ test('domain analytics combines optional filters within the current scope', asyn
     .getByRole('button', { name: 'Domain experience' })
     .click();
   const analyticsPanel = page.getByRole('region', { name: 'Domain experience analytics' });
+  await expect(
+    page
+      .getByRole('region', { name: 'Workforce Analytics Filters' })
+      .getByText('More filters', { exact: true }),
+  ).toBeHidden();
+  await expect(analyticsPanel.getByLabel('Approved skill')).toBeHidden();
+  await analyticsPanel.getByText('More filters', { exact: true }).click();
   await analyticsPanel.getByLabel('Industry').fill('Healthcare');
   await analyticsPanel.getByLabel('Approved skill').fill('Oracle EPM');
+  await analyticsPanel.getByLabel('Skill type').selectOption('FUNCTIONAL');
+  await analyticsPanel.getByLabel('Skill vendor').fill('Oracle');
   await analyticsPanel.getByLabel('Minimum years').fill('3');
   await analyticsPanel.getByLabel('Sort by').selectOption('recent');
   await analyticsPanel.getByRole('button', { name: 'Apply filters' }).click();
@@ -185,8 +194,39 @@ test('domain analytics combines optional filters within the current scope', asyn
       skill: 'Oracle EPM',
       minMonths: '36',
       sort: 'recent',
+      skillType: 'FUNCTIONAL',
+      vendor: 'Oracle',
     });
   await expect(analyticsPanel.getByText('3 yr 2 mo')).toBeVisible();
+  await expect(
+    analyticsPanel.getByRole('table', { name: 'Approved domain experience' }),
+  ).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.evaluate(() => {
+    window.addEventListener(
+      'assistant-context-request',
+      event => {
+        document.body.dataset.testAnalyticsFilters = JSON.stringify(
+          (event as CustomEvent).detail.analyticsFilters,
+        );
+      },
+      { once: true },
+    );
+  });
+  await analyticsPanel.getByLabel('Skill vendor').fill('Unapplied vendor');
+  await analyticsPanel.getByRole('button', { name: 'Ask Genie about domain experience' }).click();
+  await expect
+    .poll(async () =>
+      JSON.parse((await page.locator('body').getAttribute('data-test-analytics-filters')) ?? '{}'),
+    )
+    .toMatchObject({
+      view: 'domain-experience',
+      scopeId: scope,
+      skillType: 'FUNCTIONAL',
+      vendor: 'Oracle',
+      minMonths: '36',
+    });
+  await page.keyboard.press('Escape');
   await analyticsPanel.getByRole('button', { name: 'Next', exact: true }).click();
   await expect.poll(() => requests.at(-1)?.get('page')).toBe('2');
   await page.getByRole('combobox', { name: 'Scope filter' }).selectOption('');
@@ -203,6 +243,9 @@ test('domain analytics combines optional filters within the current scope', asyn
       page: '1',
       scopeId: null,
     });
+  await analyticsPanel.getByRole('button', { name: 'Clear filters' }).click();
+  await expect.poll(() => requests.at(-1)?.get('industry')).toBeNull();
+  await expect(analyticsPanel.getByLabel('Industry')).toHaveValue('');
 });
 
 test('employee card opens beside the employee name and retains the Analytics scope', async ({
@@ -239,17 +282,30 @@ test('employee card opens beside the employee name and retains the Analytics sco
     .getByRole('navigation', { name: 'Analytics views' })
     .getByRole('button', { name: 'People & records' })
     .click();
-  await page.getByRole('button', { name: 'View employee card for Aditi Menon' }).click();
+  const opener = page.getByRole('button', { name: 'View employee card for Aditi Menon' });
+  await expect(opener).toHaveAttribute('aria-haspopup', 'dialog');
+  await opener.focus();
+  await page.keyboard.press('Enter');
   const card = page.getByRole('dialog', { name: 'Aditi Menon' });
   await expect(card.getByText('Maya Singh')).toBeVisible();
+  const skills = card.getByRole('list', { name: 'Skill claims' });
+  await expect(skills.getByRole('heading', { name: 'SQL' })).toBeVisible();
   await expect(card.getByText('Experienced', { exact: true })).toBeVisible();
   await expect(card.getByText('4 Nov 2026')).toBeVisible();
-  await card.getByRole('button', { name: 'Certifications' }).click();
+  const certifications = card.getByRole('button', { name: 'Certifications' });
+  await certifications.click();
+  await expect(certifications).toHaveAttribute('aria-pressed', 'true');
   await expect(card.getByText('Oracle SQL', { exact: true })).toBeVisible();
+  expect(
+    await card
+      .getByRole('region', { name: 'Aditi Menon content' })
+      .evaluate(body => body.scrollWidth <= body.clientWidth),
+  ).toBe(true);
   expect(requests.map(q => q.get('dataset'))).toEqual(['skills', 'certifications']);
   expect(requests.every(q => q.get('scopeId') === scope)).toBe(true);
   await page.keyboard.press('Escape');
   await expect(card).toBeHidden();
+  await expect(opener).toBeFocused();
 });
 test('analytics: scope, chart perspectives, dataset filters and export use the current query', async ({
   page,
@@ -275,6 +331,16 @@ test('analytics: scope, chart perspectives, dataset filters and export use the c
     .poll(() => queries.at(-1)?.get('hierarchyId'))
     .toBe('90000000-0000-4000-8000-000000000002');
   await views.getByRole('button', { name: 'Skill coverage', exact: true }).click();
+  await page.getByLabel('Coverage skill type').selectOption('FUNCTIONAL');
+  await page.getByLabel('Coverage vendor').fill('Oracle');
+  await expect
+    .poll(() => Object.fromEntries(queries.at(-1) ?? []))
+    .toMatchObject({
+      skillType: 'FUNCTIONAL',
+      vendor: 'Oracle',
+    });
+  await page.getByLabel('Coverage skill type').selectOption('');
+  await page.getByLabel('Coverage vendor').fill('');
   await expect(
     page.getByRole('button', {
       name: 'SQL, Experienced: 1 approved holders',

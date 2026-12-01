@@ -302,6 +302,7 @@ export function Workspace({
         <SkillCatalogue
           actionsContainer={pageActions}
           experienceCatalogueAllowed={state.capabilities.manageCatalogue}
+          experienceRequestsAllowed={state.capabilities.claimSkills}
           amendmentsAllowed={Boolean(
             state.capabilities.amendments || state.capabilities.approveAmendments,
           )}

@@ -1,7 +1,9 @@
+import { ChevronDown, RotateCcw, SlidersHorizontal, Sparkles } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { authenticatedFetch } from './auth';
 import { readApiResponse } from './api-response';
 import { FormDialog } from './FormDialog';
+import { toast } from './toast';
 import { displayProficiencyName, proficiencyNames } from './proficiency';
 import { BusinessRecordDate } from './business/BusinessRecordDate';
 import './domain-experience.css';
@@ -109,6 +111,7 @@ function EditDialog({
   children,
   label,
   valid = true,
+  onBack,
 }: {
   title: string;
   save: () => Promise<unknown>;
@@ -116,6 +119,7 @@ function EditDialog({
   children: ReactNode;
   label: string;
   valid?: boolean;
+  onBack?: () => void;
 }) {
   const [busy, setBusy] = useState(false),
     [error, setError] = useState('');
@@ -140,6 +144,11 @@ function EditDialog({
       <form className="dx-form" onSubmit={submit}>
         <fieldset disabled={busy}>{children}</fieldset>
         {error && <p role="alert">{error}</p>}
+        {onBack && (
+          <button className="secondary-button" disabled={busy} type="button" onClick={onBack}>
+            Back
+          </button>
+        )}
         <button className="primary-button" disabled={busy || !valid} type="submit">
           {busy ? 'Saving…' : label}
         </button>
@@ -179,20 +188,38 @@ function TermDialog({
   onSaved,
   admin = false,
   terms = [],
+  fixedKind,
+  mode,
+  onBack,
+  initialName = '',
+  initialReason = '',
 }: {
   onClose: () => void;
   onSaved: () => void;
   admin?: boolean;
   terms?: Term[];
+  fixedKind?: Kind;
+  mode?: 'new' | 'edit';
+  onBack?: () => void;
+  initialName?: string;
+  initialReason?: string;
 }) {
-  const [kind, setKind] = useState<Kind>('DOMAIN'),
-    [name, setName] = useState(''),
+  const [kind, setKind] = useState<Kind>(fixedKind ?? 'DOMAIN'),
+    [name, setName] = useState(initialName),
     [targetId, setTargetId] = useState(''),
-    [reason, setReason] = useState('');
+    [reason, setReason] = useState(initialReason);
   return (
     <EditDialog
-      title={admin ? 'Add catalogue term' : 'Request a catalogue change'}
+      title={
+        fixedKind
+          ? `${admin ? 'Add' : mode === 'edit' ? 'Request an update to' : 'Request a new'} ${fixedKind === 'DOMAIN' ? 'work domain' : 'industry'}`
+          : admin
+            ? 'Add catalogue term'
+            : 'Request a catalogue change'
+      }
+      valid={mode !== 'edit' || Boolean(targetId)}
       onClose={onClose}
+      onBack={onBack}
       label={admin ? 'Add term' : 'Send request'}
       save={async () => {
         await request(admin ? cataloguePath : ownPath + '/request', undefined, {
@@ -200,30 +227,36 @@ function TermDialog({
           name,
           ...(admin ? {} : { reason, ...(targetId ? { targetId } : {}) }),
         });
+        if (fixedKind && !admin) toast.success('Catalogue request submitted.');
         onSaved();
       }}
     >
-      <TermFields
-        kind={kind}
-        name={name}
-        setName={setName}
-        setKind={next => {
-          setKind(next);
-          setTargetId('');
-        }}
-      />
-      {!admin && terms.some(term => term.kind === kind) && (
+      {!fixedKind && (
+        <TermFields
+          kind={kind}
+          name={name}
+          setName={setName}
+          setKind={next => {
+            setKind(next);
+            setTargetId('');
+          }}
+        />
+      )}
+      {!admin && (mode === 'edit' || (!mode && terms.some(term => term.kind === kind))) && (
         <label>
-          Existing term (optional)
+          {mode === 'edit' ? 'Existing term' : 'Existing term (optional)'}
           <select
+            required={mode === 'edit'}
             value={targetId}
             onChange={e => {
               setTargetId(e.target.value);
               const term = terms.find(t => t.id === e.target.value);
-              if (term) setName(term.name);
+              if (term || mode === 'edit') setName(term?.name ?? '');
             }}
           >
-            <option value="">Request a new term</option>
+            <option value="">
+              {mode === 'edit' ? 'Choose an entry to update' : 'Request a new term'}
+            </option>
             {terms
               .filter(t => t.kind === kind)
               .map(term => (
@@ -232,6 +265,12 @@ function TermDialog({
                 </option>
               ))}
           </select>
+        </label>
+      )}
+      {fixedKind && (
+        <label>
+          {mode === 'edit' ? 'Proposed name' : 'Name'}
+          <input required maxLength={100} value={name} onChange={e => setName(e.target.value)} />
         </label>
       )}
       {!admin && (
@@ -247,6 +286,88 @@ function TermDialog({
         </label>
       )}
     </EditDialog>
+  );
+}
+
+export function ExperienceCatalogueEntryDialog({
+  kind,
+  mode,
+  direct,
+  onClose,
+  onSaved,
+  onBack,
+  initialName,
+  initialReason,
+}: {
+  kind: Kind;
+  mode: 'new' | 'edit';
+  direct: boolean;
+  onClose: () => void;
+  onSaved: () => void;
+  onBack: () => void;
+  initialName: string;
+  initialReason: string;
+}) {
+  if (mode === 'edit')
+    return (
+      <ExperienceCatalogueAmendment
+        kind={kind}
+        onClose={onClose}
+        onSaved={onSaved}
+        onBack={onBack}
+        initialReason={initialReason}
+      />
+    );
+  return (
+    <TermDialog
+      fixedKind={kind}
+      mode="new"
+      admin={direct}
+      onClose={onClose}
+      onSaved={onSaved}
+      onBack={onBack}
+      initialName={initialName}
+      initialReason={initialReason}
+    />
+  );
+}
+
+function ExperienceCatalogueAmendment({
+  kind,
+  onClose,
+  onSaved,
+  onBack,
+  initialReason,
+}: {
+  kind: Kind;
+  onClose: () => void;
+  onSaved: () => void;
+  onBack: () => void;
+  initialReason: string;
+}) {
+  const { data, error, refresh } = useExperienceData<ExperienceData>(ownPath);
+  return data ? (
+    <TermDialog
+      fixedKind={kind}
+      mode="edit"
+      terms={data.terms ?? []}
+      onClose={onClose}
+      onSaved={onSaved}
+      onBack={onBack}
+      initialReason={initialReason}
+    />
+  ) : (
+    <FormDialog
+      title="Choose a catalogue entry"
+      onClose={onClose}
+      footer={
+        <button type="button" className="secondary-button" onClick={onBack}>
+          Back
+        </button>
+      }
+    >
+      <ReadState error={error} refresh={refresh} />
+    </FormDialog>
   );
 }
 function ExperienceDialog({
@@ -736,6 +857,9 @@ export function DomainExperienceCatalogue() {
 
 interface AnalyticsResult {
   total: number;
+  asOf?: string;
+  scopeLabel?: string;
+  hierarchyLabel?: string;
   rows: {
     employee: string;
     employeeCode: string;
@@ -790,53 +914,85 @@ export function DomainExperienceAnalytics({
     '/api/business/domain-experience?' + query,
   );
   const set = (name: keyof typeof draft, value: string) => setDraft(d => ({ ...d, [name]: value }));
+  const hasFilters = (Object.keys(initialFilters) as (keyof typeof initialFilters)[]).some(
+    key => draft[key] !== initialFilters[key] || filters[key] !== initialFilters[key],
+  );
+  const moreFilterCount = [
+    filters.skill,
+    filters.vendor,
+    filters.certificate,
+    filters.skillType,
+    filters.withinMonths,
+  ].filter(Boolean).length;
+  const pending = !data && !error;
   return (
-    <section className="bo-card dx-panel" aria-label="Domain experience analytics">
-      <header>
-        <h2>Domain experience</h2>
+    <section className="bo-panel bo-records dx-analytics" aria-label="Domain experience analytics">
+      <header className="bo-record-heading">
+        <div>
+          <h2 className="bo-panel-title">Domain experience</h2>
+          <p className="bo-note">Approved experience by employee and work domain.</p>
+        </div>
+        <button
+          type="button"
+          className="secondary-button"
+          disabled={!data}
+          onClick={() => {
+            const analyticsFilters = Object.fromEntries(query);
+            delete analyticsFilters.page;
+            window.dispatchEvent(
+              new CustomEvent('assistant-context-request', {
+                detail: {
+                  analyticsFilters: { ...analyticsFilters, view: 'domain-experience' },
+                  prompt:
+                    'Summarize the approved domain experience in my current Analytics view. State the filters, scope, as-of time and matching record count.',
+                },
+              }),
+            );
+          }}
+        >
+          <Sparkles size={15} aria-hidden="true" /> Ask Genie about domain experience
+        </button>
       </header>
       <form
-        className="dx-form"
+        className="dx-analytics-form"
         onSubmit={e => {
           e.preventDefault();
           setPage(1);
           setFilters(draft);
         }}
       >
-        <div className="dx-filters">
-          {(
-            [
-              ['domain', 'Work domain'],
-              ['industry', 'Industry'],
-              ['skill', 'Approved skill'],
-              ['vendor', 'Skill vendor'],
-              ['certificate', 'Current approved certificate'],
-            ] as const
-          ).map(([name, label]) => (
-            <label key={name}>
-              {label}
-              <input
-                value={draft[name]}
-                maxLength={100}
-                onChange={e => set(name, e.target.value)}
-              />
-            </label>
-          ))}
+        <div className="bo-record-filters dx-analytics-fields">
           <label>
-            Skill type
-            <select value={draft.skillType} onChange={e => set('skillType', e.target.value)}>
-              <option value="">Any skill type</option>
-              <option value="TECHNICAL">Technical</option>
-              <option value="FUNCTIONAL">Functional</option>
-            </select>
+            Work domain
+            <input
+              className="bo-input"
+              value={draft.domain}
+              maxLength={100}
+              placeholder="e.g. Business Analysis"
+              onChange={e => set('domain', e.target.value)}
+            />
+          </label>
+          <label>
+            Industry
+            <input
+              className="bo-input"
+              value={draft.industry}
+              maxLength={100}
+              placeholder="e.g. Healthcare"
+              onChange={e => set('industry', e.target.value)}
+            />
           </label>
           <label>
             Minimum domain level
-            <select value={draft.minRank} onChange={e => set('minRank', e.target.value)}>
+            <select
+              className="bo-select"
+              value={draft.minRank}
+              onChange={e => set('minRank', e.target.value)}
+            >
               <option value="">Any level</option>
-              {proficiencyNames.map((v, i) => (
-                <option key={v} value={i + 1}>
-                  {v}
+              {proficiencyNames.map((level, i) => (
+                <option key={level} value={i + 1}>
+                  {level}
                 </option>
               ))}
             </select>
@@ -844,27 +1000,23 @@ export function DomainExperienceAnalytics({
           <label>
             Minimum years
             <input
+              className="bo-input"
               type="number"
               min="0"
               max="100"
               step="0.1"
+              placeholder="Any duration"
               value={draft.minMonths}
               onChange={e => set('minMonths', e.target.value)}
             />
           </label>
           <label>
-            Worked within (months)
-            <input
-              type="number"
-              min="0"
-              max="1200"
-              value={draft.withinMonths}
-              onChange={e => set('withinMonths', e.target.value)}
-            />
-          </label>
-          <label>
             Sort by
-            <select value={draft.sort} onChange={e => set('sort', e.target.value)}>
+            <select
+              className="bo-select"
+              value={draft.sort}
+              onChange={e => set('sort', e.target.value)}
+            >
               <option value="experience">Most experience</option>
               <option value="level">Highest approved level</option>
               <option value="recent">Most recent</option>
@@ -872,63 +1024,144 @@ export function DomainExperienceAnalytics({
             </select>
           </label>
         </div>
-        <div className="dx-actions">
-          <button className="primary-button" type="submit">
-            Apply filters
-          </button>
+        <details className="dx-analytics-extra">
+          <summary>
+            <SlidersHorizontal size={15} aria-hidden="true" />
+            More filters{moreFilterCount > 0 && ` (${moreFilterCount})`}
+            <ChevronDown size={15} aria-hidden="true" />
+          </summary>
+          <div className="bo-record-filters dx-analytics-fields">
+            {(
+              [
+                ['skill', 'Approved skill'],
+                ['vendor', 'Skill vendor'],
+                ['certificate', 'Current approved certificate'],
+              ] as const
+            ).map(([name, label]) => (
+              <label key={name}>
+                {label}
+                <input
+                  className="bo-input"
+                  value={draft[name]}
+                  maxLength={100}
+                  onChange={e => set(name, e.target.value)}
+                />
+              </label>
+            ))}
+            <label>
+              Skill type
+              <select
+                className="bo-select"
+                value={draft.skillType}
+                onChange={e => set('skillType', e.target.value)}
+              >
+                <option value="">Any skill type</option>
+                <option value="TECHNICAL">Technical</option>
+                <option value="FUNCTIONAL">Functional</option>
+              </select>
+            </label>
+            <label>
+              Worked within (months)
+              <input
+                className="bo-input"
+                type="number"
+                min="0"
+                max="1200"
+                value={draft.withinMonths}
+                onChange={e => set('withinMonths', e.target.value)}
+              />
+            </label>
+          </div>
+        </details>
+        <div className="dx-analytics-actions">
           <button
             type="button"
             className="secondary-button"
+            disabled={!hasFilters}
             onClick={() => {
               setDraft(initialFilters);
               setFilters(initialFilters);
               setPage(1);
             }}
           >
-            Clear
+            <RotateCcw size={15} aria-hidden="true" /> Clear filters
+          </button>
+          <button className="primary-button" type="submit">
+            Apply filters
           </button>
         </div>
       </form>
-      {!data ? (
-        <ReadState {...{ error, refresh }} />
-      ) : (
-        <>
-          <p>{data.total} approved employee-domain results</p>
-          {!!data.rows.length && (
-            <div className="bo-table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Employee</th>
-                    <th>Work domain</th>
-                    <th>Industries</th>
-                    <th>Approved level</th>
-                    <th>Experience</th>
-                    <th>Last worked</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.rows.map(row => (
-                    <tr key={row.employeeCode + ':' + row.domain}>
-                      <td>
-                        {row.employee} · {row.employeeCode}
-                      </td>
-                      <td>{row.domain}</td>
-                      <td>{row.industries?.map(i => i.name).join(', ') || '—'}</td>
-                      <td>{displayProficiencyName(row.rank)}</td>
-                      <td>{experienceDuration(row.months)}</td>
-                      <td>
-                        <BusinessRecordDate value={row.latestOn} />
-                      </td>
+      <div className="bo-record-results dx-analytics-results" aria-busy={pending}>
+        {pending && (
+          <p className="bo-record-loading" role="status">
+            Loading matching experience…
+          </p>
+        )}
+        {error && (
+          <div className="bo-error" role="alert">
+            {error}{' '}
+            <button type="button" className="secondary-button" onClick={refresh}>
+              Retry
+            </button>
+          </div>
+        )}
+        {data && (
+          <>
+            <p className="bo-note" role="status">
+              {data.total.toLocaleString()}{' '}
+              {data.total === 1 ? 'matching record' : 'matching records'}
+              {data.scopeLabel && ` · ${data.scopeLabel}`}
+              {data.hierarchyLabel && ` · ${data.hierarchyLabel}`}
+              {data.asOf && ` · As of ${new Date(data.asOf).toLocaleString()}`}
+            </p>
+            {data.rows.length ? (
+              <div
+                className="bo-table-wrap dx-analytics-table"
+                role="region"
+                aria-label="Domain experience results"
+                tabIndex={0}
+              >
+                <table aria-label="Approved domain experience">
+                  <thead>
+                    <tr>
+                      <th scope="col">Employee</th>
+                      <th scope="col">Work domain</th>
+                      <th scope="col">Industries</th>
+                      <th scope="col">Approved level</th>
+                      <th scope="col">Experience</th>
+                      <th scope="col">Last worked</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-          <Pager total={data.total} page={page} onPage={setPage} />
-        </>
-      )}
+                  </thead>
+                  <tbody>
+                    {data.rows.map(row => (
+                      <tr key={row.employeeCode + ':' + row.domain}>
+                        <td>
+                          <strong>{row.employee}</strong>
+                          <small className="dx-employee-code">{row.employeeCode}</small>
+                        </td>
+                        <td>{row.domain}</td>
+                        <td>{row.industries?.map(i => i.name).join(', ') || '—'}</td>
+                        <td>{displayProficiencyName(row.rank)}</td>
+                        <td className="dx-duration">{experienceDuration(row.months)}</td>
+                        <td>
+                          <BusinessRecordDate value={row.latestOn} />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <p className="bo-empty">
+                {data.total
+                  ? 'This page is empty. Go back a page to view matching records.'
+                  : 'No approved experience matches the current scope and filters.'}
+              </p>
+            )}
+            <Pager total={data.total} page={page} onPage={setPage} />
+          </>
+        )}
+      </div>
     </section>
   );
 }

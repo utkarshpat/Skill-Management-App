@@ -7,7 +7,11 @@ export function assistantCapabilities(state: LocalAccessState, person: LocalPers
   const pages: { label: string; url: string; canOpenSkillClaim?: boolean }[] = [
     { label: 'Dashboard', url: '/workspace' },
   ];
-  if (capabilities.businessOperations) pages.push({ label: 'Analytics', url: '/business' });
+  if (capabilities.businessOperations)
+    pages.push(
+      { label: 'Analytics', url: '/business' },
+      { label: 'Domain experience analytics', url: '/business?view=domain-experience' },
+    );
   if (capabilities.ownProfile) pages.push({ label: 'My profile', url: '/profile' });
   if (capabilities.ownProfile) pages.push({ label: 'Announcements', url: '/announcements' });
   if (capabilities.ownSkills) pages.push({ label: 'My skills', url: '/my-skills' });
@@ -160,7 +164,7 @@ export function assistantCapabilities(state: LocalAccessState, person: LocalPers
       url: '/skills',
       steps: [
         'Open Skill catalogue.',
-        'Search by skill or category.',
+        'Search by skill, category or vendor. Filter by Technical or Functional as needed.',
         'Read the proficiency criteria before choosing a level.',
       ],
     });
@@ -170,8 +174,27 @@ export function assistantCapabilities(state: LocalAccessState, person: LocalPers
       url: '/skills',
       steps: [
         'Open Skill catalogue and choose New skill, or open an existing skill.',
-        'Enter the skill details and define proficiency levels.',
+        'Choose Technical or Functional. Functional skills require a vendor and one claimable skill name. Both use the shared proficiency criteria.',
         'Review publication requirements and Save skill.',
+      ],
+    });
+  if (capabilities.claimSkills)
+    guidance.push({
+      action: 'Submit or edit domain experience',
+      url: '/profile',
+      steps: [
+        'Open My profile and find Domain experience. Add a work domain, an optional industry, dates and your proposed level, then submit it to your current N+1.',
+        'Edit an approved entry or one returned for changes and resubmit. Analytics keeps the last approved version while the update is reviewed.',
+        'Use Request a domain or industry for a missing term or a name correction. An authorized catalogue reviewer decides separately from your experience approval.',
+      ],
+    });
+  if (capabilities.businessOperations)
+    guidance.push({
+      action: 'Find approved work domain or industry experience',
+      url: '/business?view=domain-experience',
+      steps: [
+        'Open Domain experience in Analytics. Choose a scope and add whichever filters you need, including a skill type, vendor or current certificate.',
+        'Apply filters and use Ask Genie about domain experience to summarize the authorized results.',
       ],
     });
   if (capabilities.administration) {

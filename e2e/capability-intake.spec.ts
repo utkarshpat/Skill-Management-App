@@ -243,6 +243,12 @@ test('Add skill defaults to Technical and can select a flat Functional skill by 
   await page.goto('/my-skills');
   await page.getByRole('button', { name: 'Add skill', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Add skill', exact: true });
+  const certificate = (await dialog
+    .getByRole('button', { name: 'Add certificate', exact: true })
+    .boundingBox())!;
+  const skillType = (await dialog.getByRole('group', { name: 'Skill type' }).boundingBox())!;
+  expect(skillType.y).toBeGreaterThanOrEqual(certificate.y + certificate.height);
+  expect(Math.abs(skillType.x - certificate.x)).toBeLessThan(1);
   await expect(dialog.getByRole('button', { name: 'Technical', exact: true })).toHaveAttribute(
     'aria-pressed',
     'true',

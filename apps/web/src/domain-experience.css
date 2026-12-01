@@ -68,23 +68,85 @@
   justify-self: end;
 }
 
-.dx-filters {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
-  gap: 0.75rem;
-}
-
-.dx-filters label {
-  display: grid;
-  gap: 0.3rem;
-}
-
-.dx-filters input,
-.dx-filters select {
-  color: inherit;
-  background: var(--surface);
+.dx-analytics-form {
+  margin-block: 16px;
+  padding: 14px;
   border: 1px solid var(--line);
-  border-radius: 0.5rem;
-  padding: 0.55rem;
+  border-radius: 12px;
+  background: var(--raised);
+}
+
+.dx-analytics .dx-analytics-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  margin: 0;
+}
+
+.dx-analytics-fields label {
   min-width: 0;
+}
+
+.dx-analytics-extra {
+  margin-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.dx-analytics-extra summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  padding: 10px 0;
+  color: var(--bo-accent);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+
+.dx-analytics-extra summary::-webkit-details-marker {
+  display: none;
+}
+
+.dx-analytics-extra[open] summary svg:last-child {
+  transform: rotate(180deg);
+}
+
+.dx-analytics-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.dx-analytics-results > .bo-note {
+  margin: 0 0 10px;
+}
+
+.dx-analytics-table {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.dx-analytics-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.dx-employee-code {
+  display: block;
+  margin-top: 3px;
+  color: var(--muted);
+}
+
+.dx-duration {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+@media (max-width: 560px) {
+  .dx-analytics-actions > button {
+    flex: 1 1 120px;
+    justify-content: center;
+  }
 }

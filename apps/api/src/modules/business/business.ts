@@ -173,6 +173,8 @@ export interface BusinessStore {
       industries?: { name: string }[];
     }[];
     asOf: string;
+    scopeLabel?: string;
+    hierarchyLabel?: string;
     total: number;
     page: number;
     pageSize: number;
@@ -395,7 +397,12 @@ export function businessExperienceQuery(value: unknown) {
     minRank: numeric('minRank', 1, 4),
     minMonths: numeric('minMonths', 0, 1200),
     withinMonths: numeric('withinMonths', 0, 1200),
-    ...Object.fromEntries(fields.map(field => [field, string(q[field], 100)])),
+    domain: string(q.domain, 100),
+    industry: string(q.industry, 100),
+    employee: string(q.employee, 100),
+    skill: string(q.skill, 100),
+    vendor: string(q.vendor, 100),
+    certificate: string(q.certificate, 100),
   };
 }
 export interface BusinessChange {

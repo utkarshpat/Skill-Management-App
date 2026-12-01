@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Award, BriefcaseBusiness, Building2, Layers3, UserRound } from 'lucide-react';
 import { readApiResponse } from '../api-response';
 import { authenticatedFetch } from '../auth';
 import { FormDialog } from '../FormDialog';
@@ -49,11 +50,13 @@ export function BusinessEmployeeCard({
 }) {
   const [query, setQuery] = useState({ dataset: initialDataset, page: 1 });
   const [data, setData] = useState<CardData>();
+  const [profile, setProfile] = useState<CardData['profile']>();
   const [error, setError] = useState('');
   const { dataset, page } = query;
 
   useEffect(() => {
     const abort = new AbortController();
+    const { dataset, page } = query;
     const params = new URLSearchParams({ dataset, page: String(page) });
     if (scopeId) params.set('scopeId', scopeId);
     if (hierarchyId) params.set('hierarchyId', hierarchyId);
@@ -62,13 +65,19 @@ export function BusinessEmployeeCard({
     })
       .then(response => readApiResponse<CardData>(response, 'Employee card is unavailable.'))
       .then(next => {
-        if (!abort.signal.aborted) setData(next);
+        if (!abort.signal.aborted) {
+          setProfile(next.profile);
+          setData(next);
+        }
       })
       .catch(error => {
-        if (!abort.signal.aborted) setError(error.message);
+        if (!abort.signal.aborted) {
+          setProfile(undefined);
+          setError(error.message);
+        }
       });
     return () => abort.abort();
-  }, [dataset, page, employeeCode, scopeId, hierarchyId]);
+  }, [query, employeeCode, scopeId, hierarchyId]);
 
   function show(nextDataset: Dataset, nextPage: number) {
     setError('');
@@ -79,74 +88,83 @@ export function BusinessEmployeeCard({
   return (
     <FormDialog
       className="bo-employee-card"
-      title={data?.profile.name ?? name}
-      subtitle={employeeCode}
+      title={profile?.name ?? name}
+      subtitle={<span className="bo-person-code">{employeeCode}</span>}
       onClose={onClose}
       readOnly
     >
-      {data && (
+      {profile && (
         <dl className="bo-person-details">
           <div>
-            <dt>Job title</dt>
-            <dd>{data.profile.jobTitle ?? 'Unavailable'}</dd>
+            <dt>
+              <BriefcaseBusiness size={15} aria-hidden="true" /> Job title
+            </dt>
+            <dd>{profile.jobTitle ?? 'Unavailable'}</dd>
           </div>
           <div>
-            <dt>Organization placement</dt>
-            <dd>{data.profile.placement ?? 'Unavailable'}</dd>
+            <dt>
+              <Building2 size={15} aria-hidden="true" /> Organization placement
+            </dt>
+            <dd>{profile.placement ?? 'Unavailable'}</dd>
           </div>
           <div>
-            <dt>Reporting manager</dt>
-            <dd>{data.profile.reportingManager ?? 'Unavailable in this scope'}</dd>
+            <dt>
+              <UserRound size={15} aria-hidden="true" /> Reporting manager
+            </dt>
+            <dd>{profile.reportingManager ?? 'Unavailable in this scope'}</dd>
           </div>
         </dl>
       )}
       <div className="bo-person-tabs" role="group" aria-label="Employee records">
         <button
           type="button"
-          className="secondary-button"
           aria-pressed={dataset === 'skills'}
           onClick={() => dataset !== 'skills' && show('skills', 1)}
         >
-          Skills
+          <Layers3 size={16} aria-hidden="true" /> Skills
         </button>
         <button
           type="button"
-          className="secondary-button"
           aria-pressed={dataset === 'certifications'}
           onClick={() => dataset !== 'certifications' && show('certifications', 1)}
         >
-          Certifications
+          <Award size={16} aria-hidden="true" /> Certifications
         </button>
       </div>
       {error ? (
-        <p role="alert" className="bo-error">
-          {error}
-        </p>
+        <div role="alert" className="bo-error">
+          {error}{' '}
+          <button type="button" className="secondary-button" onClick={() => show(dataset, page)}>
+            Retry
+          </button>
+        </div>
       ) : !data ? (
-        <p role="status">Loading employee records…</p>
+        <p role="status" className="bo-person-state">
+          Loading employee records…
+        </p>
       ) : data.rows.length ? (
         <>
-          <div className="bo-table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th scope="col">{dataset === 'skills' ? 'Skill' : 'Certification'}</th>
-                  <th scope="col">{dataset === 'skills' ? 'Claimed level' : 'Validity'}</th>
-                  <th scope="col">Review status</th>
-                  <th scope="col">Submitted on</th>
-                  <th scope="col">Decision recorded on</th>
-                  {dataset === 'certifications' && <th scope="col">Issued / expires</th>}
-                </tr>
-              </thead>
-              <tbody>
-                {data.rows.map(record => (
-                  <tr key={record.id}>
-                    <td>
-                      <strong>{record.name}</strong>
-                      <br />
-                      <small>{[record.issuer, record.category].filter(Boolean).join(' · ')}</small>
-                    </td>
-                    <td>
+          <ul
+            className="bo-person-records"
+            aria-label={dataset === 'skills' ? 'Skill claims' : 'Certifications'}
+          >
+            {data.rows.map(record => (
+              <li className="bo-person-record" key={record.id}>
+                <div className="bo-person-record-heading">
+                  <div>
+                    <h3>{record.name}</h3>
+                    {(record.issuer || record.category) && (
+                      <p>{[record.issuer, record.category].filter(Boolean).join(' · ')}</p>
+                    )}
+                  </div>
+                  <span className={`cap-status-pill ${record.status.toLowerCase()}`}>
+                    {record.status.replaceAll('_', ' ')}
+                  </span>
+                </div>
+                <dl className="bo-person-record-facts">
+                  <div>
+                    <dt>{dataset === 'skills' ? 'Claimed level' : 'Validity'}</dt>
+                    <dd>
                       {dataset === 'skills'
                         ? record.chartRank
                           ? displayProficiencyName(record.chartRank)
@@ -154,29 +172,40 @@ export function BusinessEmployeeCard({
                             ? `Legacy rank ${record.recordedRank}`
                             : '—'
                         : (record.validity?.replaceAll('_', ' ') ?? '—')}
-                    </td>
-                    <td>
-                      <span className={`cap-status-pill ${record.status.toLowerCase()}`}>
-                        {record.status.replaceAll('_', ' ')}
-                      </span>
-                    </td>
-                    <td>
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Submitted on</dt>
+                    <dd>
                       <BusinessRecordDate value={record.submittedAt} />
-                    </td>
-                    <td>
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Decision recorded on</dt>
+                    <dd>
                       <BusinessRecordDate value={record.reviewedAt} />
-                    </td>
-                    {dataset === 'certifications' && (
-                      <td>
-                        <BusinessRecordDate value={record.issued} /> /{' '}
-                        <BusinessRecordDate value={record.expiry} />
-                      </td>
-                    )}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                    </dd>
+                  </div>
+                  {dataset === 'certifications' && (
+                    <>
+                      <div>
+                        <dt>Issued on</dt>
+                        <dd>
+                          <BusinessRecordDate value={record.issued} />
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>Expires on</dt>
+                        <dd>
+                          <BusinessRecordDate value={record.expiry} />
+                        </dd>
+                      </div>
+                    </>
+                  )}
+                </dl>
+              </li>
+            ))}
+          </ul>
           {data.total > data.pageSize && (
             <div className="bo-pagination">
               <span>
@@ -202,7 +231,9 @@ export function BusinessEmployeeCard({
           )}
         </>
       ) : (
-        <p>No visible {dataset === 'skills' ? 'skill claims' : 'certifications'} in this scope.</p>
+        <p className="bo-person-state">
+          No visible {dataset === 'skills' ? 'skill claims' : 'certifications'} in this scope.
+        </p>
       )}
     </FormDialog>
   );

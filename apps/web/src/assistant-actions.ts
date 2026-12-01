@@ -59,6 +59,7 @@ export function canonicalAssistantDestination(input: string): string | undefined
       '/learning',
       '/requests',
       '/business',
+      '/business?view=domain-experience',
     ].includes(exact)
   )
     return exact;

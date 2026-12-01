@@ -218,6 +218,64 @@ test('own claim choices expose full criteria only for a selected eligible option
   );
 });
 
+test('Genie uses the same functional classification for catalogue search and skill drafts', async () => {
+  const access = await LocalAccessStore.open();
+  const state = access.snapshot();
+  state.roles[0].permissions = structuredClone(rolePresets[0].permissions);
+  access.snapshot = () => structuredClone(state);
+  const actor = state.people[0].id;
+  const functional = {
+    ...option,
+    name: 'Enterprise Planning',
+    skillType: 'FUNCTIONAL' as const,
+    vendor: 'Oracle',
+  };
+  const claims = {
+    options: async (id, search, page, category, pageSize, type) => {
+      assert.deepEqual(
+        [id, search, page, category, pageSize, type],
+        [actor, 'Oracle', 1, '', 5, 'FUNCTIONAL'],
+      );
+      return { skills: [functional], total: 1, page: 1, pageSize: 5 };
+    },
+    read: async () => assert.fail('Only catalogue choices should be read.'),
+    save: async () => assert.fail('The tool is read-only.'),
+  } satisfies ClaimsStore;
+  const catalogue = {
+    read: async (id, query) => {
+      assert.equal(id, actor);
+      assert.deepEqual(query, {
+        search: 'Oracle',
+        page: 1,
+        status: 'PUBLISHED',
+        skillType: 'FUNCTIONAL',
+      });
+      return {
+        skills: [{ ...functional, description: '', status: 'PUBLISHED' as const }],
+        total: 1,
+        page: 1,
+        pageSize: 25,
+        revision: 3,
+        canManage: false,
+      };
+    },
+    save: async () => assert.fail('The tool is read-only.'),
+  } satisfies CatalogueStore;
+  const registry = new ToolRegistry(access, undefined, claims, catalogue);
+  for (const name of ['catalogue_search', 'skill_claim_options']) {
+    const { data } = await registry.execute(
+      actor,
+      name,
+      { search: 'Oracle', skillType: 'FUNCTIONAL' },
+      signal(),
+    );
+    assert.match(JSON.stringify(data), /"skillType":"FUNCTIONAL","vendor":"Oracle"/);
+    await assert.rejects(registry.execute(actor, name, { skillType: 'UNSUPPORTED' }, signal()), {
+      status: 400,
+    });
+  }
+});
+
 test('workspace guide reflects current permissions and unconfigured or planned tools are absent', async () => {
   const access = await LocalAccessStore.open(),
     state = access.snapshot(),

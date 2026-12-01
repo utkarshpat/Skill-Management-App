@@ -18,7 +18,7 @@ import {
   Search,
   RotateCcw,
   Info,
-  Contact,
+  IdCard,
   Building2,
   SlidersHorizontal,
   ChevronDown,
@@ -408,7 +408,10 @@ function Insights({ context }: { context: BusinessContext }) {
   // Active filter count (excluding dataset and page)
   const activeFilterList = [...filters].filter(
     ([k, v]) =>
-      !['dataset', 'page'].includes(k) && !(k === 'minRank' && filters.has('maxRank')) && v,
+      !['dataset', 'page'].includes(k) &&
+      (!experienceView || ['scopeId', 'hierarchyId', 'search'].includes(k)) &&
+      !(k === 'minRank' && filters.has('maxRank')) &&
+      v,
   );
   const secondaryFilterCount = activeFilterList.filter(
     ([k]) => !['scopeId', 'search'].includes(k),
@@ -642,7 +645,7 @@ function Insights({ context }: { context: BusinessContext }) {
           </form>
 
           {/* More Filters Popover Trigger */}
-          <details className="bo-extra-filters bo-toolbar-dropdown">
+          <details className="bo-extra-filters bo-toolbar-dropdown" hidden={experienceView}>
             <summary className="bo-toolbar-filter-btn">
               <SlidersHorizontal size={14} aria-hidden="true" />
               <span>More filters</span>
@@ -1118,6 +1121,30 @@ function Insights({ context }: { context: BusinessContext }) {
                 </div>
               </div>
 
+              <div className="bo-record-filters">
+                <label>
+                  Coverage skill type
+                  <select
+                    className="bo-select"
+                    value={filters.get('skillType') ?? ''}
+                    onChange={e => change({ skillType: e.target.value })}
+                  >
+                    <option value="">All skill types</option>
+                    <option value="TECHNICAL">Technical</option>
+                    <option value="FUNCTIONAL">Functional</option>
+                  </select>
+                </label>
+                <label>
+                  Coverage vendor
+                  <input
+                    className="bo-input"
+                    placeholder="e.g. Oracle"
+                    maxLength={100}
+                    value={filters.get('vendor') ?? ''}
+                    onChange={e => change({ vendor: e.target.value })}
+                  />
+                </label>
+              </div>
               <div className="bo-export">
                 {['csv', 'xlsx'].map(format => (
                   <button
@@ -1682,8 +1709,9 @@ function Insights({ context }: { context: BusinessContext }) {
                                     {v}
                                     <button
                                       type="button"
-                                      className="secondary-button bo-btn-sm"
+                                      className="bo-person-card-button"
                                       aria-label={`View employee card for ${v}`}
+                                      aria-haspopup="dialog"
                                       title="View employee card"
                                       onClick={() =>
                                         setEmployeeCard({
@@ -1693,7 +1721,7 @@ function Insights({ context }: { context: BusinessContext }) {
                                         })
                                       }
                                     >
-                                      <Contact size={16} aria-hidden="true" />
+                                      <IdCard size={17} aria-hidden="true" />
                                     </button>
                                   </span>
                                 ) : ['submittedAt', 'reviewedAt', 'issued', 'expiry'].includes(

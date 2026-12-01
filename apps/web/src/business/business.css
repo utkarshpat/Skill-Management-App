@@ -555,15 +555,13 @@
   overflow: auto;
   max-width: 100%;
 }
-.bo-page table,
-.bo-employee-card table {
+.bo-page table {
   width: 100%;
   border-collapse: collapse;
   text-align: left;
   font-size: 13px;
 }
-.bo-page th,
-.bo-employee-card th {
+.bo-page th {
   color: var(--muted);
   font-weight: 600;
   background: var(--raised);
@@ -571,9 +569,7 @@
   text-transform: capitalize;
 }
 .bo-page td,
-.bo-page th,
-.bo-employee-card td,
-.bo-employee-card th {
+.bo-page th {
   padding: 14px 12px;
   border-bottom: 1px solid var(--line);
 }
@@ -2255,6 +2251,9 @@
 .bo-page .bo-toolbar-dropdown > summary {
   margin: 0;
 }
+.bo-page .bo-toolbar-dropdown[hidden] {
+  display: none;
+}
 .bo-dropdown-popover {
   position: absolute;
   box-sizing: border-box;
@@ -2780,34 +2779,173 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
-.bo-person-trigger,
-.bo-person-tabs {
+.bo-person-trigger {
   display: inline-flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 6px;
+}
+
+.bo-person-card-button {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--raised);
+  color: var(--bo-accent);
+  cursor: pointer;
+}
+
+.bo-person-card-button:hover {
+  border-color: currentColor;
+  background: color-mix(in srgb, currentColor 10%, var(--surface));
+}
+
+.form-dialog.bo-employee-card {
+  width: min(760px, calc(100vw - 24px));
+  max-height: min(820px, calc(100dvh - 24px));
+}
+
+.bo-employee-card .form-dialog-header {
+  background: var(--raised);
+}
+
+.bo-person-code {
+  display: inline-block;
+  padding: 3px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  font-variant-numeric: tabular-nums;
 }
 
 .bo-person-details {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
-  gap: 0.75rem;
-  margin: 0 0 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  gap: 8px;
+  margin: 0 0 16px;
 }
 
-.bo-person-details dt {
+.bo-person-details > div {
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--raised);
+}
+
+.bo-person-details dt,
+.bo-person-record-facts dt {
+  color: var(--muted);
+  font-size: 12px;
   font-weight: 600;
 }
 
-.bo-person-details dd {
+.bo-person-details dt {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.bo-person-details dd,
+.bo-person-record-facts dd {
   margin: 0.25rem 0 0;
   overflow-wrap: anywhere;
 }
 
 .bo-person-tabs {
-  margin-bottom: 1rem;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  margin-bottom: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--raised);
+}
+
+.bo-person-tabs button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 6px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
 }
 
 .bo-person-tabs [aria-pressed='true'] {
-  outline: 2px solid currentColor;
-  outline-offset: -2px;
+  border-color: var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.bo-person-records {
+  display: grid;
+  gap: 8px;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.bo-person-record {
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.bo-person-record-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.bo-person-record-heading h3 {
+  margin: 0;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+
+.bo-person-record-heading p {
+  margin: 3px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.bo-person-record-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
+  gap: 10px 14px;
+  margin: 10px 0 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+
+.bo-person-state {
+  margin: 0;
+  padding: 20px 12px;
+  text-align: center;
+  color: var(--muted);
+}
+
+@media (pointer: coarse) {
+  .bo-person-card-button {
+    flex-basis: 44px;
+    width: 44px;
+    height: 44px;
+  }
 }

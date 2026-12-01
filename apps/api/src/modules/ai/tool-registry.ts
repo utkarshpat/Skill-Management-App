@@ -34,6 +34,7 @@ import {
   type CertificationStore,
   type CapabilitySubmissionStore,
   certificationAccess,
+  skillType,
 } from '../skills/index.js';
 
 import { assistantCapabilities } from './capabilities.js';
@@ -97,6 +98,14 @@ const definition = (name: string, description: string): ToolDefinition => ({
     parameters: { type: 'object', properties: {}, additionalProperties: false },
   },
 });
+
+function skillSearchArguments(value: unknown, allowSkill = false) {
+  if (!value || typeof value !== 'object' || Array.isArray(value))
+    throw new AccessError(400, 'Enter valid search arguments.');
+  const { skillType: requestedType, ...search } = value as Record<string, unknown>;
+  const type = skillType(requestedType);
+  return { ...searchArguments(search, allowSkill), ...(type ? { skillType: type } : {}) };
+}
 
 function searchArguments(value: unknown, allowSkill = false): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value))
@@ -461,7 +470,10 @@ export class ToolRegistry {
             },
           },
           permission: (state, person) => can(state, person, 'reports.view'),
-          source: { label: 'Analytics · Approved domain experience', url: '/business' },
+          source: {
+            label: 'Analytics · Approved domain experience',
+            url: '/business?view=domain-experience',
+          },
           validate: businessExperienceQuery,
           read: async ({ person, args }) => {
             const query = businessExperienceQuery(args);
@@ -1471,22 +1483,30 @@ export class ToolRegistry {
           function: {
             name: 'catalogue_search',
             description:
-              'Search published skills by name/category, 25 compact results per page. No drafts/archived skills or arbitrary people. Use full proficiency criteria before suggesting a level.',
-            parameters: searchSchema,
+              'Search published skills by name, category or vendor, with optional Technical or Functional filter. Returns 25 compact results per page. No draft or archived definitions. Use full proficiency criteria before suggesting a level.',
+            parameters: {
+              ...searchSchema,
+              properties: {
+                ...searchSchema.properties,
+                skillType: { type: 'string', enum: ['TECHNICAL', 'FUNCTIONAL'] },
+              },
+            },
           },
         },
 
-        validate: args => searchArguments(args),
+        validate: args => skillSearchArguments(args),
 
         permission: (state, person) =>
           can(state, person, 'skill.view') || can(state, person, 'skill.catalogue.manage'),
         source: { label: 'Published skill catalogue', url: '/skills' },
 
         read: async ({ person, args }) => {
+          const type = skillType(args.skillType);
           const result = await catalogue.read(person.id, {
             search: String(args.search),
             page: Number(args.page),
             status: 'PUBLISHED',
+            ...(type ? { skillType: type } : {}),
           });
           return {
             revision: result.revision,
@@ -1500,6 +1520,8 @@ export class ToolRegistry {
                 id: skill.id,
                 name: skill.name,
                 category: skill.category,
+                skillType: skill.skillType ?? 'TECHNICAL',
+                ...(skill.vendor ? { vendor: skill.vendor } : {}),
                 proficiencyLevels: skill.levels.length,
               })),
             source: 'Published skill catalogue',
@@ -1514,24 +1536,32 @@ export class ToolRegistry {
           function: {
             name: 'skill_claim_options',
             description:
-              "Search published skills eligible for your own skill draft (5 options/page). Pass an option skillId with the same search/page to read that skill's full proficiency criteria. Never invent levels or personal experience. This does not save anything.",
+              'Search published skills eligible for your own skill draft (5 options/page). Search by skill, category or vendor. Filter by Technical or Functional when requested. Pass an option skillId with the same search, skillType and page to read its full proficiency criteria. Never invent levels or personal experience. This does not save anything.',
             parameters: {
               ...searchSchema,
               properties: {
                 ...searchSchema.properties,
                 skillId: { type: 'string', format: 'uuid' },
+                skillType: { type: 'string', enum: ['TECHNICAL', 'FUNCTIONAL'] },
               },
             },
           },
         },
 
-        validate: args => searchArguments(args, true),
+        validate: args => skillSearchArguments(args, true),
 
         permission: (state, person) => assistantCapabilities(state, person).canDraftOwnSkill,
         source: { label: 'My skills · Published choices and criteria', url: '/my-skills' },
 
         read: async ({ person, args }) => {
-          const result = await claims.options(person.id, String(args.search), Number(args.page));
+          const result = await claims.options(
+            person.id,
+            String(args.search),
+            Number(args.page),
+            '',
+            5,
+            skillType(args.skillType),
+          );
           const selected = args.skillId
             ? result.skills.find(skill => skill.id.toLowerCase() === args.skillId)
             : undefined;
@@ -1549,6 +1579,8 @@ export class ToolRegistry {
               id: skill.id,
               name: skill.name,
               category: skill.category,
+              skillType: skill.skillType ?? 'TECHNICAL',
+              vendor: skill.vendor ?? undefined,
               proficiencyLevels: skill.levels.length,
             })),
             ...(selected
@@ -1557,6 +1589,8 @@ export class ToolRegistry {
                     id: selected.id,
                     name: selected.name,
                     category: selected.category,
+                    skillType: selected.skillType ?? 'TECHNICAL',
+                    vendor: selected.vendor ?? undefined,
                     definitionRevision: selected.definitionRevision,
                     levels: selected.levels.map(level => ({
                       rank: level.rank,

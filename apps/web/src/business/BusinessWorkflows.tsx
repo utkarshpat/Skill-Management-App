@@ -16,6 +16,7 @@ import {
 import { authenticatedFetch } from '../auth';
 import { readApiResponse } from '../api-response';
 import { FormDialog } from '../FormDialog';
+import { ExperienceCatalogueEntryDialog } from '../DomainExperience';
 import { AskCatalogueGenie } from '../AskCatalogueGenie';
 import { CommonProficiency } from '../CommonProficiency';
 import { commonLevels, displayProficiencyName } from '../proficiency';
@@ -119,10 +120,14 @@ export function BusinessWorkflows({
   context,
   view,
   catalogueMode = false,
+  experienceCatalogueAllowed = false,
+  experienceRequestsAllowed = false,
 }: {
   context: BusinessContext;
   view: 'amendments' | 'demand';
   catalogueMode?: boolean;
+  experienceCatalogueAllowed?: boolean;
+  experienceRequestsAllowed?: boolean;
 }) {
   const [params, setParams] = useSearchParams();
   const directCatalogue = view === 'amendments' && context.canApprove;
@@ -510,18 +515,31 @@ export function BusinessWorkflows({
           : type === 'SKILL'
             ? (masters?.skillTotal ?? 0)
             : (masters?.certificationTotal ?? 0);
-  const typeLabel = type === 'SKILL' ? 'Skill' : type === 'PROVIDER' ? 'Provider' : 'Certification';
-  function resetSelection(nextType: string, nextMode: 'new' | 'edit') {
-    if (nextType === type && nextMode === amendmentMode) return;
+  const termKind = type === 'DOMAIN' || type === 'INDUSTRY' ? type : undefined;
+  const typeLabel = termKind
+    ? termKind === 'DOMAIN'
+      ? 'Work domain'
+      : 'Industry'
+    : type === 'SKILL'
+      ? skillType === 'FUNCTIONAL'
+        ? 'Functional skill'
+        : 'Technical skill'
+      : type === 'PROVIDER'
+        ? 'Provider'
+        : 'Certification';
+  function resetSelection(nextType: string, nextMode: 'new' | 'edit', nextSkillType = skillType) {
+    if (nextType === type && nextMode === amendmentMode && nextSkillType === skillType) return;
     setType(nextType);
-    setSkillType('TECHNICAL');
+    setSkillType(nextSkillType);
     setVendor('');
     setAmendmentMode(nextMode);
     setTarget('');
     setSelectedMaster(undefined);
-    setName('');
+    if (amendmentMode !== 'new' || nextMode !== 'new') {
+      setName('');
+      setDescription('');
+    }
     setCategory('');
-    setDescription('');
     setProvider('');
     setProviderName('');
     setRelatedSkillIds([]);
@@ -552,7 +570,7 @@ export function BusinessWorkflows({
     setSuggestSkills(!!item?.relatedSkillIds?.length);
   }
   function nextAmendmentStep() {
-    if (amendmentMode === 'edit' && !target) {
+    if (!termKind && amendmentMode === 'edit' && !target) {
       setError('Choose the catalogue entry you want to update.');
       return;
     }
@@ -1056,7 +1074,22 @@ export function BusinessWorkflows({
           )}
         </section>
       )}
-      {composing && !preview && (
+      {composing && !preview && termKind && amendmentStep === 1 && (
+        <ExperienceCatalogueEntryDialog
+          kind={termKind}
+          mode={amendmentMode}
+          direct={experienceCatalogueAllowed}
+          initialName={name}
+          initialReason={reason.slice(0, 500)}
+          onClose={() => setComposing(false)}
+          onBack={() => setAmendmentStep(0)}
+          onSaved={() => {
+            setComposing(false);
+            window.dispatchEvent(new Event('business-changed'));
+          }}
+        />
+      )}
+      {composing && !preview && !(termKind && amendmentStep === 1) && (
         <FormDialog
           title={
             view === 'amendments'
@@ -1068,9 +1101,11 @@ export function BusinessWorkflows({
           className={view === 'amendments' ? 'bo-amendment-dialog' : ''}
           subtitle={
             view === 'amendments'
-              ? directCatalogue
-                ? 'Save directly to the catalogue after reviewing your changes.'
-                : 'Suggest a catalogue change. This does not add a credential to your personal profile.'
+              ? termKind
+                ? 'Add a term to the experience catalogue or request a change for review.'
+                : directCatalogue
+                  ? 'Save directly to the catalogue after reviewing your changes.'
+                  : 'Suggest a catalogue change for review.'
               : undefined
           }
           page={view === 'amendments' ? amendmentStep : undefined}
@@ -1109,7 +1144,9 @@ export function BusinessWorkflows({
                   key="next-amendment-step"
                   type="button"
                   className="primary-button"
-                  disabled={busy || (amendmentMode === 'edit' && (!target || !masters))}
+                  disabled={
+                    busy || (!termKind && amendmentMode === 'edit' && (!target || !masters))
+                  }
                   onClick={nextAmendmentStep}
                 >
                   Next: entry details <ArrowRight size={14} aria-hidden="true" />
@@ -1152,18 +1189,39 @@ export function BusinessWorkflows({
                   role="group"
                   aria-label="Catalogue entry type"
                 >
-                  {(['SKILL', 'CERTIFICATION', 'PROVIDER'] as const).map(value => (
+                  {(
+                    [
+                      { type: 'SKILL', label: 'Technical skill', skillType: 'TECHNICAL' },
+                      { type: 'SKILL', label: 'Functional skill', skillType: 'FUNCTIONAL' },
+                      { type: 'CERTIFICATION', label: 'Certification' },
+                      { type: 'PROVIDER', label: 'Provider' },
+                      ...(experienceCatalogueAllowed || experienceRequestsAllowed
+                        ? [
+                            { type: 'DOMAIN', label: 'Work domain' },
+                            { type: 'INDUSTRY', label: 'Industry' },
+                          ]
+                        : []),
+                    ] as const
+                  ).map(option => (
                     <button
                       type="button"
-                      key={value}
-                      aria-pressed={type === value}
-                      onClick={() => resetSelection(value, amendmentMode)}
+                      key={option.label}
+                      aria-pressed={
+                        type === option.type &&
+                        (!('skillType' in option) || option.skillType === skillType)
+                      }
+                      onClick={() =>
+                        resetSelection(
+                          option.type,
+                          !experienceRequestsAllowed &&
+                            (option.type === 'DOMAIN' || option.type === 'INDUSTRY')
+                            ? 'new'
+                            : amendmentMode,
+                          'skillType' in option ? option.skillType : 'TECHNICAL',
+                        )
+                      }
                     >
-                      {value === 'SKILL'
-                        ? 'Skill'
-                        : value === 'PROVIDER'
-                          ? 'Provider'
-                          : 'Certification'}
+                      {option.label}
                     </button>
                   ))}
                 </div>
@@ -1180,17 +1238,19 @@ export function BusinessWorkflows({
                   <button
                     type="button"
                     aria-pressed={amendmentMode === 'edit'}
+                    disabled={Boolean(termKind && !experienceRequestsAllowed)}
                     onClick={() => resetSelection(type, 'edit')}
                   >
                     <strong>Update an existing entry</strong>
-                    <span>Correct details or retire an outdated entry.</span>
+                    <span>
+                      {termKind
+                        ? 'Request a name correction for review.'
+                        : 'Correct details or retire an outdated entry.'}
+                    </span>
                   </button>
                 </div>
                 {amendmentMode === 'new' && (
-                  <p className="bo-note">
-                    Next, enter the new {typeLabel.toLowerCase()} details and explain why it should
-                    be added.
-                  </p>
+                  <p className="bo-note">Next, enter the new {typeLabel.toLowerCase()} details.</p>
                 )}
               </section>
             )}
@@ -1211,7 +1271,7 @@ export function BusinessWorkflows({
               </section>
             )}
             {(view === 'demand' ||
-              (amendmentStep === 0 && amendmentMode === 'edit') ||
+              (amendmentStep === 0 && amendmentMode === 'edit' && !termKind) ||
               (amendmentStep === 1 && type === 'CERTIFICATION')) && (
               <div className="bo-full bo-record-filters bo-choice-search">
                 <div className="bo-filter-search-label">
@@ -1302,32 +1362,42 @@ export function BusinessWorkflows({
                 </p>
               </div>
             )}
-            {view === 'amendments' && amendmentStep === 0 && amendmentMode === 'edit' && (
-              <label className="bo-full">
-                Existing {typeLabel.toLowerCase()} <span className="bo-required">*</span>
-                <select
-                  value={target}
-                  onChange={e => selectMaster(e.target.value)}
-                  disabled={!masters}
-                >
-                  <option value="">Choose an entry to update</option>
-                  {target && !choices?.some(c => c.id === target) && (
-                    <option value={target}>{selectedMaster?.name ?? name}</option>
+            {view === 'amendments' &&
+              amendmentStep === 0 &&
+              amendmentMode === 'edit' &&
+              !termKind && (
+                <label className="bo-full">
+                  Existing {type === 'SKILL' ? 'skill' : typeLabel.toLowerCase()}{' '}
+                  <span className="bo-required">*</span>
+                  <select
+                    value={target}
+                    onChange={e => selectMaster(e.target.value)}
+                    disabled={!masters}
+                  >
+                    <option value="">Choose an entry to update</option>
+                    {target && !choices?.some(c => c.id === target) && (
+                      <option value={target}>{selectedMaster?.name ?? name}</option>
+                    )}
+                    {choices?.map(c => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                        {type === 'SKILL'
+                          ? c.skillType === 'FUNCTIONAL'
+                            ? ' · Functional'
+                            : ' · Technical'
+                          : ''}
+                        {type === 'SKILL' && c.vendor ? ` · ${c.vendor}` : ''}
+                        {c.active === false ? ' (retired)' : ''}
+                      </option>
+                    ))}
+                  </select>
+                  {masters && !choices?.length && (
+                    <span className="bo-note">
+                      No matching entries. Try another search or choose Add a new entry.
+                    </span>
                   )}
-                  {choices?.map(c => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                      {c.active === false ? ' (retired)' : ''}
-                    </option>
-                  ))}
-                </select>
-                {masters && !choices?.length && (
-                  <span className="bo-note">
-                    No matching entries. Try another search or choose Add a new entry.
-                  </span>
-                )}
-              </label>
-            )}
+                </label>
+              )}
             {(view === 'demand' || amendmentStep === 1) && (
               <>
                 <label>

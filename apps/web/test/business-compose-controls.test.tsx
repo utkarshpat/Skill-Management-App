@@ -56,7 +56,8 @@ let cataloguePages = false;
 let masterFailure = 0;
 let pendingMasterRefresh: ReturnType<typeof deferred<void>> | undefined;
 let previews: any[] = [],
-  saves: any[] = [];
+  saves: any[] = [],
+  experienceWrites: { url: string; body: unknown }[] = [];
 beforeEach(async () => {
   previewFailure = 0;
   writeFailure = 0;
@@ -68,9 +69,26 @@ beforeEach(async () => {
   pendingMasterRefresh = undefined;
   previews = [];
   saves = [];
+  experienceWrites = [];
   mock.method(globalThis, 'fetch', async (input: string | URL | Request, init?: RequestInit) => {
     const url = String(input);
     if (url === '/api/dev-login') return demoResponse();
+    if (url === '/api/my-skills/domain-experience')
+      return Response.json({
+        canClaim: true,
+        terms: [
+          { id: 'retail', kind: 'INDUSTRY', name: 'Retail' },
+          { id: 'testing', kind: 'DOMAIN', name: 'Testing' },
+        ],
+      });
+    if (
+      url === '/api/my-skills/domain-experience/request' ||
+      url === '/api/skills/experience-catalogue'
+    ) {
+      assert.equal(init?.method, 'POST');
+      experienceWrites.push({ url, body: JSON.parse(String(init?.body)) });
+      return Response.json({ saved: true });
+    }
     if (url.startsWith(root + '/masters?')) {
       const query = new URL(url, 'http://localhost').searchParams;
       masterReads.push(query);
@@ -158,6 +176,10 @@ async function mount(
   viewName: 'demand' | 'amendments',
   extra: Partial<BusinessContext> = {},
   catalogueMode = false,
+  experienceAccess: {
+    experienceCatalogueAllowed?: boolean;
+    experienceRequestsAllowed?: boolean;
+  } = {},
 ) {
   view = await render(
     <MemoryRouter>
@@ -165,6 +187,7 @@ async function mount(
         context={{ ...context, ...extra }}
         view={viewName}
         catalogueMode={catalogueMode}
+        {...experienceAccess}
       />
     </MemoryRouter>,
   );
@@ -264,6 +287,84 @@ test('catalogue certification creates a new issuer only after explicit review an
   assert.deepEqual(previews[0].payload.relatedSkillIds, ['sql']);
   await click('Save catalogue entry');
   assert.deepEqual(saves[0], { ...previews[0], previewReceipt: 'reviewed-business-binding' });
+});
+
+test('amendments preview a functional skill with its vendor and shared criteria', async () => {
+  await mount('amendments');
+  await click('New catalogue request');
+  await click('Functional skill');
+  await click('Next: entry details');
+  await fill('Name', 'Enterprise Planning');
+  await fill('Vendor', 'Oracle');
+  await click('Preview changes');
+  assert.equal(previews[0].operation, 'SAVE_MASTER');
+  assert.equal(previews[0].payload.type, 'SKILL');
+  assert.equal(previews[0].payload.skillType, 'FUNCTIONAL');
+  assert.equal(previews[0].payload.vendor, 'Oracle');
+  assert.equal(previews[0].payload.criteria.length, 4);
+  assert.equal(saves.length, 0);
+});
+
+test('amendments add a work domain and route industry corrections through catalogue review', async () => {
+  await mount('amendments', {}, false, {
+    experienceCatalogueAllowed: true,
+    experienceRequestsAllowed: true,
+  });
+  await click('New catalogue request');
+  await click('Work domain');
+  await click('Next: entry details');
+  await click('Back');
+  await click('Next: entry details');
+  await fill('Name', 'Business Analysis');
+  await click('Add term');
+  await click('New catalogue request');
+  await click('Industry');
+  await click('Update an existing entry');
+  await click('Next: entry details');
+  await fill('Existing term', 'retail');
+  await fill('Proposed name', 'Retail and e-commerce');
+  await fill('Business reason', 'Include online retail delivery.');
+  await click('Send request');
+  assert.deepEqual(experienceWrites, [
+    {
+      url: '/api/skills/experience-catalogue',
+      body: { kind: 'DOMAIN', name: 'Business Analysis' },
+    },
+    {
+      url: '/api/my-skills/domain-experience/request',
+      body: {
+        kind: 'INDUSTRY',
+        name: 'Retail and e-commerce',
+        reason: 'Include online retail delivery.',
+        targetId: 'retail',
+      },
+    },
+  ]);
+});
+
+test('catalogue proposal access alone does not expose experience requests', async () => {
+  await mount('amendments', { canApprove: false });
+  await click('New catalogue request');
+  assert.doesNotMatch(dialog().textContent!, /Work domain|Industry/);
+  await click('Cancel');
+  await view?.unmount();
+  await mount('amendments', { canApprove: false }, false, { experienceRequestsAllowed: true });
+  await click('New catalogue request');
+  await click('Work domain');
+  await click('Next: entry details');
+  await fill('Name', 'Business Analysis');
+  await fill('Business reason', 'Add a domain for consulting projects.');
+  await click('Send request');
+  assert.deepEqual(experienceWrites, [
+    {
+      url: '/api/my-skills/domain-experience/request',
+      body: {
+        kind: 'DOMAIN',
+        name: 'Business Analysis',
+        reason: 'Add a domain for consulting projects.',
+      },
+    },
+  ]);
 });
 
 test('archived skill mappings block preview until explicitly removed', async () => {
