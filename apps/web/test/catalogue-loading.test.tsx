@@ -6,21 +6,24 @@ import vm from 'node:vm';
 const settle = () => new Promise(resolve => setImmediate(resolve));
 test('catalogue starts initial/page/retry reads immediately while debouncing search and rejecting cancelled results', async () => {
   const source = await readFile(new URL('../src/SkillCatalogue.tsx', import.meta.url), 'utf8');
-  const start = source.indexOf('  useEffect(() => {', source.indexOf('const requestedSearch'));
-  const effect = source.slice(start, source.indexOf('  function create()', start));
+  const searchRef = source.indexOf('  const requestedSearch = useRef(search)');
+  const start = source.lastIndexOf('  const query =', searchRef);
+  const end = source.indexOf('  function create()', searchRef);
+  const effect = source.slice(start, end);
   const requestedSearch = { current: '' };
   const requests: { url: string; signal: AbortSignal; resolve: (value: unknown) => void }[] = [];
   const timers: { callback: () => void; ms: number; cancelled: boolean }[] = [];
   let cleanup: (() => void) | undefined;
   let shown: unknown;
-  function render(search = '', page = 1, attempt = 0) {
+  function render(search = '', page = 1, attempt = 0, skillType = '') {
     cleanup?.();
     vm.runInNewContext(effect, {
       search,
       page,
       attempt,
       status: '',
-      requestedSearch,
+      skillType,
+      useRef: () => requestedSearch,
       AbortController,
       URLSearchParams,
       useEffect: (callback: () => () => void) => {
@@ -75,5 +78,13 @@ test('catalogue starts initial/page/retry reads immediately while debouncing sea
   assert.equal(shown, 'newest', 'late replies cannot overwrite the current search');
   const nextPage = render('newest', 2);
   assert.equal(nextPage.ms, 0, 'paging through the settled search does not add another debounce');
+  const functional = render('newest', 1, 0, 'FUNCTIONAL');
+  assert.equal(nextPage.cancelled, true);
+  assert.equal(functional.ms, 0, 'changing skill type does not debounce a settled search');
+  functional.callback();
+  const filtered = new URL(requests[4].url, 'http://localhost').searchParams;
+  assert.equal(filtered.get('search'), 'newest');
+  assert.equal(filtered.get('skillType'), 'FUNCTIONAL');
+  assert.equal(filtered.get('page'), '1');
   cleanup?.();
 });
