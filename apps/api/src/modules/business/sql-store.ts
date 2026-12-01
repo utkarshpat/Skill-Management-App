@@ -17,15 +17,18 @@ import {
   type BusinessStore,
   type BusinessContext,
   type BusinessDashboard,
+  type BusinessEmployeeCard,
+  type BusinessEmployeeCardQuery,
+  type businessExperienceQuery,
   type BusinessQuery,
   type BusinessChange,
 } from './business.js';
 export function assertBusinessScope(
-  before: BusinessContext,
+  before: Pick<BusinessContext, 'revision' | 'scopes'>,
   after: BusinessContext,
   exporting = false,
 ) {
-  const scopes = (context: BusinessContext) =>
+  const scopes = (context: Pick<BusinessContext, 'scopes'>) =>
     [...context.scopes].sort((a, b) => a.id.localeCompare(b.id));
   if (!after.canView || (exporting && !after.canExport))
     throw new AccessError(403, 'Business access changed. Reload your workspace.');
@@ -172,6 +175,31 @@ export class SqlBusinessStore implements BusinessStore {
       'activity',
       'rows',
     ]);
+  }
+  async employeeCard(actor: string, employeeCode: string, query: BusinessEmployeeCardQuery) {
+    const { context, ...card } = await this.execute<
+      BusinessEmployeeCard & { context: Pick<BusinessContext, 'revision' | 'scopes'> }
+    >(actor, 'dbo.BusinessEmployeeCard', undefined, request =>
+      request
+        .input('employee_code', sql.NVarChar(40), employeeCode)
+        .input('scope', sql.UniqueIdentifier, query.scopeId ?? null)
+        .input('hierarchy', sql.UniqueIdentifier, query.hierarchyId ?? null)
+        .input('dataset', sql.VarChar(20), query.dataset)
+        .input('page', sql.Int, query.page),
+    );
+    assertBusinessScope(
+      normalizeBusinessCollections(context, ['scopes']),
+      await this.context(actor),
+    );
+    return normalizeBusinessCollections(card, ['rows']);
+  }
+  async domainExperience(actor: string, query: ReturnType<typeof businessExperienceQuery>) {
+    type Result = Awaited<ReturnType<NonNullable<BusinessStore['domainExperience']>>>;
+    const { revision, scopes, ...result } = await this.execute<
+      Result & Pick<BusinessContext, 'revision' | 'scopes'>
+    >(actor, 'dbo.BusinessDomainExperience', query);
+    assertBusinessScope({ revision, scopes: scopes ?? [] }, await this.context(actor));
+    return normalizeBusinessCollections(result, ['rows']);
   }
   async peopleSearch(actor: string, query: PeopleSearchQuery, exporting = false) {
     const result = await this.execute<PeopleSearchResult>(

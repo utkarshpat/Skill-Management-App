@@ -24,6 +24,7 @@ export class SqlCatalogueStore implements CatalogueStore {
           .input('actor_id', sql.UniqueIdentifier, actorId)
           .input('query', sql.NVarChar(100), query.search)
           .input('status', sql.VarChar(20), query.status)
+          .input('skill_type', sql.VarChar(12), query.skillType ?? '')
           .input('page', sql.Int, query.page)
           .execute('dbo.ReadSkillCatalogue');
         const sets = result.recordsets as unknown as [

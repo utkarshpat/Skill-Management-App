@@ -3,6 +3,12 @@ import { AccessError } from '../../shared/errors.js';
 import { hasStandardProficiency, commonLevels } from './proficiency.js';
 
 export type SkillStatus = 'DRAFT' | 'PUBLISHED' | 'ARCHIVED';
+export type SkillType = 'TECHNICAL' | 'FUNCTIONAL';
+export function skillType(value: unknown): SkillType | '' {
+  if (value === undefined || value === '') return '';
+  if (value === 'TECHNICAL' || value === 'FUNCTIONAL') return value;
+  throw new AccessError(400, 'Choose Technical or Functional.');
+}
 export interface SkillLevel {
   rank: number;
   name: string;
@@ -15,6 +21,8 @@ export interface CatalogueSkill {
   id: string;
   name: string;
   category: string;
+  skillType?: SkillType;
+  vendor?: string | null;
   description: string;
   status: SkillStatus;
   levels: SkillLevel[];
@@ -23,6 +31,7 @@ export interface CatalogueQuery {
   search: string;
   status: SkillStatus | '';
   page: number;
+  skillType?: SkillType;
 }
 export interface CatalogueState {
   revision: number;
@@ -73,7 +82,13 @@ export function catalogueQuery(input: Record<string, unknown>): CatalogueQuery {
     page > 100000
   )
     throw new AccessError(400, 'Choose a valid catalogue filter or page.');
-  return { search, status: status as CatalogueQuery['status'], page };
+  const type = skillType(input.skillType);
+  return {
+    search,
+    status: status as CatalogueQuery['status'],
+    page,
+    ...(type ? { skillType: type } : {}),
+  };
 }
 export function catalogueChange(input: unknown) {
   if (!input || typeof input !== 'object' || Array.isArray(input))
@@ -108,6 +123,8 @@ export function catalogueChange(input: unknown) {
       'Use exactly four levels: Beginner, Autonomous, Experienced and Expert.',
     );
   const relatedCertificationIds = body.relatedCertificationIds;
+  const type = skillType(body.skillType);
+  const vendor = type === 'FUNCTIONAL' ? text(body.vendor, 100, true, true) : undefined;
   if (
     relatedCertificationIds !== undefined &&
     (!Array.isArray(relatedCertificationIds) ||
@@ -123,7 +140,8 @@ export function catalogueChange(input: unknown) {
     isNew: body.id === undefined,
     payload: {
       name: text(body.name, 100, true, true),
-      category: text(body.category, 80, true, true),
+      category: type === 'FUNCTIONAL' ? 'Functional skills' : text(body.category, 80, true, true),
+      ...(type ? { skillType: type, vendor } : {}),
       description: text(body.description ?? '', 2000, false),
       status: body.status as SkillStatus,
       levels: commonLevels(),

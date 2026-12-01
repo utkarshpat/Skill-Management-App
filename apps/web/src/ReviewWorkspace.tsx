@@ -8,6 +8,7 @@ import { toast } from './toast';
 import { ArrowRight, Award, Clock3, RefreshCw, Search, ShieldCheck, X } from 'lucide-react';
 import { CertificationRecommendations } from './certifications/CertificationRecommendations';
 import { CapabilitySubmissions } from './capabilities/CapabilitySubmissions';
+import { DomainExperienceApprovals } from './DomainExperience';
 import './capability-workspace.css';
 import './review-workbench.css';
 import './certifications/certifications.css';
@@ -59,9 +60,12 @@ export function ReviewWorkspace({
         learningRecommendations={learningRecommendations}
         compactEmpty={certQueueCount > 0}
         queueContent={
-          certificationsAllowed ? (
-            <CertificationReviewPanel view="queue" onPendingCount={setCertQueueCount} />
-          ) : undefined
+          <>
+            <DomainExperienceApprovals />
+            {certificationsAllowed && (
+              <CertificationReviewPanel view="queue" onPendingCount={setCertQueueCount} />
+            )}
+          </>
         }
         teamContent={
           certificationsAllowed ? <CertificationReviewPanel view="analytics" /> : undefined

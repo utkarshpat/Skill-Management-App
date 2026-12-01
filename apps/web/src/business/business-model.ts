@@ -96,6 +96,9 @@ const businessFilterKeys = [
   'category',
   'issuer',
   'skillId',
+  'skillType',
+  'vendor',
+  'skillName',
   'minRank',
   'maxRank',
   'from',
@@ -118,6 +121,11 @@ export function updateBusinessFilters(params: URLSearchParams, patch: Record<str
     value ? result.set(key, value) : result.delete(key);
   if (patch.dataset && patch.dataset !== params.get('dataset') && !('sort' in patch))
     result.delete('sort');
+  if (patch.dataset && patch.dataset !== 'skills') {
+    result.delete('skillType');
+    result.delete('vendor');
+    result.delete('skillName');
+  }
   if (!('page' in patch)) result.delete('page');
   return result;
 }

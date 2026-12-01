@@ -14,7 +14,7 @@ import type {
   CertificationStore,
   CapabilitySubmissionStore,
 } from '../skills/index.js';
-import { ToolRegistry, type ToolDefinition } from './tool-registry.js';
+import { MatchingCriteriaError, ToolRegistry, type ToolDefinition } from './tool-registry.js';
 import type { OrganizationStore, OwnOrganization } from '../organization/index.js';
 import { azureResponsesProvider } from './azure.js';
 import {
@@ -1268,7 +1268,16 @@ export class AssistantService {
             continue;
           }
           executions++;
-          result = await this.registry.execute(actorId, call.function.name, args, signal);
+          try {
+            result = await this.registry.execute(actorId, call.function.name, args, signal);
+          } catch (error) {
+            if (!(error instanceof MatchingCriteriaError)) throw error;
+            messages[firstResult + index].content = JSON.stringify({
+              unavailable:
+                'For a specified employee, use the available record tools with employeeCode for an exact code or search for a name. For candidate matching, ask one focused question if there is no usable skill or certificate criterion. Minimum rank, issuer, headcount and other filters are optional. For a directory list use business_people.',
+            });
+            continue;
+          }
           if (key !== undefined) repeatedReads.set(key, { revision, result });
         }
         const { data, source } = result;

@@ -301,6 +301,7 @@ export function Workspace({
       {view === 'skills' && (
         <SkillCatalogue
           actionsContainer={pageActions}
+          experienceCatalogueAllowed={state.capabilities.manageCatalogue}
           amendmentsAllowed={Boolean(
             state.capabilities.amendments || state.capabilities.approveAmendments,
           )}

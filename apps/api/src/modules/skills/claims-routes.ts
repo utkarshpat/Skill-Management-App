@@ -14,6 +14,8 @@ import {
 } from '../access/index.js';
 
 import { AccessError } from '../../shared/errors.js';
+import { skillType } from './skill-catalogue.js';
+import { registerDomainExperienceRoutes, type SqlDomainExperience } from './domain-experience.js';
 import {
   claimChange,
   claimCategory,
@@ -32,6 +34,7 @@ export interface ClaimsHttpDependencies {
   resolveAccess?: (identity: Identity) => Promise<string | undefined>;
   access?: AccessStore;
   claims?: ClaimsStore;
+  domainExperience?: SqlDomainExperience;
   aiConfigured?: boolean;
   evidenceStore?: EvidenceStore;
 }
@@ -88,6 +91,7 @@ export function registerClaimsRoutes(
     if (review) res.locals.claimAccessState = state;
     next();
   });
+  registerDomainExperienceRoutes(app, dependencies?.domainExperience);
   for (const root of ['/api/my-skills', '/api/skill-reviews']) {
     app.get(root + '/:claim/evidence', async (req, res) => {
       try {
@@ -244,6 +248,7 @@ export function registerClaimsRoutes(
           claimPage(req.query.page),
           claimCategory(req.query.category),
           claimResultSize(req.query.pageSize),
+          skillType(req.query.skillType),
         ),
       );
     } catch (error) {

@@ -1,6 +1,68 @@
 import { test, expect, fixture, ids, type State } from './browser-fixture';
 import { certificates, people, plan, request as workforceRequest } from './workforce-data';
 
+test('employee can safely retry a dated domain experience submission', async ({ page }) => {
+  await fixture(page, { role: 'employee' });
+  const domainId = '1b69a841-5b6a-4cb1-a18f-cd84fa755d01';
+  const industryId = '1b69a841-5b6a-4cb1-a18f-cd84fa755d02';
+  const terms = [
+    { id: domainId, kind: 'DOMAIN', name: 'Business Analysis' },
+    { id: industryId, kind: 'INDUSTRY', name: 'Healthcare' },
+  ];
+  const entries: Record<string, unknown>[] = [];
+  let firstIntent: string | undefined;
+  await page.route('**/api/me', route =>
+    route.fulfill({ json: { profile: { id: ids.person, ...people.employee } } }),
+  );
+  await page.route('**/api/my-skills/domain-experience', route => {
+    if (route.request().method() === 'GET')
+      return route.fulfill({ json: { canClaim: true, terms, entries } });
+    const submitted = route.request().postDataJSON();
+    expect(submitted).toMatchObject({
+      domainId,
+      industryId,
+      startOn: '2021-01-01',
+      endOn: '2023-06-01',
+      rank: 3,
+    });
+    expect(submitted.intentId).toMatch(/^[0-9a-f-]{36}$/i);
+    if (!firstIntent) {
+      firstIntent = submitted.intentId;
+      entries.push({
+        ...submitted,
+        domain: 'Business Analysis',
+        industry: 'Healthcare',
+        id: firstIntent,
+        revision: 1,
+        status: 'SUBMITTED',
+      });
+      return route.fulfill({
+        status: 503,
+        json: { error: { message: 'The save response was interrupted.' } },
+      });
+    }
+    expect(submitted.intentId).toBe(firstIntent);
+    return route.fulfill({ json: { id: firstIntent } });
+  });
+  await page.goto('/profile');
+  const region = page.getByRole('region', { name: 'Domain experience', exact: true });
+  await region.getByRole('button', { name: 'Add experience' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Add domain experience' });
+  await dialog.getByLabel('Work domain').selectOption(domainId);
+  await dialog.getByLabel('Industry (optional)').selectOption(industryId);
+  await dialog.getByLabel('Start date').fill('2021-01-01');
+  await dialog.getByLabel('End date (blank if ongoing)').fill('2023-06-01');
+  await dialog.getByLabel('Proposed level').selectOption('3');
+  await dialog.getByRole('button', { name: 'Submit to N+1' }).click();
+  await expect(dialog.getByText('The save response was interrupted.', { exact: true })).toHaveCount(
+    1,
+  );
+  await dialog.getByRole('button', { name: 'Submit to N+1' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(region.getByText('Business Analysis · Healthcare', { exact: true })).toHaveCount(1);
+  await expect(region).toContainText('SUBMITTED');
+});
+
 for (const role of ['employee', 'manager', 'admin'] as const) {
   test(`${role}: own profile, navigation and keyboard account menu`, async ({ page }) => {
     await fixture(page, { role });

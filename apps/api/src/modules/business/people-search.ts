@@ -31,7 +31,7 @@ export function peopleSearchQuery(value: unknown): PeopleSearchQuery {
   const fail = (): never => {
     throw new AccessError(
       400,
-      'Choose published skills, minimum levels and active certificates for matching.',
+      'Choose at least one published skill or active certificate for matching. Minimum levels are optional.',
     );
   };
   if (!value || typeof value !== 'object' || Array.isArray(value)) fail();
@@ -63,14 +63,15 @@ export function peopleSearchQuery(value: unknown): PeopleSearchQuery {
   const normalized = (skills as unknown[]).map(value => {
     if (!value || typeof value !== 'object' || Array.isArray(value)) fail();
     const s = value as Record<string, unknown>;
+    const minRank = s.minRank === undefined ? 1 : s.minRank;
     if (
       Object.keys(s).some(k => !['id', 'minRank'].includes(k)) ||
-      !Number.isInteger(s.minRank) ||
-      Number(s.minRank) < 1 ||
-      Number(s.minRank) > 4
+      !Number.isInteger(minRank) ||
+      Number(minRank) < 1 ||
+      Number(minRank) > 4
     )
       fail();
-    return { id: identifier(s.id), minRank: Number(s.minRank) };
+    return { id: identifier(s.id), minRank: Number(minRank) };
   });
   const certs = (certifications as unknown[]).map(identifier);
   if (

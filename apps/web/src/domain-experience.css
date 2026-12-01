@@ -1,0 +1,90 @@
+.dx-panel {
+  padding: 1rem;
+  margin-block: 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  background: var(--surface);
+}
+
+.dx-panel > header,
+.dx-timeline > li {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.dx-panel h2,
+.dx-panel h3 {
+  margin-block: 0 0.6rem;
+}
+
+.dx-actions,
+.dx-totals {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.dx-totals,
+.dx-timeline {
+  list-style: none;
+  padding: 0;
+  margin: 0.8rem 0;
+}
+
+.dx-totals > li {
+  padding: 0.35rem 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+}
+
+.dx-timeline > li {
+  border-top: 1px solid var(--line);
+  padding-block: 0.75rem;
+}
+
+.dx-timeline p {
+  margin: 0.3rem 0;
+  overflow-wrap: anywhere;
+}
+
+.dx-form,
+.dx-form fieldset {
+  display: grid;
+  gap: 0.9rem;
+}
+
+.dx-form fieldset {
+  min-inline-size: 0;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+
+.dx-form > button {
+  justify-self: end;
+}
+
+.dx-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: 0.75rem;
+}
+
+.dx-filters label {
+  display: grid;
+  gap: 0.3rem;
+}
+
+.dx-filters input,
+.dx-filters select {
+  color: inherit;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  padding: 0.55rem;
+  min-width: 0;
+}

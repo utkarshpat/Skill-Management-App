@@ -101,6 +101,18 @@ test('Toast success does not claim previews, AI responses or navigation are save
       new Response('{"error":{"message":"Access changed"}}', { status: 403 }),
     );
     assert.equal(events[1].kind, 'error');
+    for (const path of [
+      '/api/my-skills/domain-experience',
+      '/api/skill-reviews/domain-experience?page=1',
+      '/api/skills/experience-catalogue/decision',
+      '/api/business/domain-experience?industry=Healthcare',
+    ])
+      await notifyResponse(
+        path,
+        'POST',
+        Response.json({ error: { message: 'Shown inline' } }, { status: 503 }),
+      );
+    assert.equal(events.length, 2, 'Domain Experience owns its inline API errors');
   } finally {
     Object.assign(globalThis, { window: originalWindow, CustomEvent: originalEvent });
   }

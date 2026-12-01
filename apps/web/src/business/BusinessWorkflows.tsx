@@ -31,6 +31,8 @@ import {
   type KnownSkill,
 } from './business-model';
 interface Master {
+  skillType?: 'TECHNICAL' | 'FUNCTIONAL';
+  vendor?: string;
   catalogueRevision?: number;
   id: string;
   name: string;
@@ -141,6 +143,8 @@ export function BusinessWorkflows({
     [attempt, setAttempt] = useState(0),
     [composing, setComposing] = useState(false),
     [type, setType] = useState('CERTIFICATION'),
+    [skillType, setSkillType] = useState<'TECHNICAL' | 'FUNCTIONAL'>('TECHNICAL'),
+    [vendor, setVendor] = useState(''),
     [target, setTarget] = useState(''),
     [name, setName] = useState(''),
     [category, setCategory] = useState(''),
@@ -313,6 +317,8 @@ export function BusinessWorkflows({
     setSelectedMaster(undefined);
     setProviderName('');
     setType('CERTIFICATION');
+    setSkillType('TECHNICAL');
+    setVendor('');
     setRelatedSkillIds([]);
     setRelatedCertifications([]);
     setSuggestSkills(false);
@@ -426,7 +432,7 @@ export function BusinessWorkflows({
             : { providerId: provider }),
           criteria: commonLevels().map(level => level.description),
           ...(type === 'SKILL'
-            ? { relatedCertificationIds: relatedCertifications.map(c => c.id) }
+            ? { relatedCertificationIds: relatedCertifications.map(c => c.id), skillType, vendor }
             : {}),
           ...(type === 'CERTIFICATION' ? { relatedSkillIds } : {}),
           reason,
@@ -508,6 +514,8 @@ export function BusinessWorkflows({
   function resetSelection(nextType: string, nextMode: 'new' | 'edit') {
     if (nextType === type && nextMode === amendmentMode) return;
     setType(nextType);
+    setSkillType('TECHNICAL');
+    setVendor('');
     setAmendmentMode(nextMode);
     setTarget('');
     setSelectedMaster(undefined);
@@ -531,6 +539,8 @@ export function BusinessWorkflows({
     setSelectedMaster(item ? { ...item, catalogueRevision: masters?.revision } : undefined);
     setName(item?.name ?? '');
     setCategory(item?.category ?? '');
+    setSkillType(item?.skillType ?? 'TECHNICAL');
+    setVendor(item?.vendor ?? '');
     setProvider(item?.providerId ?? '');
     setProviderName(item?.provider ?? '');
     setDescription(item?.description ?? '');
@@ -1336,17 +1346,46 @@ export function BusinessWorkflows({
                     onChange={e => setName(e.target.value)}
                   />
                 </label>
-                {view === 'amendments' && type !== 'PROVIDER' && (
-                  <label>
-                    Category <span className="bo-required">*</span>
-                    <input
-                      required
-                      maxLength={80}
-                      value={category}
-                      onChange={e => setCategory(e.target.value)}
-                    />
-                  </label>
+                {view === 'amendments' && type === 'SKILL' && (
+                  <>
+                    <label>
+                      Skill type
+                      <select
+                        value={skillType}
+                        onChange={e =>
+                          setSkillType(e.target.value === 'FUNCTIONAL' ? 'FUNCTIONAL' : 'TECHNICAL')
+                        }
+                      >
+                        <option value="TECHNICAL">Technical</option>
+                        <option value="FUNCTIONAL">Functional</option>
+                      </select>
+                    </label>
+                    {skillType === 'FUNCTIONAL' && (
+                      <label>
+                        Vendor
+                        <input
+                          required
+                          value={vendor}
+                          maxLength={100}
+                          onChange={e => setVendor(e.target.value)}
+                        />
+                      </label>
+                    )}
+                  </>
                 )}
+                {view === 'amendments' &&
+                  type !== 'PROVIDER' &&
+                  !(type === 'SKILL' && skillType === 'FUNCTIONAL') && (
+                    <label>
+                      Category <span className="bo-required">*</span>
+                      <input
+                        required
+                        maxLength={80}
+                        value={category}
+                        onChange={e => setCategory(e.target.value)}
+                      />
+                    </label>
+                  )}
                 {view === 'amendments' && type === 'CERTIFICATION' && (
                   <label>
                     Provider <span className="bo-required">*</span>
@@ -1907,6 +1946,18 @@ function DefinitionPreview({
     <div className="bo-page bo-review">
       <h3>{String(d.name ?? d.title ?? 'Approval decision')}</h3>
       <dl>
+        {(d.skillType === 'TECHNICAL' || d.skillType === 'FUNCTIONAL') && (
+          <>
+            <dt>Skill type</dt>
+            <dd>{d.skillType === 'TECHNICAL' ? 'Technical' : 'Functional'}</dd>
+          </>
+        )}
+        {typeof d.vendor === 'string' && d.vendor && (
+          <>
+            <dt>Vendor</dt>
+            <dd>{d.vendor}</dd>
+          </>
+        )}
         {credentialMappings && (
           <>
             <dt>Associated certifications</dt>

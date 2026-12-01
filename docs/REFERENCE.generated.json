@@ -1,6 +1,6 @@
 {
   "version": "2026-11-20",
-  "revision": "ff0103132fa9ca68",
+  "revision": "a38eaedb61b5d9da",
   "basis": "Repository source and migrations; not live introspection",
   "schema": {
     "migrations": [
@@ -124,7 +124,11 @@
       "119_ai_token_budgets.sql",
       "120_profile_manager_projection.sql",
       "121_template_feature_access.sql",
-      "122_employee_default_permissions.sql"
+      "122_employee_default_permissions.sql",
+      "123_business_employee_card.sql",
+      "124_functional_skills.sql",
+      "125_domain_experience.sql",
+      "126_domain_experience_retry_safety.sql"
     ],
     "tables": {
       "SchemaMigration": {
@@ -2210,6 +2214,18 @@
             "nullable": true,
             "declaration": "business_code varchar(20) NULL",
             "source": "012_versioned_skill_framework.sql"
+          },
+          "skill_type": {
+            "type": "varchar(12)",
+            "nullable": false,
+            "declaration": "skill_type varchar(12) NOT NULL CONSTRAINT DF_SkillCatalogue_Type DEFAULT 'TECHNICAL'",
+            "source": "124_functional_skills.sql"
+          },
+          "vendor": {
+            "type": "nvarchar(100)",
+            "nullable": true,
+            "declaration": "vendor nvarchar(100) NULL",
+            "source": "124_functional_skills.sql"
           }
         },
         "pk": [
@@ -2250,6 +2266,10 @@
           {
             "sql": "CHECK(status<>'PUBLISHED' OR LEN(LTRIM(RTRIM(description)))>0)",
             "source": "007_skill_catalogue.sql"
+          },
+          {
+            "sql": "CONSTRAINT CK_SkillCatalogue_Type CHECK( (skill_type='TECHNICAL' AND vendor IS NULL) OR (skill_type='FUNCTIONAL' AND vendor IS NOT NULL AND LEN(TRIM(vendor))>0) )",
+            "source": "124_functional_skills.sql"
           }
         ],
         "indexes": [
@@ -7470,6 +7490,390 @@
         ],
         "indexes": [],
         "domain": "Access & organization"
+      },
+      "DomainExperienceTerm": {
+        "source": "125_domain_experience.sql",
+        "columns": {
+          "account_id": {
+            "type": "uniqueidentifier",
+            "nullable": false,
+            "declaration": "account_id uniqueidentifier NOT NULL REFERENCES dbo.AccessWorkspace(account_id)",
+            "source": "125_domain_experience.sql"
+          },
+          "id": {
+            "type": "uniqueidentifier",
+            "nullable": false,
+            "declaration": "id uniqueidentifier NOT NULL",
+            "source": "125_domain_experience.sql"
+          },
+          "kind": {
+            "type": "varchar(10)",
+            "nullable": false,
+            "declaration": "kind varchar(10) NOT NULL CHECK(kind IN('DOMAIN','INDUSTRY'))",
+            "source": "125_domain_experience.sql"
+          },
+          "name": {
+            "type": "nvarchar(100)",
+            "nullable": false,
+            "declaration": "name nvarchar(100) NOT NULL",
+            "source": "125_domain_experience.sql"
+          }
+        },
+        "pk": [
+          "account_id",
+          "id"
+        ],
+        "unique": [
+          [
+            "account_id",
+            "kind",
+            "name"
+          ]
+        ],
+        "fks": [
+          {
+            "columns": [
+              "account_id"
+            ],
+            "target": "AccessWorkspace",
+            "targetColumns": [
+              "account_id"
+            ],
+            "source": "125_domain_experience.sql"
+          }
+        ],
+        "constraints": [
+          {
+            "sql": "CONSTRAINT PK_DomainExperienceTerm PRIMARY KEY(account_id,id)",
+            "source": "125_domain_experience.sql"
+          },
+          {
+            "sql": "CONSTRAINT UQ_DomainExperienceTerm UNIQUE(account_id,kind,name)",
+            "source": "125_domain_experience.sql"
+          }
+        ],
+        "indexes": [],
+        "domain": "Domain experience"
+      },
+      "DomainExperienceRequest": {
+        "source": "125_domain_experience.sql",
+        "columns": {
+          "account_id": {
+            "type": "uniqueidentifier",
+            "nullable": false,
+            "declaration": "account_id uniqueidentifier NOT NULL",
+            "source": "125_domain_experience.sql"
+          },
+          "id": {
+            "type": "uniqueidentifier",
+            "nullable": false,
+            "declaration": "id uniqueidentifier NOT NULL",
+            "source": "125_domain_experience.sql"
+          },
+          "person_id": {
+            "type": "uniqueidentifier",
+            "nullable": false,
+            "declaration": "person_id uniqueidentifier NOT NULL",
+            "source": "125_domain_experience.sql"
+          },
+          "kind": {
+            "type": "varchar(10)",
+            "nullable": false,
+            "declaration": "kind varchar(10) NOT NULL CHECK(kind IN('DOMAIN','INDUSTRY'))",
+            "source": "125_domain_experience.sql"
+          },
+          "name": {
+            "type": "nvarchar(100)",
+            "nullable": false,
+            "declaration": "name nvarchar(100) NOT NULL",
+            "source": "125_domain_experience.sql"
+          },
+          "reason": {
+            "type": "nvarchar(500)",
+            "nullable": false,
+            "declaration": "reason nvarchar(500) NOT NULL",
+            "source": "125_domain_experience.sql"
+          },
+          "target_id": {
+            "type": "uniqueidentifier",
+            "nullable": true,
+            "declaration": "target_id uniqueidentifier NULL",
+            "source": "125_domain_experience.sql"
+          },
+          "previous_name": {
+            "type": "nvarchar(100)",
+            "nullable": true,
+            "declaration": "previous_name nvarchar(100) NULL",
+            "source": "125_domain_experience.sql"
+          },
+          "status": {
+            "type": "varchar(20)",
+            "nullable": false,
+            "declaration": "status varchar(20) NOT NULL CHECK(status IN('SUBMITTED','APPROVED','REJECTED'))",
+            "source": "125_domain_experience.sql"
+          },
+          "revision": {
+            "type": "int",
+            "nullable": false,
+            "declaration": "revision int NOT NULL",
+            "source": "125_domain_experience.sql"
+          },
+          "updated_at": {
+            "type": "datetime2",
+            "nullable": false,
+            "declaration": "updated_at datetime2 NOT NULL",
+            "source": "125_domain_experience.sql"
+          }
+        },
+        "pk": [
+          "account_id",
+          "id"
+        ],
+        "unique": [],
+        "fks": [
+          {
+            "columns": [
+              "account_id",
+              "person_id"
+            ],
+            "target": "AccessPerson",
+            "targetColumns": [
+              "account_id",
+              "person_id"
+            ],
+            "source": "125_domain_experience.sql"
+          },
+          {
+            "columns": [
+              "account_id",
+              "target_id"
+            ],
+            "target": "DomainExperienceTerm",
+            "targetColumns": [
+              "account_id",
+              "id"
+            ],
+            "source": "125_domain_experience.sql"
+          }
+        ],
+        "constraints": [
+          {
+            "sql": "CONSTRAINT PK_DomainExperienceRequest PRIMARY KEY(account_id,id)",
+            "source": "125_domain_experience.sql"
+          },
+          {
+            "sql": "FOREIGN KEY(account_id,person_id) REFERENCES dbo.AccessPerson(account_id,person_id)",
+            "source": "125_domain_experience.sql"
+          },
+          {
+            "sql": "FOREIGN KEY(account_id,target_id) REFERENCES dbo.DomainExperienceTerm(account_id,id)",
+            "source": "125_domain_experience.sql"
+          }
+        ],
+        "indexes": [],
+        "domain": "Domain experience"
+      },
+      "DomainExperience": {
+        "source": "125_domain_experience.sql",
+        "columns": {
+          "account_id": {
+            "type": "uniqueidentifier",
+            "nullable": false,
+            "declaration": "account_id uniqueidentifier NOT NULL",
+            "source": "125_domain_experience.sql"
+          },
+          "id": {
+            "type": "uniqueidentifier",
+            "nullable": false,
+            "declaration": "id uniqueidentifier NOT NULL",
+            "source": "125_domain_experience.sql"
+          },
+          "person_id": {
+            "type": "uniqueidentifier",
+            "nullable": false,
+            "declaration": "person_id uniqueidentifier NOT NULL",
+            "source": "125_domain_experience.sql"
+          },
+          "domain_id": {
+            "type": "uniqueidentifier",
+            "nullable": false,
+            "declaration": "domain_id uniqueidentifier NOT NULL",
+            "source": "125_domain_experience.sql"
+          },
+          "industry_id": {
+            "type": "uniqueidentifier",
+            "nullable": true,
+            "declaration": "industry_id uniqueidentifier NULL",
+            "source": "125_domain_experience.sql"
+          },
+          "start_on": {
+            "type": "date",
+            "nullable": false,
+            "declaration": "start_on date NOT NULL",
+            "source": "125_domain_experience.sql"
+          },
+          "end_on": {
+            "type": "date",
+            "nullable": true,
+            "declaration": "end_on date NULL",
+            "source": "125_domain_experience.sql"
+          },
+          "rank": {
+            "type": "tinyint",
+            "nullable": false,
+            "declaration": "rank tinyint NOT NULL CHECK(rank BETWEEN 1 AND 4)",
+            "source": "125_domain_experience.sql"
+          },
+          "summary": {
+            "type": "nvarchar(1000)",
+            "nullable": false,
+            "declaration": "summary nvarchar(1000) NOT NULL",
+            "source": "125_domain_experience.sql"
+          },
+          "reviewer_id": {
+            "type": "uniqueidentifier",
+            "nullable": false,
+            "declaration": "reviewer_id uniqueidentifier NOT NULL",
+            "source": "125_domain_experience.sql"
+          },
+          "status": {
+            "type": "varchar(20)",
+            "nullable": false,
+            "declaration": "status varchar(20) NOT NULL CHECK(status IN('SUBMITTED','APPROVED','CHANGES_REQUESTED','REJECTED'))",
+            "source": "125_domain_experience.sql"
+          },
+          "revision": {
+            "type": "int",
+            "nullable": false,
+            "declaration": "revision int NOT NULL",
+            "source": "125_domain_experience.sql"
+          },
+          "updated_at": {
+            "type": "datetime2",
+            "nullable": false,
+            "declaration": "updated_at datetime2 NOT NULL",
+            "source": "125_domain_experience.sql"
+          },
+          "feedback": {
+            "type": "nvarchar(500)",
+            "nullable": true,
+            "declaration": "feedback nvarchar(500) NULL",
+            "source": "125_domain_experience.sql"
+          },
+          "approved": {
+            "type": "nvarchar(max)",
+            "nullable": true,
+            "declaration": "approved nvarchar(max) NULL CHECK(approved IS NULL OR ISJSON(approved)=1)",
+            "source": "125_domain_experience.sql"
+          }
+        },
+        "pk": [
+          "account_id",
+          "id"
+        ],
+        "unique": [],
+        "fks": [
+          {
+            "columns": [
+              "account_id",
+              "person_id"
+            ],
+            "target": "AccessPerson",
+            "targetColumns": [
+              "account_id",
+              "person_id"
+            ],
+            "source": "125_domain_experience.sql"
+          },
+          {
+            "columns": [
+              "account_id",
+              "reviewer_id"
+            ],
+            "target": "AccessPerson",
+            "targetColumns": [
+              "account_id",
+              "person_id"
+            ],
+            "source": "125_domain_experience.sql"
+          },
+          {
+            "columns": [
+              "account_id",
+              "domain_id"
+            ],
+            "target": "DomainExperienceTerm",
+            "targetColumns": [
+              "account_id",
+              "id"
+            ],
+            "source": "125_domain_experience.sql"
+          },
+          {
+            "columns": [
+              "account_id",
+              "industry_id"
+            ],
+            "target": "DomainExperienceTerm",
+            "targetColumns": [
+              "account_id",
+              "id"
+            ],
+            "source": "125_domain_experience.sql"
+          }
+        ],
+        "constraints": [
+          {
+            "sql": "CONSTRAINT PK_DomainExperience PRIMARY KEY(account_id,id)",
+            "source": "125_domain_experience.sql"
+          },
+          {
+            "sql": "FOREIGN KEY(account_id,person_id) REFERENCES dbo.AccessPerson(account_id,person_id)",
+            "source": "125_domain_experience.sql"
+          },
+          {
+            "sql": "FOREIGN KEY(account_id,reviewer_id) REFERENCES dbo.AccessPerson(account_id,person_id)",
+            "source": "125_domain_experience.sql"
+          },
+          {
+            "sql": "FOREIGN KEY(account_id,domain_id) REFERENCES dbo.DomainExperienceTerm(account_id,id)",
+            "source": "125_domain_experience.sql"
+          },
+          {
+            "sql": "FOREIGN KEY(account_id,industry_id) REFERENCES dbo.DomainExperienceTerm(account_id,id)",
+            "source": "125_domain_experience.sql"
+          },
+          {
+            "sql": "CHECK(end_on IS NULL OR end_on>=start_on)",
+            "source": "125_domain_experience.sql"
+          }
+        ],
+        "indexes": [
+          {
+            "name": "IX_DomainExperience_Person",
+            "unique": false,
+            "columns": [
+              "account_id",
+              "person_id",
+              "start_on"
+            ],
+            "filter": "",
+            "source": "125_domain_experience.sql"
+          },
+          {
+            "name": "IX_DomainExperience_Reviewer",
+            "unique": false,
+            "columns": [
+              "account_id",
+              "reviewer_id",
+              "status",
+              "updated_at"
+            ],
+            "filter": "",
+            "source": "125_domain_experience.sql"
+          }
+        ],
+        "domain": "Domain experience"
       }
     },
     "views": {
@@ -7678,6 +8082,18 @@
     {
       "method": "GET",
       "path": "/api/business/dashboard",
+      "module": "business",
+      "source": "apps/api/src/modules/business/routes.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/api/business/domain-experience",
+      "module": "business",
+      "source": "apps/api/src/modules/business/routes.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/api/business/people/:employeeCode/card",
       "module": "business",
       "source": "apps/api/src/modules/business/routes.ts"
     },
@@ -8274,14 +8690,14 @@
     {
       "name": "ReadSkillCatalogue",
       "kind": "PROCEDURE",
-      "signature": "@account_id uniqueidentifier,@actor_id uniqueidentifier,\n @query nvarchar(100)=N'',@status varchar(20)='',@page int=1",
-      "source": "database/migrations/086_catalogue_forms_shared_criteria.sql"
+      "signature": "@account_id uniqueidentifier,@actor_id uniqueidentifier,\n @query nvarchar(100)=N'',@status varchar(20)='',@page int=1,@skill_type varchar(12)=''",
+      "source": "database/migrations/124_functional_skills.sql"
     },
     {
       "name": "SaveSkillCatalogue",
       "kind": "PROCEDURE",
       "signature": "@account_id uniqueidentifier,@actor_id uniqueidentifier,@expected_revision int,\n @target_id uniqueidentifier,@is_new bit,@payload nvarchar(max)",
-      "source": "database/migrations/086_catalogue_forms_shared_criteria.sql"
+      "source": "database/migrations/124_functional_skills.sql"
     },
     {
       "name": "ReadOwnSkillClaims",
@@ -8292,8 +8708,8 @@
     {
       "name": "ReadClaimSkills",
       "kind": "PROCEDURE",
-      "signature": "@account_id uniqueidentifier,@actor_id uniqueidentifier,@query nvarchar(100)=N'',@page int=1,@category nvarchar(80)=N'',@page_size int=25",
-      "source": "database/migrations/074_four_level_proficiency.sql"
+      "signature": "@account_id uniqueidentifier,@actor_id uniqueidentifier,@query nvarchar(100)=N'',@page int=1,@category nvarchar(80)=N'',@page_size int=25,@skill_type varchar(12)=''",
+      "source": "database/migrations/124_functional_skills.sql"
     },
     {
       "name": "SaveOwnSkillClaim",
@@ -8599,7 +9015,7 @@
       "name": "BusinessDashboard",
       "kind": "PROCEDURE",
       "signature": "@account_id uniqueidentifier,@actor_id uniqueidentifier,@payload nvarchar(max),@export bit=0",
-      "source": "database/migrations/112_business_issuer_coverage.sql"
+      "source": "database/migrations/124_functional_skills.sql"
     },
     {
       "name": "BusinessScopeCovers",
@@ -8954,6 +9370,30 @@
       "kind": "FUNCTION",
       "signature": "() RETURNS nvarchar(512)",
       "source": "database/migrations/122_employee_default_permissions.sql"
+    },
+    {
+      "name": "BusinessEmployeeCard",
+      "kind": "PROCEDURE",
+      "signature": "@account_id uniqueidentifier,@actor_id uniqueidentifier,@employee_code nvarchar(40),\n @scope uniqueidentifier=NULL,@hierarchy uniqueidentifier=NULL,@dataset varchar(20),@page int",
+      "source": "database/migrations/123_business_employee_card.sql"
+    },
+    {
+      "name": "DomainExperienceCanReview",
+      "kind": "FUNCTION",
+      "signature": "(\n @account uniqueidentifier,@actor uniqueidentifier,@person uniqueidentifier,@reviewer uniqueidentifier\n) RETURNS bit",
+      "source": "database/migrations/125_domain_experience.sql"
+    },
+    {
+      "name": "DomainExperienceWorkspace",
+      "kind": "PROCEDURE",
+      "signature": "@account_id uniqueidentifier,@actor_id uniqueidentifier,@operation varchar(20),@payload nvarchar(max)=N'{}'",
+      "source": "database/migrations/125_domain_experience.sql"
+    },
+    {
+      "name": "BusinessDomainExperience",
+      "kind": "PROCEDURE",
+      "signature": "@account_id uniqueidentifier,@actor_id uniqueidentifier,@payload nvarchar(max)",
+      "source": "database/migrations/125_domain_experience.sql"
     }
   ],
   "groups": {
@@ -9009,6 +9449,11 @@
       "CapabilitySubmissionItem",
       "SkillCertificationLink",
       "CapabilityIntakeFile"
+    ],
+    "Domain experience": [
+      "DomainExperienceTerm",
+      "DomainExperienceRequest",
+      "DomainExperience"
     ],
     "Learning & recommendations": [
       "LearningPlan",

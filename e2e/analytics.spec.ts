@@ -115,6 +115,7 @@ async function analytics(page: Page, state: { failure?: number }, queries: URLSe
               id: skill,
               name: 'SQL',
               employee: 'Aditi Menon',
+              employeeCode: 'EMP-1042',
               status: 'APPROVED',
               rank: 3,
               updatedAt: '2026-11-04T10:00:00Z',
@@ -135,6 +136,115 @@ async function analytics(page: Page, state: { failure?: number }, queries: URLSe
   await page.route('**/api/business/report?**', r => r.fulfill({ json: data }));
   await page.goto('/test/e2e/harness.html?fixture=analytics');
 }
+
+test('domain analytics combines optional filters within the current scope', async ({ page }) => {
+  await analytics(page, {}, []);
+  const requests: URLSearchParams[] = [];
+  await page.route('**/api/business/domain-experience?**', route => {
+    const query = new URL(route.request().url()).searchParams;
+    requests.push(query);
+    return route.fulfill({
+      json: {
+        total: 31,
+        rows: [
+          {
+            employee: 'Aditi Menon',
+            employeeCode: 'EMP-1042',
+            domain: 'Business Analysis',
+            rank: 3,
+            months: 38,
+            latestOn: '2026-09-01',
+            industries: [{ name: 'Healthcare' }],
+          },
+        ],
+      },
+    });
+  });
+  await page.getByRole('combobox', { name: 'Scope filter' }).selectOption(scope);
+  await page
+    .getByRole('navigation', { name: 'Analytics views' })
+    .getByRole('button', { name: 'Domain experience' })
+    .click();
+  const analyticsPanel = page.getByRole('region', { name: 'Domain experience analytics' });
+  await analyticsPanel.getByLabel('Industry').fill('Healthcare');
+  await analyticsPanel.getByLabel('Approved skill').fill('Oracle EPM');
+  await analyticsPanel.getByLabel('Minimum years').fill('3');
+  await analyticsPanel.getByLabel('Sort by').selectOption('recent');
+  await analyticsPanel.getByRole('button', { name: 'Apply filters' }).click();
+  await expect
+    .poll(() => Object.fromEntries(requests.at(-1) ?? []))
+    .toMatchObject({
+      scopeId: scope,
+      industry: 'Healthcare',
+      skill: 'Oracle EPM',
+      minMonths: '36',
+      sort: 'recent',
+    });
+  await expect(analyticsPanel.getByText('3 yr 2 mo')).toBeVisible();
+  await analyticsPanel.getByRole('button', { name: 'Next', exact: true }).click();
+  await expect.poll(() => requests.at(-1)?.get('page')).toBe('2');
+  await page.getByRole('combobox', { name: 'Scope filter' }).selectOption('');
+  await expect
+    .poll(() => ({
+      ...Object.fromEntries(requests.at(-1) ?? []),
+      scopeId: requests.at(-1)?.get('scopeId'),
+    }))
+    .toMatchObject({
+      industry: 'Healthcare',
+      skill: 'Oracle EPM',
+      minMonths: '36',
+      sort: 'recent',
+      page: '1',
+      scopeId: null,
+    });
+});
+
+test('employee card opens beside the employee name and retains the Analytics scope', async ({
+  page,
+}) => {
+  await analytics(page, {}, []);
+  const requests: URLSearchParams[] = [];
+  await page.route('**/api/business/people/EMP-1042/card?**', route => {
+    const query = new URL(route.request().url()).searchParams;
+    requests.push(query);
+    return route.fulfill({
+      json: {
+        profile: { name: 'Aditi Menon', employeeCode: 'EMP-1042', reportingManager: 'Maya Singh' },
+        rows:
+          query.get('dataset') === 'skills'
+            ? [
+                {
+                  id: skill,
+                  name: 'SQL',
+                  chartRank: 3,
+                  status: 'APPROVED',
+                  submittedAt: '2026-11-04',
+                },
+              ]
+            : [{ id: skill, name: 'Oracle SQL', status: 'APPROVED', validity: 'CURRENT' }],
+        total: 1,
+        page: 1,
+        pageSize: 25,
+      },
+    });
+  });
+  await page.getByRole('combobox', { name: 'Scope filter' }).selectOption(scope);
+  await page
+    .getByRole('navigation', { name: 'Analytics views' })
+    .getByRole('button', { name: 'People & records' })
+    .click();
+  await page.getByRole('button', { name: 'View employee card for Aditi Menon' }).click();
+  const card = page.getByRole('dialog', { name: 'Aditi Menon' });
+  await expect(card.getByText('Maya Singh')).toBeVisible();
+  await expect(card.getByText('Experienced', { exact: true })).toBeVisible();
+  await expect(card.getByText('4 Nov 2026')).toBeVisible();
+  await card.getByRole('button', { name: 'Certifications' }).click();
+  await expect(card.getByText('Oracle SQL', { exact: true })).toBeVisible();
+  expect(requests.map(q => q.get('dataset'))).toEqual(['skills', 'certifications']);
+  expect(requests.every(q => q.get('scopeId') === scope)).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(card).toBeHidden();
+});
 test('analytics: scope, chart perspectives, dataset filters and export use the current query', async ({
   page,
 }) => {

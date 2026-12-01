@@ -1410,9 +1410,18 @@ test('empty business scope, dashboard and workflow collections retain their arra
 test('SQL business adapter normalizes empty reads before delivering them to web and AI consumers', async () => {
   const store = new SqlBusinessStore(actor);
   const emptyContext = { ...context(), scopes: undefined };
+  let revoked = false;
   Object.defineProperty(store, 'execute', {
     value: async (_actor: string, procedure: string) => {
-      if (procedure === 'dbo.BusinessContext') return { ...emptyContext };
+      if (procedure === 'dbo.BusinessContext') return { ...emptyContext, canView: !revoked };
+      if (procedure === 'dbo.BusinessEmployeeCard')
+        return {
+          context: { revision: emptyContext.revision },
+          profile: { name: 'Scoped employee', employeeCode: '000123' },
+          total: 0,
+          page: 1,
+          pageSize: 25,
+        };
       if (procedure === 'dbo.BusinessDashboard')
         return {
           context: { ...emptyContext },
@@ -1444,6 +1453,16 @@ test('SQL business adapter normalizes empty reads before delivering them to web 
   const admin = await store.administration(actor);
   for (const key of ['projects', 'memberships', 'responsibilities'])
     assert.deepEqual(admin[key], []);
+  const query = { dataset: 'skills', page: 1 } as const;
+  const card = await store.employeeCard(actor, '000123', query);
+  assert.deepEqual(card.rows, []);
+  assert.equal(card.profile.employeeCode, '000123');
+  assert.ok(!('context' in card));
+  revoked = true;
+  await assert.rejects(
+    store.employeeCard(actor, '000123', query),
+    error => error instanceof AccessError && error.status === 403,
+  );
 });
 
 test('credential follow-up tools return scoped records and unambiguous responsibility IDs with fresh access checks', async () => {

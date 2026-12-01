@@ -6,6 +6,7 @@ import { employeePermissionOptions, readActorAccess, type AccessStore } from '..
 import { AccessError } from '../../shared/errors.js';
 import {
   businessQuery,
+  businessExperienceQuery,
   businessChange,
   previewBusiness,
   templateFeatureFallbackActive,
@@ -85,6 +86,44 @@ export function registerBusinessRoutes(
   app.get('/api/business/dashboard', async (req, res, next) => {
     try {
       res.json(await deps!.business!.dashboard(res.locals.businessActor, businessQuery(req.query)));
+    } catch (error) {
+      next(error);
+    }
+  });
+  app.get('/api/business/domain-experience', async (req, res) => {
+    if (!res.locals.businessContext.canView)
+      throw new AccessError(403, 'Business Analytics access is required.');
+    if (!deps?.business?.domainExperience)
+      throw new AccessError(503, 'Domain Experience analytics is unavailable.');
+    res.json(
+      await deps.business.domainExperience(
+        res.locals.businessActor,
+        businessExperienceQuery(req.query),
+      ),
+    );
+  });
+  app.get('/api/business/people/:employeeCode/card', async (req, res, next) => {
+    try {
+      if (!res.locals.businessContext.canView)
+        throw new AccessError(403, 'Business Analytics access is required.');
+      if (!deps?.business?.employeeCard)
+        throw new AccessError(503, 'Employee cards are unavailable.');
+      const employeeCode = req.params.employeeCode.trim();
+      const { dataset, scopeId, hierarchyId, page } = businessQuery(req.query);
+      if (
+        !employeeCode ||
+        employeeCode.length > 40 ||
+        (dataset !== 'skills' && dataset !== 'certifications')
+      )
+        throw new AccessError(400, 'Choose an employee and a record type.');
+      res.json(
+        await deps.business.employeeCard(res.locals.businessActor, employeeCode, {
+          dataset,
+          scopeId,
+          hierarchyId,
+          page,
+        }),
+      );
     } catch (error) {
       next(error);
     }

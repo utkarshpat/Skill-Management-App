@@ -43,6 +43,10 @@ const migrations = [
   [120, '120_profile_manager_projection.sql'],
   [121, '121_template_feature_access.sql'],
   [122, '122_employee_default_permissions.sql'],
+  [123, '123_business_employee_card.sql'],
+  [124, '124_functional_skills.sql'],
+  [125, '125_domain_experience.sql'],
+  [126, '126_domain_experience_retry_safety.sql'],
 ];
 const literal = value => "N'" + value.replaceAll("'", "''") + "'";
 export function transactionMigration(
@@ -155,7 +159,11 @@ complete, run 04_091_search_people_administration.sql first.
 33. Apply 33_120_profile_manager_projection.sql after 119 before using external employee profiles.
 34. Apply 34_121_template_feature_access.sql after 120 before configuring module access from templates.
 35. Apply 35_122_employee_default_permissions.sql after 121 before editing Employee template permissions.
-36. Deploy the matching application ZIP, restore traffic and verify SSO, scoped totals/export,
+36. Apply 36_123_business_employee_card.sql after 122 before enabling scoped employee card reads.
+37. Apply 37_124_functional_skills.sql after 123 to install the flat functional catalogue.
+38. Apply 38_125_domain_experience.sql after 124 to install domain experience and scoped analytics.
+39. Apply 39_126_domain_experience_retry_safety.sql after 125 before deploying safe submission retries.
+40. Deploy the matching application ZIP, restore traffic and verify SSO, scoped totals/export,
    module audiences, request topic/recipient discovery, assigned-manager review and People & Access search.
 
 Publishing follows existing effective Business Analytics or Admin assignments. Select an eligible concrete audience when publishing.

@@ -1,4 +1,5 @@
 import { SqlBusinessStore } from './modules/business/index.js';
+import { SqlDomainExperience } from './modules/skills/domain-experience.js';
 import { fileURLToPath } from 'node:url';
 import { SqlAnnouncements } from './modules/announcements/announcement-routes.js';
 import { SqlAiBudget } from './modules/ai/budget.js';
@@ -203,6 +204,9 @@ const app = createApp(
       : undefined,
     announcements,
     claims,
+    domainExperience: process.env.ACCESS_ACCOUNT_ID
+      ? new SqlDomainExperience(process.env.ACCESS_ACCOUNT_ID)
+      : undefined,
     certifications,
     capabilitySubmissions,
     capabilityLeads: process.env.ACCESS_ACCOUNT_ID

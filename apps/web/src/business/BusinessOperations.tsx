@@ -18,6 +18,7 @@ import {
   Search,
   RotateCcw,
   Info,
+  Contact,
   Building2,
   SlidersHorizontal,
   ChevronDown,
@@ -38,6 +39,8 @@ import { businessReportHtml } from './business-report-document';
 import './business.css';
 import { BusinessRecordDate } from './BusinessRecordDate';
 import { BusinessRecordFiles } from './BusinessRecordFiles';
+import { BusinessEmployeeCard } from './BusinessEmployeeCard';
+import { DomainExperienceAnalytics } from '../DomainExperience';
 import { AnalyticsOverview } from './AnalyticsOverview';
 import { peopleSearchPrompt } from './people-search-prompt';
 import { ExcelBulkActions } from '../ExcelBulkActions';
@@ -173,21 +176,35 @@ function Insights({ context }: { context: BusinessContext }) {
     exportGuard = useRef(false);
 
   const [fileRecord, setFileRecord] = useState<{ kind: string; id: string; name: string }>();
+  const [employeeCard, setEmployeeCard] = useState<{ code: string; name: string; key: string }>();
   const view = params.get('view');
   const analyticalView =
-    view === 'community' || view === 'skills' || view === 'certifications' || view === 'records'
+    view === 'community' ||
+    view === 'skills' ||
+    view === 'certifications' ||
+    view === 'records' ||
+    view === 'domain-experience'
       ? view
       : params.get('dataset')
         ? 'records'
         : 'community';
+  const experienceView = analyticalView === 'domain-experience';
   const setAnalyticalView = (view: string) =>
     setParams(current => updateBusinessFilters(current, { view }));
   const resetFilters = () =>
     setParams(new URLSearchParams({ tab: 'insights', view: analyticalView }));
 
-  useEffect(() => setFileRecord(undefined), [key]);
+  useEffect(() => {
+    setFileRecord(undefined);
+    setEmployeeCard(undefined);
+  }, [key]);
+  useEffect(() => {
+    const closeCard = () => setEmployeeCard(undefined);
+    window.addEventListener('workspace-access-updated', closeCard);
+    return () => window.removeEventListener('workspace-access-updated', closeCard);
+  }, []);
 
-  const data = loaded?.data;
+  const data = experienceView ? undefined : loaded?.data;
   const pending = loaded ? loaded.key !== key : !error;
   const [search, setSearch] = useState(params.get('search') ?? '');
 
@@ -217,6 +234,7 @@ function Insights({ context }: { context: BusinessContext }) {
   }, []);
 
   useEffect(() => {
+    if (experienceView) return;
     const abort = new AbortController();
     setError('');
     authenticatedFetch('/api/business/dashboard?' + key, { signal: abort.signal })
@@ -231,7 +249,7 @@ function Insights({ context }: { context: BusinessContext }) {
         }
       });
     return () => abort.abort();
-  }, [key, attempt]);
+  }, [key, attempt, experienceView]);
 
   const change = (patch: Record<string, string>) => {
     setParams(current =>
@@ -432,6 +450,13 @@ function Insights({ context }: { context: BusinessContext }) {
           >
             <Layers size={15} /> People & records
           </button>
+          <button
+            className={`bo-perspective-btn ${analyticalView === 'domain-experience' ? 'active' : ''}`}
+            aria-current={analyticalView === 'domain-experience' ? 'page' : undefined}
+            onClick={() => setAnalyticalView('domain-experience')}
+          >
+            Domain experience
+          </button>
         </nav>
         <div className="an-navigation-actions">
           {analyticalView === 'certifications' && data?.context.canExport && (
@@ -461,7 +486,7 @@ function Insights({ context }: { context: BusinessContext }) {
               }
             />
           )}
-          {data?.context.canExport && (
+          {analyticalView !== 'domain-experience' && data?.context.canExport && (
             <button
               type="button"
               className="secondary-button"
@@ -492,34 +517,37 @@ function Insights({ context }: { context: BusinessContext }) {
               <Users size={15} /> Find people
             </button>
           )}
-          <button
-            type="button"
-            className="secondary-button"
-            aria-label="Ask AI about analytics"
-            title="Ask AI about analytics"
-            onClick={() => {
-              const analyticsFilters = Object.fromEntries(filters);
-              delete analyticsFilters.page;
-              delete analyticsFilters.sort;
-              window.dispatchEvent(
-                new CustomEvent('assistant-context-request', {
-                  detail: {
-                    analyticsFilters,
-                    prompt:
-                      {
-                        community: 'Summarize the current Analytics overview.',
-                        skills: 'Summarize skill coverage and gaps in the current Analytics view.',
-                        certifications:
-                          'Summarize certificates and renewals in the current Analytics view.',
-                        records: 'Summarize the records matching my current Analytics filters.',
-                      }[analyticalView] + ' State the applied filters, scope and as-of time.',
-                  },
-                }),
-              );
-            }}
-          >
-            <Sparkles size={16} />
-          </button>
+          {analyticalView !== 'domain-experience' && (
+            <button
+              type="button"
+              className="secondary-button"
+              aria-label="Ask AI about analytics"
+              title="Ask AI about analytics"
+              onClick={() => {
+                const analyticsFilters = Object.fromEntries(filters);
+                delete analyticsFilters.page;
+                delete analyticsFilters.sort;
+                window.dispatchEvent(
+                  new CustomEvent('assistant-context-request', {
+                    detail: {
+                      analyticsFilters,
+                      prompt:
+                        {
+                          community: 'Summarize the current Analytics overview.',
+                          skills:
+                            'Summarize skill coverage and gaps in the current Analytics view.',
+                          certifications:
+                            'Summarize certificates and renewals in the current Analytics view.',
+                          records: 'Summarize the records matching my current Analytics filters.',
+                        }[analyticalView] + ' State the applied filters, scope and as-of time.',
+                    },
+                  }),
+                );
+              }}
+            >
+              <Sparkles size={16} />
+            </button>
+          )}
         </div>
       </div>
 
@@ -929,7 +957,14 @@ function Insights({ context }: { context: BusinessContext }) {
         )}
       </section>
 
-      {error && (
+      {experienceView && (
+        <DomainExperienceAnalytics
+          scopeId={filters.get('scopeId') ?? ''}
+          hierarchyId={filters.get('hierarchyId') ?? ''}
+          search={filters.get('search') ?? ''}
+        />
+      )}
+      {!experienceView && error && (
         <p className="bo-error" role="alert">
           {error} <button onClick={() => setAttempt(n => n + 1)}>Retry query</button>
         </p>
@@ -937,7 +972,7 @@ function Insights({ context }: { context: BusinessContext }) {
 
       {/* Executive KPI Ribbon */}
       <div className="bo-metrics" aria-busy={pending}>
-        {cards
+        {(experienceView ? [] : cards)
           .filter(
             ([id]) => !['expired', 'expiring'].includes(id) || analyticalView === 'certifications',
           )
@@ -992,17 +1027,19 @@ function Insights({ context }: { context: BusinessContext }) {
         </p>
       )}
 
-      <p className="bo-note bo-context-asof">
-        Updated {data ? new Date(data.context.asOf).toLocaleString() : '…'}
-        <span>
-          {' '}
-          ·{' '}
-          {params.get('scopeId')
-            ? scopes.find(s => s.id === params.get('scopeId'))?.label
-            : [...new Set(scopes.map(s => s.label))].join(', ') || 'Your authorized scope'}
-        </span>
-      </p>
-      {!data && !error && (
+      {!experienceView && (
+        <p className="bo-note bo-context-asof">
+          Updated {data ? new Date(data.context.asOf).toLocaleString() : '…'}
+          <span>
+            {' '}
+            ·{' '}
+            {params.get('scopeId')
+              ? scopes.find(s => s.id === params.get('scopeId'))?.label
+              : [...new Set(scopes.map(s => s.label))].join(', ') || 'Your authorized scope'}
+          </span>
+        </p>
+      )}
+      {!experienceView && !data && !error && (
         <div className="bo-chart-grid" aria-label="Loading analytics panels">
           {['Skill-wise headcount', 'Issuers', 'Pillars', 'Renewal priorities', 'Activity'].map(
             label => (
@@ -1509,6 +1546,42 @@ function Insights({ context }: { context: BusinessContext }) {
                     <option value="submissions">All submissions</option>
                   </select>
                 </label>
+                {filters.get('dataset') === 'skills' && (
+                  <>
+                    <label>
+                      Skill type
+                      <select
+                        className="bo-select"
+                        value={filters.get('skillType') ?? ''}
+                        onChange={e => change({ skillType: e.target.value })}
+                      >
+                        <option value="">Any type</option>
+                        <option value="TECHNICAL">Technical</option>
+                        <option value="FUNCTIONAL">Functional</option>
+                      </select>
+                    </label>
+                    <label>
+                      Vendor
+                      <input
+                        className="bo-select"
+                        maxLength={100}
+                        type="search"
+                        value={filters.get('vendor') ?? ''}
+                        onChange={e => change({ vendor: e.target.value })}
+                      />
+                    </label>
+                    <label>
+                      Skill name
+                      <input
+                        className="bo-select"
+                        maxLength={100}
+                        type="search"
+                        value={filters.get('skillName') ?? ''}
+                        onChange={e => change({ skillName: e.target.value })}
+                      />
+                    </label>
+                  </>
+                )}
 
                 <label>
                   Approval status
@@ -1601,7 +1674,31 @@ function Insights({ context }: { context: BusinessContext }) {
                             )
                             .map(([k, v]) => (
                               <td key={k}>
-                                {['submittedAt', 'reviewedAt', 'issued', 'expiry'].includes(k) ? (
+                                {k === 'employee' &&
+                                typeof row.employeeCode === 'string' &&
+                                row.employeeCode &&
+                                typeof v === 'string' ? (
+                                  <span className="bo-person-trigger">
+                                    {v}
+                                    <button
+                                      type="button"
+                                      className="secondary-button bo-btn-sm"
+                                      aria-label={`View employee card for ${v}`}
+                                      title="View employee card"
+                                      onClick={() =>
+                                        setEmployeeCard({
+                                          code: String(row.employeeCode),
+                                          name: v,
+                                          key,
+                                        })
+                                      }
+                                    >
+                                      <Contact size={16} aria-hidden="true" />
+                                    </button>
+                                  </span>
+                                ) : ['submittedAt', 'reviewedAt', 'issued', 'expiry'].includes(
+                                    k,
+                                  ) ? (
                                   <BusinessRecordDate
                                     value={v}
                                     by={
@@ -1701,6 +1798,17 @@ function Insights({ context }: { context: BusinessContext }) {
           key={fileRecord.kind + fileRecord.id}
           {...fileRecord}
           onClose={() => setFileRecord(undefined)}
+        />
+      )}
+      {employeeCard?.key === key && analyticalView === 'records' && (
+        <BusinessEmployeeCard
+          key={employeeCard.code}
+          employeeCode={employeeCard.code}
+          name={employeeCard.name}
+          scopeId={filters.get('scopeId')}
+          hierarchyId={filters.get('hierarchyId')}
+          initialDataset={filters.get('dataset') === 'certifications' ? 'certifications' : 'skills'}
+          onClose={() => setEmployeeCard(undefined)}
         />
       )}
     </>

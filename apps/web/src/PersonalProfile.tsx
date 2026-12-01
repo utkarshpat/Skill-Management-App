@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { authenticatedFetch } from './auth';
 import type { WorkspaceState } from './Workspace';
 import { ProfileDetails, type Profile } from './ProfileDetails';
+import { ProfileDomainExperience } from './DomainExperience';
 export function PersonalProfile({ workspace }: { workspace: WorkspaceState }) {
   const [profile, setProfile] = useState<Profile>(),
     [error, setError] = useState(''),
@@ -35,6 +36,7 @@ export function PersonalProfile({ workspace }: { workspace: WorkspaceState }) {
         </p>
       )}
       <ProfileDetails workspace={workspace} profile={profile} failed={Boolean(error)} />
+      {profile && workspace.capabilities.ownSkills && <ProfileDomainExperience key={profile.id} />}
     </>
   );
 }

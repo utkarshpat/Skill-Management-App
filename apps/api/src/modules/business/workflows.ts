@@ -31,6 +31,8 @@ export function businessWorkflow(
       'criteria',
       'relatedSkillIds',
       'relatedCertificationIds',
+      'skillType',
+      'vendor',
       'reason',
     ],
     APPROVE_AMENDMENT: ['id', 'revision', 'note'],
@@ -81,7 +83,10 @@ export function businessWorkflow(
       throw new AccessError(400, 'Choose a supported master type.');
     const payload: Record<string, unknown> = {
       name: text(q.name, 100, true),
-      category: text(q.category ?? '', 80, q.type !== 'PROVIDER'),
+      category:
+        q.type === 'SKILL' && q.skillType === 'FUNCTIONAL'
+          ? 'Functional skills'
+          : text(q.category ?? '', 80, q.type !== 'PROVIDER'),
       description: text(q.description ?? '', 2000),
       active: q.active !== false,
     };
@@ -107,6 +112,12 @@ export function businessWorkflow(
     if (q.type !== 'SKILL' && q.relatedCertificationIds !== undefined)
       throw new AccessError(400, 'Certification suggestions belong to skills.');
     if (q.type === 'SKILL') {
+      if (q.skillType !== undefined) {
+        if (q.skillType !== 'TECHNICAL' && q.skillType !== 'FUNCTIONAL')
+          throw new AccessError(400, 'Choose Technical or Functional.');
+        payload.skillType = q.skillType;
+        if (q.skillType === 'FUNCTIONAL') payload.vendor = text(q.vendor, 100, true);
+      }
       if (!Array.isArray(q.criteria) || q.criteria.length !== 4)
         throw new AccessError(400, 'Describe all four skill proficiency levels.');
       (q.criteria as unknown[]).forEach(value => text(value, 1000, true));
@@ -120,7 +131,8 @@ export function businessWorkflow(
         payload.relatedCertificationIds = ids;
       }
       payload.status = q.active === false ? 'ARCHIVED' : 'PUBLISHED';
-    }
+    } else if (q.skillType !== undefined || q.vendor !== undefined)
+      throw new AccessError(400, 'Skill type and vendor belong to skill definitions.');
     return {
       operation,
       payload: {

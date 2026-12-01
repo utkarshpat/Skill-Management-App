@@ -58,6 +58,7 @@ test('catalogue browsing advances through all pages, retries the failed page and
       query: state.query,
       cataloguePage: state.page,
       catalogueAttempt: state.attempt,
+      skillType: 'TECHNICAL',
       page: 1,
       personalReady: true,
       editingSkill: undefined,
@@ -69,6 +70,7 @@ test('catalogue browsing advances through all pages, retries the failed page and
       clearTimeout: () => {},
       json: async (path: string) => {
         const query = new URL(path, 'https://fixture.invalid').searchParams;
+        assert.equal(query.get('skillType'), 'TECHNICAL');
         const page = Number(query.get('page'));
         requests.push(`${query.get('search')}:${page}`);
         if (delayNext) {

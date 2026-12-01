@@ -210,6 +210,55 @@ test('intake: one skill submission carries exact revisions and follows save befo
   expect(calls[0]).not.toHaveProperty('reviewerId');
 });
 
+test('Add skill defaults to Technical and can select a flat Functional skill by vendor', async ({
+  page,
+}) => {
+  await mockIntake(page);
+  await page.route('**/api/capability-submissions?view=mine', r =>
+    r.fulfill({ json: { records: [] } }),
+  );
+  const requests: URLSearchParams[] = [];
+  await page.route('**/api/my-skills/catalogue?**', route => {
+    const query = new URL(route.request().url()).searchParams;
+    requests.push(query);
+    const functional = query.get('skillType') === 'FUNCTIONAL';
+    return route.fulfill({
+      json: {
+        total: 1,
+        skills: [
+          functional
+            ? {
+                ...choice,
+                id: '11111111-1111-4111-8111-000000000002',
+                name: 'Oracle EPM',
+                vendor: 'Oracle',
+                category: 'Functional skills',
+                skillType: 'FUNCTIONAL',
+              }
+            : choice,
+        ],
+      },
+    });
+  });
+  await page.goto('/my-skills');
+  await page.getByRole('button', { name: 'Add skill', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Add skill', exact: true });
+  await expect(dialog.getByRole('button', { name: 'Technical', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await expect.poll(() => requests.at(-1)?.get('skillType')).toBe('TECHNICAL');
+  await dialog.getByRole('button', { name: 'Functional', exact: true }).click();
+  await dialog.getByPlaceholder('Search skill or vendor…').fill('Oracle');
+  await expect.poll(() => requests.at(-1)?.get('search')).toBe('Oracle');
+  await expect.poll(() => requests.at(-1)?.get('skillType')).toBe('FUNCTIONAL');
+  await dialog
+    .locator('.cap-skill-results')
+    .getByRole('button', { name: /Oracle EPM/ })
+    .click();
+  await expect(page.getByRole('dialog', { name: 'Oracle EPM', exact: true })).toBeVisible();
+});
+
 test('portfolio add actions open the right step and preserve the linked draft when switching', async ({
   page,
 }) => {

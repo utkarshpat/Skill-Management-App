@@ -1,4 +1,5 @@
 import { AccessError } from '../../shared/errors.js';
+import type { SkillType } from './skill-catalogue.js';
 
 export interface SkillClaim {
   activeSubmissionId?: string;
@@ -25,6 +26,8 @@ export interface SkillClaim {
   personName?: string;
 }
 export interface ClaimOption {
+  skillType?: SkillType;
+  vendor?: string | null;
   description?: string;
   businessCode?: string | null;
   id: string;
@@ -76,6 +79,7 @@ export interface ClaimsStore {
     page: number,
     category?: string,
     pageSize?: number,
+    skillType?: SkillType | '',
   ): Promise<ClaimOptions>;
   save(actorId: string, input: unknown): Promise<void>;
   transition?(actorId: string, input: ReturnType<typeof claimTransition>): Promise<void>;

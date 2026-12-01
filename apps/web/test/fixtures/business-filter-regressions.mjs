@@ -83,6 +83,7 @@ const icons = new Proxy(
     get: (target, prop) => (typeof prop === 'string' && prop in target ? target[prop] : () => null),
   },
 );
+globalThis.window = new EventTarget();
 globalThis.__probe = {
   react,
   jsx,
@@ -108,6 +109,8 @@ globalThis.__probe = {
   workflows: {},
   date: {},
   files: {},
+  employeeCard: {},
+  domainExperience: {},
   overview: {},
   credentialCoverage: {},
   excel: { ExcelBulkActions: () => null },
@@ -139,6 +142,8 @@ const sources = {
   './BusinessWorkflows': 'workflows',
   './BusinessRecordDate': 'date',
   './BusinessRecordFiles': 'files',
+  './BusinessEmployeeCard': 'employeeCard',
+  '../DomainExperience': 'domainExperience',
   './AnalyticsOverview': 'overview',
   './CredentialCoverage': 'credentialCoverage',
   '../ExcelBulkActions': 'excel',

@@ -555,13 +555,15 @@
   overflow: auto;
   max-width: 100%;
 }
-.bo-page table {
+.bo-page table,
+.bo-employee-card table {
   width: 100%;
   border-collapse: collapse;
   text-align: left;
   font-size: 13px;
 }
-.bo-page th {
+.bo-page th,
+.bo-employee-card th {
   color: var(--muted);
   font-weight: 600;
   background: var(--raised);
@@ -569,7 +571,9 @@
   text-transform: capitalize;
 }
 .bo-page td,
-.bo-page th {
+.bo-page th,
+.bo-employee-card td,
+.bo-employee-card th {
   padding: 14px 12px;
   border-bottom: 1px solid var(--line);
 }
@@ -2775,4 +2779,35 @@
   .bo-dropdown-popover .bo-filter-secondary-row {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+.bo-person-trigger,
+.bo-person-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.bo-person-details {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: 0.75rem;
+  margin: 0 0 1rem;
+}
+
+.bo-person-details dt {
+  font-weight: 600;
+}
+
+.bo-person-details dd {
+  margin: 0.25rem 0 0;
+  overflow-wrap: anywhere;
+}
+
+.bo-person-tabs {
+  margin-bottom: 1rem;
+}
+
+.bo-person-tabs [aria-pressed='true'] {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
 }

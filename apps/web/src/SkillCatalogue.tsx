@@ -15,6 +15,7 @@ import { commonLevels, displayProficiencyName } from './proficiency';
 import { useSearchParams } from 'react-router';
 import { readApiResponse } from './api-response';
 import { BusinessWorkflows } from './business/BusinessWorkflows';
+import { DomainExperienceCatalogue } from './DomainExperience';
 import type { BusinessContext } from './business/business-model';
 import './business/business.css';
 
@@ -22,15 +23,18 @@ export function SkillCatalogue({
   actionsContainer,
   onChanged,
   amendmentsAllowed = false,
+  experienceCatalogueAllowed = false,
 }: {
   actionsContainer: HTMLElement | null;
   onChanged?: () => void;
   amendmentsAllowed?: boolean;
+  experienceCatalogueAllowed?: boolean;
 }) {
   const [params, setParams] = useSearchParams();
   const amendments =
     amendmentsAllowed && ['amendments', 'certifications'].includes(params.get('tab') ?? '');
   const certifications = params.get('tab') === 'certifications';
+  const experience = params.get('tab') === 'experience' && experienceCatalogueAllowed;
   const [context, setContext] = useState<BusinessContext>();
   const [contextError, setContextError] = useState('');
   const [contextAttempt, setContextAttempt] = useState(0);
@@ -73,10 +77,10 @@ export function SkillCatalogue({
       : contextError;
   return (
     <>
-      {amendmentsAllowed && (
+      {(amendmentsAllowed || experienceCatalogueAllowed) && (
         <nav className="bo-tabs" aria-label="Catalogue sections">
           <button
-            aria-current={!amendments ? 'page' : undefined}
+            aria-current={!amendments && !experience ? 'page' : undefined}
             onClick={() => {
               const next = new URLSearchParams(params);
               next.delete('tab');
@@ -86,30 +90,44 @@ export function SkillCatalogue({
           >
             Skills
           </button>
-          <button
-            aria-current={certifications ? 'page' : undefined}
-            onClick={() => {
-              const next = new URLSearchParams(params);
-              next.set('tab', 'certifications');
-              next.delete('request');
-              setParams(next);
-            }}
-          >
-            Certifications
-          </button>
-          <button
-            aria-current={amendments && !certifications ? 'page' : undefined}
-            onClick={() => {
-              const next = new URLSearchParams(params);
-              next.set('tab', 'amendments');
-              setParams(next);
-            }}
-          >
-            Amendments
-          </button>
+          {amendmentsAllowed && (
+            <>
+              <button
+                aria-current={certifications ? 'page' : undefined}
+                onClick={() => {
+                  const next = new URLSearchParams(params);
+                  next.set('tab', 'certifications');
+                  next.delete('request');
+                  setParams(next);
+                }}
+              >
+                Certifications
+              </button>
+              <button
+                aria-current={amendments && !certifications ? 'page' : undefined}
+                onClick={() => {
+                  const next = new URLSearchParams(params);
+                  next.set('tab', 'amendments');
+                  setParams(next);
+                }}
+              >
+                Amendments
+              </button>
+            </>
+          )}
+          {experienceCatalogueAllowed && (
+            <button
+              aria-current={experience ? 'page' : undefined}
+              onClick={() => setParams({ tab: 'experience' })}
+            >
+              Domains & industries
+            </button>
+          )}
         </nav>
       )}
-      {amendments ? (
+      {experience ? (
+        <DomainExperienceCatalogue />
+      ) : amendments ? (
         amendmentError ? (
           <div role="alert" className="access-message">
             {amendmentError}
@@ -173,6 +191,8 @@ interface Level {
   description: string;
 }
 interface Skill {
+  skillType?: 'TECHNICAL' | 'FUNCTIONAL';
+  vendor?: string | null;
   relatedCertifications?: CatalogueCertification[];
   businessCode?: string | null;
   definitionRevision?: number;
@@ -192,6 +212,7 @@ interface State {
   skills: Skill[];
 }
 const blank = (): Skill => ({
+  skillType: 'TECHNICAL',
   name: '',
   category: '',
   description: '',
@@ -288,8 +309,15 @@ function SkillDefinitions({
   }
   async function save(nextStatus: Skill['status'] = draft?.status ?? 'DRAFT') {
     if (!draft || !state?.canManage || busy) return;
-    if (!draft.name.trim() || !draft.category.trim()) {
-      setError('Enter a skill name and category.');
+    if (
+      !draft.name.trim() ||
+      (draft.skillType === 'FUNCTIONAL' ? !draft.vendor?.trim() : !draft.category.trim())
+    ) {
+      setError(
+        draft.skillType === 'FUNCTIONAL'
+          ? 'Enter a skill name and vendor.'
+          : 'Enter a skill name and category.',
+      );
       if (!draft.name.trim()) nameInput.current?.focus();
       return;
     }
@@ -467,7 +495,11 @@ function SkillDefinitions({
                           <small className="access-help">{skill.businessCode}</small>
                         )}
                       </th>
-                      <td>{skill.category}</td>
+                      <td>
+                        {[skill.category, skill.skillType === 'FUNCTIONAL' && skill.vendor]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </td>
                       {state.canManage && (
                         <td>
                           <span className={'skill-status ' + skill.status.toLowerCase()}>
@@ -587,25 +619,59 @@ function SkillDefinitions({
                               />
                             </label>
                             <label>
-                              Category
-                              <input
-                                required
-                                maxLength={80}
-                                list="skill-categories"
-                                placeholder="e.g. Enterprise applications"
-                                value={draft.category}
+                              Skill type
+                              <select
+                                value={draft.skillType ?? 'TECHNICAL'}
                                 onChange={event =>
-                                  setDraft({ ...draft, category: event.target.value })
+                                  setDraft({
+                                    ...draft,
+                                    skillType:
+                                      event.target.value === 'FUNCTIONAL'
+                                        ? 'FUNCTIONAL'
+                                        : 'TECHNICAL',
+                                  })
                                 }
-                              />
-                              <datalist id="skill-categories">
-                                {[...new Set(state.skills.map(skill => skill.category))].map(
-                                  category => (
-                                    <option key={category} value={category} />
-                                  ),
-                                )}
-                              </datalist>
+                              >
+                                <option value="TECHNICAL">Technical</option>
+                                <option value="FUNCTIONAL">Functional</option>
+                              </select>
                             </label>
+                            {draft.skillType === 'FUNCTIONAL' && (
+                              <label>
+                                Vendor
+                                <input
+                                  required
+                                  maxLength={100}
+                                  value={draft.vendor ?? ''}
+                                  onChange={event =>
+                                    setDraft({ ...draft, vendor: event.target.value })
+                                  }
+                                  placeholder="e.g. Oracle"
+                                />
+                              </label>
+                            )}
+                            {draft.skillType !== 'FUNCTIONAL' && (
+                              <label>
+                                Category
+                                <input
+                                  required
+                                  maxLength={80}
+                                  list="skill-categories"
+                                  placeholder="e.g. Enterprise applications"
+                                  value={draft.category}
+                                  onChange={event =>
+                                    setDraft({ ...draft, category: event.target.value })
+                                  }
+                                />
+                                <datalist id="skill-categories">
+                                  {[...new Set(state.skills.map(skill => skill.category))].map(
+                                    category => (
+                                      <option key={category} value={category} />
+                                    ),
+                                  )}
+                                </datalist>
+                              </label>
+                            )}
                           </div>
                           {draft.businessCode && (
                             <p className="access-help">
@@ -650,7 +716,9 @@ function SkillDefinitions({
                       label: 'Description',
                       content: (
                         <>
-                          <p className="skill-category">{draft.category}</p>
+                          <p className="skill-category">
+                            {[draft.category, draft.vendor].filter(Boolean).join(' · ')}
+                          </p>
                           <p>{draft.description}</p>
                         </>
                       ),

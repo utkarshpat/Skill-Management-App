@@ -155,6 +155,10 @@ if (command !== 'check' && command !== 'migrate') {
           [120, '120_profile_manager_projection.sql'],
           [121, '121_template_feature_access.sql'],
           [122, '122_employee_default_permissions.sql'],
+          [123, '123_business_employee_card.sql'],
+          [124, '124_functional_skills.sql'],
+          [125, '125_domain_experience.sql'],
+          [126, '126_domain_experience_retry_safety.sql'],
         ] as const) {
           const transaction = new sql.Transaction(pool);
           await transaction.begin();

@@ -42,6 +42,12 @@ Migration 101 adds a metadata-only Certifications tab to an individual direct re
 
 ## Locked invariants
 
+### Domain experience and skill classification
+
+Migration 124 keeps Technical and Functional definitions in the existing skills catalogue. Existing definitions default to Technical. Functional definitions store a vendor and one flat, claimable skill name. Catalogue amendments retain their existing preview and approval rules. Both skill types use the existing claim and N+1 review workflow.
+
+Migration 125 keeps dated work-domain and optional industry entries on the employee's profile. A claim is routed to the exact current N+1. The assigned reviewer must still be the active current N+1 at decision time, have effective review permission, and cannot self-review. Prior approved facts stay available while a revised entry is awaiting a decision. Catalogue term requests are reviewed by authorized catalogue managers independently of the employee's experience review. Business Analytics and Genie use existing Analytics scope, matching denies and approved experience snapshots. Totals count each worked calendar month once per employee and work domain, including ongoing periods through the current month. Filters for industry, skill, vendor and credential are optional.
+
 ### Reviews initial loading - local UI correction, 5 November 2026
 
 The Reviews workspace keeps its first permission/legacy-skill, combined-submission and eligible legacy-certification reads parallel, but reveals the initial queue layout only after those sources settle. A single explicit loading state replaces the temporary single-tab layout and disappearing empty credential panel. Failed sources show errors rather than inferred zero counts; a failed initial skill-review permission read keeps the workspace content hidden with an explicit retry. Additional tabs still depend on returned capabilities, not optimistic role/title assumptions. Submission and claim deep links continue to use their existing detail handlers. Combined submissions and individual skill reviews share the Assigned reviews table. Their source errors are shown independently. Skill status filters still expose individual review history.

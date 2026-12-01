@@ -290,6 +290,7 @@ export function CapabilityComposer({
   const [pendingEvidence, setPendingEvidence] = useState<Record<string, File[]>>({});
   const loadedCataloguePage = useRef(0);
   const [catalogueAttempt, setCatalogueAttempt] = useState(0);
+  const [skillType, setSkillType] = useState<'TECHNICAL' | 'FUNCTIONAL'>('TECHNICAL');
   const [cataloguePage, setCataloguePage] = useState(1);
   const [catalogueTotal, setCatalogueTotal] = useState(0);
   const [query, setQuery] = useState(''),
@@ -318,6 +319,9 @@ export function CapabilityComposer({
     [bootstrapAttempt, setBootstrapAttempt] = useState(0),
     [definitions, setDefinitions] = useState<any[]>([]);
   const activeSuggestions = activeCertificateSuggestions(certs, definitions, suggestions);
+  const visibleSuggestions = activeSuggestions.filter(
+    suggestion => (suggestion.skill.skillType ?? 'TECHNICAL') === skillType,
+  );
   const hasUploadedCertificate = certs.some(c => Boolean(c.file || c.uploaded || c.reuse));
   const hasCertificateDetails = certs.some(
     c =>
@@ -697,7 +701,8 @@ export function CapabilityComposer({
             encodeURIComponent(query) +
             '&page=' +
             cataloguePage +
-            '&pageSize=12',
+            '&pageSize=12&skillType=' +
+            skillType,
           undefined,
           abort.signal,
         )
@@ -736,7 +741,7 @@ export function CapabilityComposer({
       clearTimeout(timer);
       abort.abort();
     };
-  }, [page, personalReady, editingSkill, query, cataloguePage, catalogueAttempt]);
+  }, [page, personalReady, editingSkill, query, cataloguePage, catalogueAttempt, skillType]);
   async function autofill(cert: SelectedCertificate) {
     if (lock.current || working || (!cert.file && !cert.uploaded)) return;
     lock.current = true;
@@ -1513,6 +1518,28 @@ export function CapabilityComposer({
                       <span className="cap-count">{skills.length}/10</span>
                     </div>
                   </header>
+                  <div className="cap-step-actions" role="group" aria-label="Skill type">
+                    {(['TECHNICAL', 'FUNCTIONAL'] as const).map(type => (
+                      <button
+                        key={type}
+                        type="button"
+                        className={skillType === type ? 'primary-button' : 'secondary-button'}
+                        aria-pressed={skillType === type}
+                        disabled={working}
+                        onClick={() => {
+                          if (skillType === type) return;
+                          setSkillType(type);
+                          setCataloguePage(1);
+                          loadedCataloguePage.current = 0;
+                          setOptions([]);
+                          setCatalogueTotal(0);
+                          setSearching(true);
+                        }}
+                      >
+                        {type === 'TECHNICAL' ? 'Technical' : 'Functional'}
+                      </button>
+                    ))}
+                  </div>
                   <div className="cap-search">
                     <Search size={18} />
                     <input
@@ -1528,7 +1555,11 @@ export function CapabilityComposer({
                         setCatalogueTotal(0);
                         setSearching(true);
                       }}
-                      placeholder="Search skill name or category…"
+                      placeholder={
+                        skillType === 'FUNCTIONAL'
+                          ? 'Search skill or vendor…'
+                          : 'Search skill name or category…'
+                      }
                     />
                     <details className="cap-show-all">
                       <summary>Show all</summary>{' '}
@@ -1548,7 +1579,9 @@ export function CapabilityComposer({
                             >
                               <Plus size={15} />
                               {option.name}
-                              <small>{option.category}</small>
+                              <small>
+                                {[option.vendor, option.category].filter(Boolean).join(' · ')}
+                              </small>
                             </button>
                           ))}
                         {searching && <span role="status">Searching catalogue…</span>}
@@ -1583,16 +1616,18 @@ export function CapabilityComposer({
                   <div className="cap-suggestion-bar">
                     <div className="cap-skill-results" aria-busy={searching}>
                       {[
-                        ...new Map(activeSuggestions.map(v => [v.skill.id, v.skill])).values(),
+                        ...new Map(visibleSuggestions.map(v => [v.skill.id, v.skill])).values(),
                         ...options
                           .slice(0, 12)
-                          .filter(option => !activeSuggestions.some(v => v.skill.id === option.id)),
+                          .filter(
+                            option => !visibleSuggestions.some(v => v.skill.id === option.id),
+                          ),
                       ]
                         .filter(
                           option =>
                             !skills.some(s => s.choice.id === option.id) &&
                             (!query.trim() ||
-                              `${option.name} ${option.category}`
+                              `${option.name} ${option.category} ${option.vendor ?? ''}`
                                 .toLowerCase()
                                 .includes(query.trim().toLowerCase())),
                         )
@@ -1618,12 +1653,22 @@ export function CapabilityComposer({
                                   ? suggested.reason.startsWith('Catalogue mapping')
                                     ? 'Catalogue suggested'
                                     : 'AI suggested'
-                                  : option.category}
+                                  : [option.vendor, option.category].filter(Boolean).join(' · ')}
                               </small>
                             </button>
                           );
                         })}
                       {searching && <span role="status">Searching catalogue…</span>}
+                      {!searching &&
+                        !catalogueError &&
+                        !options.length &&
+                        !visibleSuggestions.length && (
+                          <p>
+                            No {skillType === 'FUNCTIONAL' ? 'functional' : 'technical'} skills
+                            found. If a skill is missing, ask your N+1 to request a catalogue
+                            amendment.
+                          </p>
+                        )}
                     </div>
                   </div>
 

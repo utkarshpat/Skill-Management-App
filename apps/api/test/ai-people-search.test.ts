@@ -4,7 +4,11 @@ import { LocalAccessStore } from '../src/modules/access/local-access-store.js';
 import { rolePresets } from '../src/modules/access/role-presets.js';
 import { AssistantService } from '../src/modules/ai/assistant.js';
 import { ToolRegistry } from '../src/modules/ai/tool-registry.js';
-import { peopleSearchQuery, type BusinessStore } from '../src/modules/business/index.js';
+import {
+  peopleSearchQuery,
+  type BusinessDashboard,
+  type BusinessStore,
+} from '../src/modules/business/index.js';
 const id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 test('conversational matching binds actor, supplies a server-backed result query and denies forged selectors', async () => {
   const access = await LocalAccessStore.open(),
@@ -111,4 +115,134 @@ test('conversational matching binds actor, supplies a server-backed result query
     /permission/,
   );
   assert.equal(reads, 1);
+});
+
+test('matching accepts a skill without a requested rank or additional filters', () => {
+  assert.deepEqual(peopleSearchQuery({ skills: [{ id }] }).skills, [{ id, minRank: 1 }]);
+  assert.deepEqual(peopleSearchQuery({ certifications: [id] }).skills, []);
+  assert.throws(() => peopleSearchQuery({}), /at least one published skill or active certificate/);
+});
+
+test('an invalid matching call is recoverable as an exact employee record lookup', async () => {
+  const access = await LocalAccessStore.open();
+  const state = access.snapshot();
+  const actor = state.people[0];
+  actor.business = {
+    personalBaseline: true,
+    systemAdmin: false,
+    view: true,
+    export: false,
+    manage: false,
+    amend: false,
+    matchingView: true,
+    matchingRun: true,
+    scopes: [
+      {
+        id,
+        bundle: 'BUSINESS_OPERATIONS',
+        kind: 'ORGANIZATION',
+        scopeId: null,
+        label: 'Organization',
+        effect: 'ALLOW',
+        validUntil: null,
+        reason: 'test',
+      },
+    ],
+  };
+  state.roles[0].permissions = structuredClone(rolePresets[0].permissions);
+  access.snapshot = () => structuredClone(state);
+  const reads: string[] = [];
+  const code = '000123';
+  const context = {
+    actorId: actor.id,
+    revision: 1,
+    asOf: '2026-11-30T00:00:00Z',
+    canView: true,
+    canExport: false,
+    canManage: false,
+    canAmend: false,
+    canMatch: true,
+    canApprove: false,
+    personalBaseline: true,
+    scopes: [],
+  };
+  const business: BusinessStore = {
+    context: async () => context,
+    administration: async () => assert.fail('No administration'),
+    change: async () => assert.fail('No writes'),
+    workflow: async () => assert.fail('No workflows'),
+    peopleSearch: async () => assert.fail('Missing criteria must not execute matching.'),
+    dashboard: async (actorId, query): Promise<BusinessDashboard> => {
+      assert.equal(actorId, actor.id);
+      assert.equal(query.search, code);
+      reads.push(query.dataset);
+      return {
+        context,
+        summary: { employees: 2, certified: 1, skilled: 1, pending: 0, expired: 0, expiring: 0 },
+        coverage: [],
+        distribution: [],
+        expiry: [],
+        activity: [],
+        page: 1,
+        pageSize: 25,
+        total: 2,
+        rows: [
+          {
+            employeeCode: code,
+            name: query.dataset === 'skills' ? 'TypeScript' : 'Azure Fundamentals',
+          },
+          { employeeCode: code + '4', name: 'Different employee record' },
+        ],
+      };
+    },
+  };
+  const call = (name: string, args: object) => ({
+    id: name,
+    type: 'function' as const,
+    function: { name, arguments: JSON.stringify(args) },
+  });
+  let round = 0;
+  const service = new AssistantService(
+    access,
+    undefined,
+    {
+      name: 'fixture',
+      complete: async (messages, tools) => {
+        if (++round === 1) return { content: '', calls: [call('business_people_search', {})] };
+        if (round === 2) {
+          assert.match(messages.at(-1)!.content, /ask one focused question/);
+          assert.ok(tools.some(tool => tool.function.name === 'business_skills'));
+          return {
+            content: '',
+            calls: [
+              call('business_skills', { employeeCode: code, status: 'APPROVED' }),
+              call('business_certifications', { employeeCode: code, status: 'APPROVED' }),
+            ],
+          };
+        }
+        const facts = messages
+          .filter(message => message.role === 'tool')
+          .map(message => message.content)
+          .join('\n');
+        assert.match(facts, /TypeScript/);
+        assert.match(facts, /Azure Fundamentals/);
+        assert.doesNotMatch(facts, /Different employee record/);
+        return { content: 'TypeScript and Azure Fundamentals.', calls: [] };
+      },
+    },
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    business,
+  );
+  const result = await service.chat(actor.id, {
+    message: `can you search what skills certification do ${code} have`,
+  });
+  assert.equal(result.reply, 'TypeScript and Azure Fundamentals.');
+  assert.deepEqual(reads, ['skills', 'certifications']);
+  assert.ok(!('peopleSearch' in result));
 });

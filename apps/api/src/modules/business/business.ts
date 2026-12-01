@@ -31,6 +31,9 @@ export function templateFeatureFallbackActive(administration: Record<string, unk
   );
 }
 export interface BusinessQuery {
+  skillType?: 'TECHNICAL' | 'FUNCTIONAL';
+  vendor?: string;
+  skillName?: string;
   scopeId?: string;
   hierarchyId?: string;
   dataset: 'people' | 'skills' | 'certifications' | 'submissions';
@@ -134,7 +137,51 @@ export interface BusinessDashboard {
   page: number;
   pageSize: number;
 }
+export interface BusinessEmployeeCardQuery {
+  scopeId?: string;
+  hierarchyId?: string;
+  dataset: 'skills' | 'certifications';
+  page: number;
+}
+
+export interface BusinessEmployeeCard {
+  profile: {
+    name: string;
+    employeeCode: string;
+    jobTitle?: string;
+    placement?: string;
+    reportingManager?: string;
+  };
+  rows: BusinessDashboard['rows'];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
 export interface BusinessStore {
+  domainExperience?(
+    actor: string,
+    query: ReturnType<typeof businessExperienceQuery>,
+  ): Promise<{
+    rows: {
+      employee: string;
+      employeeCode: string;
+      domain: string;
+      rank: number;
+      months: number;
+      latestOn: string;
+      industries?: { name: string }[];
+    }[];
+    asOf: string;
+    total: number;
+    page: number;
+    pageSize: number;
+  }>;
+  employeeCard?(
+    actor: string,
+    employeeCode: string,
+    query: BusinessEmployeeCardQuery,
+  ): Promise<BusinessEmployeeCard>;
   peopleSearch?(
     actor: string,
     query: import('./people-search.js').PeopleSearchQuery,
@@ -204,6 +251,9 @@ export function businessQuery(value: unknown): BusinessQuery {
     'category',
     'issuer',
     'skillId',
+    'skillType',
+    'vendor',
+    'skillName',
     'minRank',
     'maxRank',
     'from',
@@ -270,11 +320,16 @@ export function businessQuery(value: unknown): BusinessQuery {
     )
       throw new AccessError(400, 'Choose a valid date.');
   if (from && to && from > to) throw new AccessError(400, 'Start date must precede end date.');
+  if (q.skillType !== undefined && q.skillType !== 'TECHNICAL' && q.skillType !== 'FUNCTIONAL')
+    throw new AccessError(400, 'Choose a valid skill type.');
   return {
     sort: sort as BusinessQuery['sort'],
     ...(q.scopeId !== undefined ? { scopeId: identifier(q.scopeId) } : {}),
     ...(q.hierarchyId !== undefined ? { hierarchyId: identifier(q.hierarchyId) } : {}),
     ...(q.skillId !== undefined ? { skillId: identifier(q.skillId) } : {}),
+    ...(q.skillType !== undefined ? { skillType: q.skillType } : {}),
+    ...(q.vendor !== undefined ? { vendor: string(q.vendor, 100) } : {}),
+    ...(q.skillName !== undefined ? { skillName: string(q.skillName, 100) } : {}),
     dataset: dataset as BusinessQuery['dataset'],
     validity: validity as BusinessQuery['validity'],
     status: String(status),
@@ -286,6 +341,61 @@ export function businessQuery(value: unknown): BusinessQuery {
     issuer: string(q.issuer, 120),
     from,
     to,
+  };
+}
+export function businessExperienceQuery(value: unknown) {
+  if (!value || typeof value !== 'object' || Array.isArray(value))
+    throw new AccessError(400, 'Invalid experience filters.');
+  const q = value as Record<string, unknown>;
+  const fields = ['domain', 'industry', 'employee', 'skill', 'vendor', 'certificate'] as const;
+  if (
+    Object.keys(q).some(
+      key =>
+        ![
+          ...fields,
+          'scopeId',
+          'hierarchyId',
+          'skillType',
+          'minRank',
+          'minMonths',
+          'withinMonths',
+          'page',
+          'sort',
+        ].includes(key),
+    )
+  )
+    throw new AccessError(400, 'Unsupported experience filter.');
+  const { scopeId, hierarchyId, skillType, page } = businessQuery({
+    scopeId: q.scopeId,
+    hierarchyId: q.hierarchyId,
+    skillType: q.skillType,
+    page: q.page,
+  });
+  const numeric = (name: string, min: number, max: number) => {
+    if (q[name] === undefined || q[name] === '') return undefined;
+    const n = Number(q[name]);
+    if (
+      !['number', 'string'].includes(typeof q[name]) ||
+      !Number.isInteger(n) ||
+      n < min ||
+      n > max
+    )
+      throw new AccessError(400, 'Choose a valid level, duration or recency.');
+    return n;
+  };
+  const sort = q.sort ?? 'experience';
+  if (typeof sort !== 'string' || !['experience', 'level', 'recent', 'employee'].includes(sort))
+    throw new AccessError(400, 'Choose a valid experience sort.');
+  return {
+    scopeId,
+    hierarchyId,
+    skillType,
+    page,
+    sort,
+    minRank: numeric('minRank', 1, 4),
+    minMonths: numeric('minMonths', 0, 1200),
+    withinMonths: numeric('withinMonths', 0, 1200),
+    ...Object.fromEntries(fields.map(field => [field, string(q[field], 100)])),
   };
 }
 export interface BusinessChange {

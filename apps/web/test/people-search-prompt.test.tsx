@@ -24,6 +24,10 @@ test('Find people shortcut fits sidebar bounds, retains explicit scope identity 
 });
 test('matching labels keep the four-level distinction and leave unsupported criteria unchanged', () => {
   assert.equal(
+    peopleCriterionLabel('Four-level framework manager-approved proficiency L1 or above'),
+    'Any level',
+  );
+  assert.equal(
     peopleCriterionLabel('Four-level framework manager-approved proficiency L2 or above'),
     'Autonomous+',
   );

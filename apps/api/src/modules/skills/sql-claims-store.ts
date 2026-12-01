@@ -163,6 +163,7 @@ export class SqlClaimsStore implements ClaimsStore {
     page: number,
     category = '',
     pageSize = 25,
+    skillType: 'TECHNICAL' | 'FUNCTIONAL' | '' = '',
   ): Promise<ClaimOptions> {
     try {
       return await withRuntimeDatabase(async pool => {
@@ -173,6 +174,7 @@ export class SqlClaimsStore implements ClaimsStore {
           .input('query', sql.NVarChar(100), search)
           .input('category', sql.NVarChar(80), category)
           .input('page_size', sql.Int, pageSize)
+          .input('skill_type', sql.VarChar(12), skillType)
           .input('page', sql.Int, page)
           .execute('dbo.ReadClaimSkills');
         const sets = result.recordsets as unknown as [

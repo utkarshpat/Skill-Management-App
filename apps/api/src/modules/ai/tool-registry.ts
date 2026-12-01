@@ -1,4 +1,5 @@
 import {
+  businessExperienceQuery,
   businessQuery,
   identifier,
   peopleSearchQuery,
@@ -65,6 +66,8 @@ interface RegisteredTool {
 
   read: (context: ToolContext) => Promise<object>;
 }
+
+export class MatchingCriteriaError extends AccessError {}
 
 function assistantRecordDestination(value: unknown) {
   if (typeof value !== 'string') return undefined;
@@ -160,11 +163,10 @@ export class ToolRegistry {
           function: {
             name: 'business_people_search',
             description:
-              'Read-only people matching without creating a demand. Resolve canonical published skill and certificate IDs with business_matching_options first. Ask essential unclear requirements and summarize scope. Uses reviewed four-level skills and current approved credentials. Missing evidence is not established, not inability; availability is not assessed. eligibleTotal and total are exact, rows are a page. The app renders verified results and export actions.',
+              'Find candidates who meet requirements for work. For a specified employee use record tools. Requires at least one skill or certificate resolved with business_matching_options. Minimum level and other filters are optional. Uses reviewed skills and current approved credentials. Missing evidence is not established; availability is not assessed. eligibleTotal and total are exact; rows are a page.',
             parameters: {
               type: 'object',
               additionalProperties: false,
-              required: ['skills', 'certifications'],
               properties: {
                 scopeId: {
                   type: 'string',
@@ -184,7 +186,7 @@ export class ToolRegistry {
                   items: {
                     type: 'object',
                     additionalProperties: false,
-                    required: ['id', 'minRank'],
+                    required: ['id'],
                     properties: {
                       id: { type: 'string', format: 'uuid' },
                       minRank: { type: 'integer', minimum: 1, maximum: 4 },
@@ -204,7 +206,14 @@ export class ToolRegistry {
           },
         },
         permission: (s, p) => can(s, p, 'matching.view') && can(s, p, 'matching.run'),
-        validate: args => ({ ...peopleSearchQuery(args) }),
+        validate: args => {
+          try {
+            return { ...peopleSearchQuery(args) };
+          } catch (error) {
+            if (!(error instanceof AccessError) || error.status !== 400) throw error;
+            throw new MatchingCriteriaError(error.status, error.message);
+          }
+        },
         source: { label: 'Find people · Authorized matching' },
         read: async ({ person, args }) => {
           const result = await business.peopleSearch!(person.id, peopleSearchQuery(args));
@@ -413,6 +422,57 @@ export class ToolRegistry {
       }
     }
     if (business) {
+      if (business.domainExperience)
+        this.entries.set('business_domain_experience', {
+          definition: {
+            type: 'function',
+            function: {
+              name: 'business_domain_experience',
+              description:
+                'Read approved work-domain experience in current Analytics scope. Combine optional work domain, industry, duration, recency, level, employee, skill, vendor or certificate filters. Months are distinct worked calendar months per employee and domain. Highest level is based on approved entries. Results do not establish staffing availability.',
+              parameters: {
+                type: 'object',
+                additionalProperties: false,
+                properties: {
+                  ...Object.fromEntries(
+                    ['domain', 'industry', 'employee', 'skill', 'vendor', 'certificate'].map(
+                      key => [key, { type: 'string', maxLength: 100 }],
+                    ),
+                  ),
+                  scopeId: {
+                    type: 'string',
+                    format: 'uuid',
+                    description:
+                      'Use a known authorized Analytics responsibility ID, or omit for the authorized union.',
+                  },
+                  hierarchyId: {
+                    type: 'string',
+                    format: 'uuid',
+                    description: 'Use a known authorized hierarchy ID to narrow placement.',
+                  },
+                  skillType: { type: 'string', enum: ['TECHNICAL', 'FUNCTIONAL'] },
+                  minRank: { type: 'integer', minimum: 1, maximum: 4 },
+                  minMonths: { type: 'integer', minimum: 0, maximum: 1200 },
+                  withinMonths: { type: 'integer', minimum: 0, maximum: 1200 },
+                  page: { type: 'integer', minimum: 1, maximum: 10000 },
+                  sort: { type: 'string', enum: ['experience', 'level', 'recent', 'employee'] },
+                },
+              },
+            },
+          },
+          permission: (state, person) => can(state, person, 'reports.view'),
+          source: { label: 'Analytics · Approved domain experience', url: '/business' },
+          validate: businessExperienceQuery,
+          read: async ({ person, args }) => {
+            const query = businessExperienceQuery(args);
+            const result = await business.domainExperience!(person.id, query);
+            return {
+              ...result,
+              filters: query,
+              hasMore: result.page * result.pageSize < result.total,
+            };
+          },
+        });
       for (const [name, description, dataset] of [
         [
           'business_insights',
@@ -425,6 +485,11 @@ export class ToolRegistry {
           'certifications',
         ],
         [
+          'business_skills',
+          'Read submitted skill claims and their review status, recorded level and dates within authorized Analytics scope. Use search with the employee name or code for a specified person. Use status APPROVED for approved holdings. chartRank is the shared four-level scale; a missing chartRank means the recorded level is not comparable. Private drafts, notes and files are excluded.',
+          'skills',
+        ],
+        [
           'business_certifications',
           'Read a bounded page of submitted credential records in your authorized Analytics scope, including credential name, issuer, employee, approval status and dates. Use for follow-ups asking which certificate or whose credential, including records behind an expiry count. Set status APPROVED for approved holdings; use validity EXPIRED for expired credentials. This does not read private notes or files or grant approval authority.',
           'certifications',
@@ -435,6 +500,7 @@ export class ToolRegistry {
           'people',
         ],
       ] as const) {
+        const employeeRecords = name === 'business_skills' || name === 'business_certifications';
         this.entries.set(name, {
           definition: {
             type: 'function',
@@ -471,6 +537,15 @@ export class ToolRegistry {
                     description:
                       'Employee name or employee code only; this does not search credential names.',
                   },
+                  ...(employeeRecords
+                    ? {
+                        employeeCode: {
+                          type: 'string',
+                          maxLength: 40,
+                          description: 'Exact employee code. Use instead of search when known.',
+                        },
+                      }
+                    : {}),
                   page: { type: 'integer', minimum: 1, maximum: 10000 },
                   validity: {
                     type: 'string',
@@ -492,6 +567,13 @@ export class ToolRegistry {
                   issuer: { type: 'string', maxLength: 120 },
                   category: { type: 'string', maxLength: 80 },
                   skillId: { type: 'string', format: 'uuid' },
+                  ...(name === 'business_skills' || name === 'business_insights'
+                    ? {
+                        skillType: { type: 'string', enum: ['TECHNICAL', 'FUNCTIONAL'] },
+                        vendor: { type: 'string', maxLength: 100 },
+                        skillName: { type: 'string', maxLength: 100 },
+                      }
+                    : {}),
                   minRank: { type: 'integer', minimum: 1, maximum: 4 },
                   maxRank: { type: 'integer', minimum: 1, maximum: 4 },
                   status: {
@@ -512,6 +594,11 @@ export class ToolRegistry {
               Object.keys(q).some(
                 key =>
                   !(key === 'dataset' && name === 'business_insights') &&
+                  !(key === 'employeeCode' && employeeRecords) &&
+                  !(
+                    ['skillType', 'vendor', 'skillName'].includes(key) &&
+                    (name === 'business_skills' || name === 'business_insights')
+                  ) &&
                   ![
                     'scopeId',
                     'hierarchyId',
@@ -530,11 +617,35 @@ export class ToolRegistry {
               )
             )
               throw new AccessError(400, 'Unsupported business filter.');
-            return { ...businessQuery({ dataset, ...q }) };
+            const { employeeCode, ...filters } = q;
+            if (employeeCode !== undefined) {
+              if (
+                typeof employeeCode !== 'string' ||
+                !employeeCode.trim() ||
+                employeeCode.length > 40 ||
+                filters.search !== undefined
+              )
+                throw new AccessError(400, 'Use one exact employee code or a name search.');
+              return {
+                ...businessQuery({ dataset, ...filters, search: employeeCode.trim() }),
+                employeeCode: employeeCode.trim(),
+              };
+            }
+            return { ...businessQuery({ dataset, ...filters }) };
           },
           read: async ({ person, args }) => {
-            const query = businessQuery(args);
+            const { employeeCode, ...filters } = args;
+            const query = businessQuery(filters);
             const result = await business.dashboard(person.id, query);
+            const rows =
+              typeof employeeCode === 'string'
+                ? result.rows.filter(
+                    row =>
+                      typeof row.employeeCode === 'string' &&
+                      row.employeeCode.toUpperCase() === employeeCode.toUpperCase(),
+                  )
+                : result.rows;
+            const hasMore = result.page * result.pageSize < result.total;
             const scopes = result.context.scopes.filter(scope => scope.effect === 'ALLOW');
             const hierarchy = result.context.hierarchy ?? [];
             return {
@@ -567,13 +678,17 @@ export class ToolRegistry {
                     activity: result.activity.slice(-12),
                   }
                 : {
-                    rows: result.rows,
+                    rows,
                     ...(name === 'credential_expiry' ? { expiry: result.expiry } : {}),
                   }),
-              total: result.total,
+              ...(employeeCode === undefined
+                ? { total: result.total }
+                : result.page === 1 && !hasMore
+                  ? { total: rows.length }
+                  : {}),
               page: result.page,
               pageSize: result.pageSize,
-              hasMore: result.page * result.pageSize < result.total,
+              hasMore,
               limits: [
                 'Current scope only',
                 result.coverageComplete
