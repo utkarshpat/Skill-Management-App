@@ -1,11 +1,22 @@
-import { ChevronDown, RotateCcw, SlidersHorizontal, Sparkles } from 'lucide-react';
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import {
+  Briefcase,
+  ChevronDown,
+  Factory,
+  Plus,
+  RotateCcw,
+  Search,
+  SlidersHorizontal,
+  Sparkles,
+} from 'lucide-react';
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { authenticatedFetch } from './auth';
 import { readApiResponse } from './api-response';
 import { FormDialog } from './FormDialog';
 import { toast } from './toast';
 import { displayProficiencyName, proficiencyNames } from './proficiency';
 import { BusinessRecordDate } from './business/BusinessRecordDate';
+import { RecommendationPicker } from './certifications/RecommendationPicker';
+import './recommendations.css';
 import './domain-experience.css';
 
 const ownPath = '/api/my-skills/domain-experience';
@@ -112,6 +123,7 @@ function EditDialog({
   label,
   valid = true,
   onBack,
+  subtitle,
 }: {
   title: string;
   save: () => Promise<unknown>;
@@ -120,10 +132,12 @@ function EditDialog({
   label: string;
   valid?: boolean;
   onBack?: () => void;
+  subtitle?: string;
 }) {
   const [busy, setBusy] = useState(false),
     [error, setError] = useState('');
   const submitting = useRef(false);
+  const formId = useId();
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (submitting.current || !valid) return;
@@ -140,18 +154,35 @@ function EditDialog({
     }
   }
   return (
-    <FormDialog title={title} busy={busy} onClose={onClose}>
-      <form className="dx-form" onSubmit={submit}>
-        <fieldset disabled={busy}>{children}</fieldset>
-        {error && <p role="alert">{error}</p>}
-        {onBack && (
-          <button className="secondary-button" disabled={busy} type="button" onClick={onBack}>
-            Back
+    <FormDialog
+      title={title}
+      subtitle={subtitle}
+      className="dx-editor-dialog"
+      busy={busy}
+      onClose={onClose}
+      footer={
+        <>
+          <button
+            className="secondary-button"
+            disabled={busy}
+            type="button"
+            onClick={onBack ?? onClose}
+          >
+            {onBack ? 'Back' : 'Cancel'}
           </button>
+          <button className="primary-button" disabled={busy || !valid} type="submit" form={formId}>
+            {busy ? 'Saving…' : label}
+          </button>
+        </>
+      }
+    >
+      <form id={formId} className="dx-form" onSubmit={submit}>
+        {children}
+        {error && (
+          <p className="dx-form-error" role="alert">
+            {error}
+          </p>
         )}
-        <button className="primary-button" disabled={busy || !valid} type="submit">
-          {busy ? 'Saving…' : label}
-        </button>
       </form>
     </FormDialog>
   );
@@ -394,6 +425,7 @@ function ExperienceDialog({
   return (
     <EditDialog
       title={entry ? 'Update domain experience' : 'Add domain experience'}
+      subtitle="Your reporting manager reviews this experience before it appears in Analytics."
       onClose={onClose}
       label="Submit to N+1"
       save={async () => {
@@ -524,26 +556,26 @@ function Dates({ entry }: { entry: Period }) {
 export function ProfileDomainExperience() {
   const { data, error, refresh } = useExperienceData<ExperienceData>(ownPath);
   const [editor, setEditor] = useState<Experience | 'new' | 'term'>();
-  const entries = data?.entries ?? [],
+  const entries = [...(data?.entries ?? [])].sort((a, b) => b.startOn.localeCompare(a.startOn)),
     terms = data?.terms ?? [];
   const updated = () => {
     setEditor(undefined);
     refresh();
   };
   return (
-    <section className="dx-panel" aria-label="Domain experience">
-      <header>
-        <h2>Domain experience</h2>
+    <section className="profile-information dx-profile" aria-label="Domain experience">
+      <header className="dx-profile-heading">
+        <span className="profile-card-icon">
+          <Briefcase size={19} aria-hidden="true" />
+        </span>
+        <h3>Domain experience</h3>
         {data?.canClaim && (
           <div className="dx-actions">
             {terms.some(t => t.kind === 'DOMAIN') && (
               <button type="button" className="primary-button" onClick={() => setEditor('new')}>
-                Add experience
+                <Plus size={16} aria-hidden="true" /> Add experience
               </button>
             )}
-            <button type="button" className="secondary-button" onClick={() => setEditor('term')}>
-              Request a domain or industry
-            </button>
           </div>
         )}
       </header>
@@ -551,7 +583,11 @@ export function ProfileDomainExperience() {
         <ReadState {...{ error, refresh }} />
       ) : (
         <>
-          {!entries.length && <p>No domain experience has been submitted.</p>}
+          {!entries.length && (
+            <div className="dx-profile-empty">
+              <p>No domain experience has been submitted.</p>
+            </div>
+          )}
           {entries.some(e => e.approved) && (
             <ul className="dx-totals" aria-label="Approved experience by domain">
               {approvedExperienceTotals(entries).map(({ id, months }) => (
@@ -561,42 +597,44 @@ export function ProfileDomainExperience() {
               ))}
             </ul>
           )}
-          <ol className="dx-timeline">
-            {entries.map(entry => (
-              <li key={entry.id}>
-                <div>
-                  <strong>
-                    {entry.domain}
-                    {entry.industry && ` · ${entry.industry}`}
-                  </strong>
-                  <p>
-                    <Dates entry={entry} /> · {displayProficiencyName(entry.rank)}
-                  </p>
-                  {entry.summary && <p>{entry.summary}</p>}
-                  {entry.feedback && <p>Reviewer feedback: {entry.feedback}</p>}
-                  {entry.approved && entry.status !== 'APPROVED' && (
-                    <p>Previous approved experience still appears in Analytics.</p>
-                  )}
-                </div>
-                <div className="dx-actions">
-                  <span className={`cap-status-pill ${entry.status.toLowerCase()}`}>
-                    {entry.status.replaceAll('_', ' ')}
-                  </span>
-                  {data.canClaim && (entry.status !== 'SUBMITTED' || entry.canReroute) && (
-                    <button
-                      type="button"
-                      className="secondary-button"
-                      onClick={() => setEditor(entry)}
-                    >
-                      {entry.canReroute ? 'Send to current N+1' : 'Edit'}
-                    </button>
-                  )}
-                </div>
-              </li>
-            ))}
-          </ol>
+          {entries.length > 0 && (
+            <ol className="dx-profile-timeline" aria-label="Experience timeline">
+              {entries.map(entry => (
+                <li key={entry.id}>
+                  <div>
+                    <h4>
+                      {entry.domain}
+                      {entry.industry && ` · ${entry.industry}`}
+                    </h4>
+                    <p className="dx-experience-meta">
+                      <Dates entry={entry} /> · {displayProficiencyName(entry.rank)}
+                    </p>
+                    {entry.summary && <p>{entry.summary}</p>}
+                    {entry.feedback && <p>Reviewer feedback: {entry.feedback}</p>}
+                    {entry.approved && entry.status !== 'APPROVED' && (
+                      <p>Previous approved experience still appears in Analytics.</p>
+                    )}
+                  </div>
+                  <div className="dx-actions">
+                    <span className={`cap-status-pill ${entry.status.toLowerCase()}`}>
+                      {entry.status.replaceAll('_', ' ')}
+                    </span>
+                    {data.canClaim && (entry.status !== 'SUBMITTED' || entry.canReroute) && (
+                      <button
+                        type="button"
+                        className="secondary-button"
+                        onClick={() => setEditor(entry)}
+                      >
+                        {entry.canReroute ? 'Send to current N+1' : 'Edit'}
+                      </button>
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ol>
+          )}
           {!!data.requests?.length && (
-            <details>
+            <details className="dx-profile-requests">
               <summary>My catalogue requests</summary>
               <ul>
                 {data.requests.map(r => (
@@ -607,6 +645,13 @@ export function ProfileDomainExperience() {
                 ))}
               </ul>
             </details>
+          )}
+          {data.canClaim && (
+            <div className="dx-profile-catalogue-action">
+              <button type="button" className="secondary-button" onClick={() => setEditor('term')}>
+                Request a domain or industry
+              </button>
+            </div>
           )}
         </>
       )}
@@ -776,64 +821,107 @@ export function DomainExperienceApprovals() {
 export function DomainExperienceCatalogue() {
   const { data, error, refresh } = useExperienceData<ExperienceData>(cataloguePath);
   const [editor, setEditor] = useState<'new' | TermRequest>();
+  const [search, setSearch] = useState('');
   const saved = () => {
     setEditor(undefined);
     refresh();
   };
   return (
-    <section className="dx-panel" aria-label="Domain and industry catalogue">
-      <header>
-        <h2>Domain and industry catalogue</h2>
-        {data && (
-          <button type="button" className="primary-button" onClick={() => setEditor('new')}>
-            Add term
-          </button>
-        )}
-      </header>
-      {!data ? (
-        <ReadState {...{ error, refresh }} />
-      ) : (
-        <>
-          {data.canDecide && <h3>Pending catalogue requests</h3>}
-          {data.canDecide &&
-            (data.requests?.length ? (
-              <ul className="dx-timeline">
-                {data.requests.map(r => (
-                  <li key={r.id}>
-                    <div>
-                      <strong>
-                        {r.previousName && `${r.previousName} → `}
-                        {r.name} · {r.kind === 'DOMAIN' ? 'Work domain' : 'Industry'}
-                      </strong>
-                      <p>
-                        {r.employee} · {r.reason}
+    <section className="bo-page dx-catalogue" aria-label="Domain and industry catalogue">
+      <div className="bo-panel">
+        <header className="bo-record-heading">
+          <h2 className="bo-panel-title">Domain and industry catalogue</h2>
+          {data && (
+            <button type="button" className="primary-button" onClick={() => setEditor('new')}>
+              <Plus size={16} aria-hidden="true" /> Add term
+            </button>
+          )}
+        </header>
+        {!data ? (
+          <ReadState {...{ error, refresh }} />
+        ) : (
+          <>
+            <label className="dx-catalogue-search">
+              <Search size={17} aria-hidden="true" />
+              <input
+                type="search"
+                aria-label="Search domains and industries"
+                placeholder="Search domains and industries…"
+                value={search}
+                onChange={e => setSearch(e.target.value)}
+              />
+            </label>
+            <div className="dx-catalogue-grid">
+              {(
+                [
+                  { kind: 'DOMAIN', heading: 'Work domains', Icon: Briefcase },
+                  { kind: 'INDUSTRY', heading: 'Industries', Icon: Factory },
+                ] as const
+              ).map(({ kind, heading, Icon }) => {
+                const terms = data.terms?.filter(term => term.kind === kind) ?? [];
+                const visible = terms.filter(term =>
+                  term.name.toLowerCase().includes(search.trim().toLowerCase()),
+                );
+                return (
+                  <div className="dx-catalogue-list" key={kind}>
+                    <header>
+                      <span className="profile-card-icon">
+                        <Icon size={17} aria-hidden="true" />
+                      </span>
+                      <h3>{heading}</h3>
+                      <span className="dx-catalogue-count" aria-label={`${visible.length} terms`}>
+                        {visible.length}
+                      </span>
+                    </header>
+                    {visible.length ? (
+                      <ul>
+                        {visible.map(term => (
+                          <li key={term.id}>{term.name}</li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="bo-empty">
+                        {search.trim() ? 'No matching terms.' : 'No terms added yet.'}
                       </p>
-                    </div>
-                    <button type="button" className="secondary-button" onClick={() => setEditor(r)}>
-                      Review request
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p>No pending catalogue requests.</p>
-            ))}
-          <div className="dialog-field-grid">
-            {(['DOMAIN', 'INDUSTRY'] as const).map(kind => (
-              <div key={kind}>
-                <h3>{kind === 'DOMAIN' ? 'Work domains' : 'Industries'}</h3>
-                <ul>
-                  {data.terms
-                    ?.filter(t => t.kind === kind)
-                    .map(t => (
-                      <li key={t.id}>{t.name}</li>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+            {data.canDecide && (
+              <section className="dx-catalogue-requests">
+                <h3>Pending catalogue requests</h3>
+                {data.requests?.length ? (
+                  <ul className="dx-timeline">
+                    {data.requests.map(r => (
+                      <li key={r.id}>
+                        <div>
+                          <strong>
+                            {r.previousName && `${r.previousName} → `}
+                            {r.name} · {r.kind === 'DOMAIN' ? 'Work domain' : 'Industry'}
+                          </strong>
+                          <p>
+                            {r.employee} · {r.reason}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          className="secondary-button"
+                          onClick={() => setEditor(r)}
+                        >
+                          Review request
+                        </button>
+                      </li>
                     ))}
-                </ul>
-              </div>
-            ))}
-          </div>
-        </>
-      )}
+                  </ul>
+                ) : (
+                  <p className="bo-note">No pending catalogue requests.</p>
+                )}
+              </section>
+            )}
+          </>
+        )}
+      </div>
       {editor === 'new' ? (
         <TermDialog admin onClose={() => setEditor(undefined)} onSaved={saved} />
       ) : (
@@ -857,6 +945,7 @@ export function DomainExperienceCatalogue() {
 
 interface AnalyticsResult {
   total: number;
+  terms?: Term[];
   asOf?: string;
   scopeLabel?: string;
   hierarchyLabel?: string;
@@ -871,8 +960,8 @@ interface AnalyticsResult {
   }[];
 }
 const initialFilters = {
-  domain: '',
-  industry: '',
+  domainId: '',
+  industryId: '',
   skillType: '',
   skill: '',
   vendor: '',
@@ -882,6 +971,7 @@ const initialFilters = {
   withinMonths: '',
   sort: 'experience',
 };
+const emptyTermSearch = { domainId: '', industryId: '' };
 export function DomainExperienceAnalytics({
   scopeId,
   hierarchyId,
@@ -894,6 +984,7 @@ export function DomainExperienceAnalytics({
   const scopeKey = JSON.stringify([scopeId, hierarchyId, search]);
   const [draft, setDraft] = useState(initialFilters),
     [filters, setFilters] = useState(initialFilters),
+    [termSearch, setTermSearch] = useState(emptyTermSearch),
     [pagination, setPagination] = useState({ key: scopeKey, page: 1 });
   const page = pagination.key === scopeKey ? pagination.page : 1;
   const setPage = (next: number) => setPagination({ key: scopeKey, page: next });
@@ -925,6 +1016,9 @@ export function DomainExperienceAnalytics({
     filters.withinMonths,
   ].filter(Boolean).length;
   const pending = !data && !error;
+  const unselectedSearch = (['domainId', 'industryId'] as const).some(
+    field => !draft[field] && termSearch[field].trim(),
+  );
   return (
     <section className="bo-panel bo-records dx-analytics" aria-label="Domain experience analytics">
       <header className="bo-record-heading">
@@ -957,31 +1051,52 @@ export function DomainExperienceAnalytics({
         className="dx-analytics-form"
         onSubmit={e => {
           e.preventDefault();
+          if (unselectedSearch) return;
           setPage(1);
           setFilters(draft);
         }}
       >
         <div className="bo-record-filters dx-analytics-fields">
-          <label>
-            Work domain
-            <input
-              className="bo-input"
-              value={draft.domain}
-              maxLength={100}
-              placeholder="e.g. Business Analysis"
-              onChange={e => set('domain', e.target.value)}
-            />
-          </label>
-          <label>
-            Industry
-            <input
-              className="bo-input"
-              value={draft.industry}
-              maxLength={100}
-              placeholder="e.g. Healthcare"
-              onChange={e => set('industry', e.target.value)}
-            />
-          </label>
+          {(
+            [
+              { field: 'domainId', kind: 'DOMAIN', label: 'Work domain', any: 'All work domains' },
+              { field: 'industryId', kind: 'INDUSTRY', label: 'Industry', any: 'All industries' },
+            ] as const
+          ).map(({ field, kind, label, any }) => {
+            const terms = (data?.terms ?? []).filter(term => term.kind === kind);
+            const selected = terms.find(term => term.id === draft[field]);
+            const searchText = draft[field] ? '' : termSearch[field].trim().toLowerCase();
+            const matches = terms.filter(term => term.name.toLowerCase().includes(searchText));
+            return (
+              <RecommendationPicker
+                key={field}
+                label={label}
+                placeholder={any}
+                query={termSearch[field]}
+                selected={selected}
+                options={searchText ? matches : [{ id: '', name: any }, ...matches]}
+                onQueryChange={value => {
+                  set(field, '');
+                  setTermSearch(current => ({ ...current, [field]: value }));
+                }}
+                onSelect={option => {
+                  set(field, option.id);
+                  setTermSearch(current => ({ ...current, [field]: option.id ? option.name : '' }));
+                }}
+                describe={() => ''}
+                maxLength={100}
+                status={
+                  !data
+                    ? 'Catalogue options are unavailable while results load.'
+                    : data.terms === undefined
+                      ? 'Catalogue options are unavailable.'
+                      : searchText && !matches.length
+                        ? 'No matching catalogue terms.'
+                        : undefined
+                }
+              />
+            );
+          })}
           <label>
             Minimum domain level
             <select
@@ -1077,16 +1192,20 @@ export function DomainExperienceAnalytics({
           <button
             type="button"
             className="secondary-button"
-            disabled={!hasFilters}
+            disabled={!hasFilters && !termSearch.domainId && !termSearch.industryId}
             onClick={() => {
               setDraft(initialFilters);
               setFilters(initialFilters);
+              setTermSearch(emptyTermSearch);
               setPage(1);
             }}
           >
             <RotateCcw size={15} aria-hidden="true" /> Clear filters
           </button>
-          <button className="primary-button" type="submit">
+          {unselectedSearch && (
+            <span className="bo-note">Select a catalogue option to apply the filter.</span>
+          )}
+          <button className="primary-button" type="submit" disabled={unselectedSearch}>
             Apply filters
           </button>
         </div>

@@ -99,6 +99,7 @@ export function registerBusinessRoutes(
       await deps.business.domainExperience(
         res.locals.businessActor,
         businessExperienceQuery(req.query),
+        true,
       ),
     );
   });

@@ -1,4 +1,5 @@
 import { Briefcase } from 'lucide-react';
+import type { ReactNode } from 'react';
 import type { WorkspaceState } from './Workspace';
 import { ProfileOrganization, type ProfileOrganizationDetails } from './ProfileOrganization';
 import { EmploymentSummary, type Employment } from './EmploymentDetails';
@@ -19,10 +20,12 @@ export function ProfileDetails({
   workspace,
   profile,
   failed = false,
+  domainExperience,
 }: {
   workspace: WorkspaceState;
   profile?: Profile;
   failed?: boolean;
+  domainExperience?: ReactNode;
 }) {
   const person = profile ?? workspace.person,
     initials = person.displayName
@@ -46,21 +49,27 @@ export function ProfileDetails({
         </div>
       </section>
 
-      <div className="personal-profile-grid">
+      <div
+        className={
+          domainExperience ? 'personal-profile-grid has-experience' : 'personal-profile-grid'
+        }
+      >
         <ProfileOrganization
           details={profile?.organizationDetails}
           loading={!profile && !failed}
           failed={failed}
-        />
-        <section className="profile-information">
-          <header>
-            <span className="profile-card-icon">
-              <Briefcase size={19} aria-hidden="true" />
-            </span>
-            <h3>Business role</h3>
-          </header>
-          <EmploymentSummary value={profile} loading={!profile && !failed} failed={failed} />
-        </section>
+        >
+          <div className="profile-business-role">
+            <header>
+              <span className="profile-card-icon">
+                <Briefcase size={17} aria-hidden="true" />
+              </span>
+              <h4>Business role</h4>
+            </header>
+            <EmploymentSummary value={profile} loading={!profile && !failed} failed={failed} />
+          </div>
+        </ProfileOrganization>
+        {domainExperience}
         <ProfileCompleteness
           details={profile?.completeness}
           loading={!profile && !failed}

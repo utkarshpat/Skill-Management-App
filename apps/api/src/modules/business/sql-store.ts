@@ -193,13 +193,19 @@ export class SqlBusinessStore implements BusinessStore {
     );
     return normalizeBusinessCollections(card, ['rows']);
   }
-  async domainExperience(actor: string, query: ReturnType<typeof businessExperienceQuery>) {
+  async domainExperience(
+    actor: string,
+    query: ReturnType<typeof businessExperienceQuery>,
+    includeTerms = false,
+  ) {
     type Result = Awaited<ReturnType<NonNullable<BusinessStore['domainExperience']>>>;
     const { revision, scopes, ...result } = await this.execute<
       Result & Pick<BusinessContext, 'revision' | 'scopes'>
-    >(actor, 'dbo.BusinessDomainExperience', query);
+    >(actor, 'dbo.BusinessDomainExperience', { ...query, includeTerms });
     const current = await this.context(actor);
     assertBusinessScope({ revision, scopes: scopes ?? [] }, current);
+    if ((query.domainId && !result.domainLabel) || (query.industryId && !result.industryLabel))
+      throw new AccessError(503, 'Domain Analytics catalogue filters are unavailable.');
     return {
       ...normalizeBusinessCollections(result, ['rows']),
       asOf: /(?:Z|[+-]\d\d:\d\d)$/i.test(result.asOf) ? result.asOf : result.asOf + 'Z',

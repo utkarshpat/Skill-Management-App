@@ -35,8 +35,15 @@ export function PersonalProfile({ workspace }: { workspace: WorkspaceState }) {
           </button>
         </p>
       )}
-      <ProfileDetails workspace={workspace} profile={profile} failed={Boolean(error)} />
-      {profile && workspace.capabilities.ownSkills && <ProfileDomainExperience key={profile.id} />}
+      <ProfileDetails
+        workspace={workspace}
+        profile={profile}
+        failed={Boolean(error)}
+        domainExperience={
+          profile &&
+          workspace.capabilities.ownSkills && <ProfileDomainExperience key={profile.id} />
+        }
+      />
     </>
   );
 }

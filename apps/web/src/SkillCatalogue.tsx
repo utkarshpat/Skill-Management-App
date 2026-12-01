@@ -80,7 +80,7 @@ export function SkillCatalogue({
   return (
     <>
       {(amendmentsAllowed || experienceCatalogueAllowed) && (
-        <nav className="bo-tabs" aria-label="Catalogue sections">
+        <nav className="bo-tabs catalogue-section-tabs" aria-label="Catalogue sections">
           <button
             aria-current={!amendments && !experience ? 'page' : undefined}
             onClick={() => {
@@ -93,29 +93,17 @@ export function SkillCatalogue({
             Skills
           </button>
           {amendmentsAllowed && (
-            <>
-              <button
-                aria-current={certifications ? 'page' : undefined}
-                onClick={() => {
-                  const next = new URLSearchParams(params);
-                  next.set('tab', 'certifications');
-                  next.delete('request');
-                  setParams(next);
-                }}
-              >
-                Certifications
-              </button>
-              <button
-                aria-current={amendments && !certifications ? 'page' : undefined}
-                onClick={() => {
-                  const next = new URLSearchParams(params);
-                  next.set('tab', 'amendments');
-                  setParams(next);
-                }}
-              >
-                Amendments
-              </button>
-            </>
+            <button
+              aria-current={certifications ? 'page' : undefined}
+              onClick={() => {
+                const next = new URLSearchParams(params);
+                next.set('tab', 'certifications');
+                next.delete('request');
+                setParams(next);
+              }}
+            >
+              Certifications
+            </button>
           )}
           {experienceCatalogueAllowed && (
             <button
@@ -123,6 +111,19 @@ export function SkillCatalogue({
               onClick={() => setParams({ tab: 'experience' })}
             >
               Domains & industries
+            </button>
+          )}
+          {amendmentsAllowed && (
+            <button
+              className="catalogue-amendment-tab"
+              aria-current={amendments && !certifications ? 'page' : undefined}
+              onClick={() => {
+                const next = new URLSearchParams(params);
+                next.set('tab', 'amendments');
+                setParams(next);
+              }}
+            >
+              Amendments
             </button>
           )}
         </nav>

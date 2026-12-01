@@ -9,7 +9,23 @@ test('employee can safely retry a dated domain experience submission', async ({ 
     { id: domainId, kind: 'DOMAIN', name: 'Business Analysis' },
     { id: industryId, kind: 'INDUSTRY', name: 'Healthcare' },
   ];
-  const entries: Record<string, unknown>[] = [];
+  const entries: Record<string, unknown>[] = [
+    {
+      id: 'old',
+      domain: 'Project delivery',
+      startOn: '2019-01-01',
+      endOn: '2020-01-01',
+      rank: 2,
+      status: 'REJECTED',
+    },
+    {
+      id: 'recent',
+      domain: 'Quality engineering',
+      startOn: '2024-01-01',
+      rank: 3,
+      status: 'SUBMITTED',
+    },
+  ];
   let firstIntent: string | undefined;
   await page.route('**/api/me', route =>
     route.fulfill({ json: { profile: { id: ids.person, ...people.employee } } }),
@@ -61,6 +77,9 @@ test('employee can safely retry a dated domain experience submission', async ({ 
   await expect(dialog).toBeHidden();
   await expect(region.getByText('Business Analysis · Healthcare', { exact: true })).toHaveCount(1);
   await expect(region).toContainText('SUBMITTED');
+  await expect(
+    region.getByRole('list', { name: 'Experience timeline' }).getByRole('heading'),
+  ).toHaveText(['Quality engineering', 'Business Analysis · Healthcare', 'Project delivery']);
 });
 
 for (const role of ['employee', 'manager', 'admin'] as const) {
@@ -104,13 +123,14 @@ for (const role of ['employee', 'manager', 'admin'] as const) {
     ).toBeVisible();
     await expect(page.getByText(/Effective access/i)).toHaveCount(0);
     const organization = page.getByRole('region', { name: 'Organization and reporting' });
-    const employment = page.getByRole('heading', { name: 'Business role' }).locator('xpath=../..');
+    const experience = page.getByRole('region', { name: 'Domain experience', exact: true });
     const completeness = page.getByRole('region', { name: 'Profile completeness' });
+    await expect(organization.getByRole('heading', { name: 'Business role' })).toBeVisible();
     await expect(completeness).toContainText('5 of 6 required fields complete.');
     // The profile entrance translates the whole page. Read all cards in one
     // browser frame so their relative positions share the same animation offset.
-    const [organizationBox, employmentBox, completenessBox] = await organization
-      .or(employment)
+    const [organizationBox, experienceBox, completenessBox] = await organization
+      .or(experience)
       .or(completeness)
       .evaluateAll(cards =>
         cards.map(card => {
@@ -118,17 +138,19 @@ for (const role of ['employee', 'manager', 'admin'] as const) {
           return { x, y, width, height };
         }),
       );
-    expect(completenessBox.y).toBeGreaterThan(employmentBox.y + employmentBox.height);
+    expect(completenessBox.y).toBeGreaterThan(
+      Math.max(organizationBox.y + organizationBox.height, experienceBox.y + experienceBox.height),
+    );
     if (page.viewportSize()!.width > 850) {
-      expect(Math.abs(employmentBox.y - organizationBox.y)).toBeLessThan(1);
-      expect(Math.abs(employmentBox.width - organizationBox.width)).toBeLessThan(1);
+      expect(Math.abs(experienceBox.y - organizationBox.y)).toBeLessThan(1);
+      expect(experienceBox.x).toBeGreaterThanOrEqual(organizationBox.x + organizationBox.width);
       expect(
         Math.abs(
-          completenessBox.width - (employmentBox.x + employmentBox.width - organizationBox.x),
+          completenessBox.width - (experienceBox.x + experienceBox.width - organizationBox.x),
         ),
       ).toBeLessThan(1);
     } else {
-      expect(employmentBox.y).toBeGreaterThan(organizationBox.y + organizationBox.height);
+      expect(experienceBox.y).toBeGreaterThan(organizationBox.y + organizationBox.height);
     }
     const menu = page.getByRole('button', { name: 'Account menu for ' + people[role].displayName });
     await expect(page.getByRole('region', { name: 'Account menu', exact: true })).toBeHidden();
@@ -411,6 +433,40 @@ test('catalogue amendments expose skill types and experience terms to the admini
   await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill('Retail');
   await dialog.getByRole('button', { name: 'Add term' }).click();
   await expect(dialog).toHaveCount(0);
+});
+
+test('the domain catalogue groups searchable terms and places Amendments last', async ({
+  page,
+}) => {
+  await fixture(page, { role: 'admin' });
+  await page.route('**/api/skills/experience-catalogue', route =>
+    route.fulfill({
+      json: {
+        canDecide: true,
+        terms: [
+          { id: 'testing', kind: 'DOMAIN', name: 'Software Testing' },
+          { id: 'retail', kind: 'INDUSTRY', name: 'Retail' },
+        ],
+      },
+    }),
+  );
+  await page.goto('/skills?tab=experience');
+  const tabs = page.getByRole('navigation', { name: 'Catalogue sections' });
+  await expect(tabs.getByRole('button')).toHaveText([
+    'Skills',
+    'Certifications',
+    'Domains & industries',
+    'Amendments',
+  ]);
+  const catalogue = page.getByRole('region', { name: 'Domain and industry catalogue' });
+  await expect(catalogue.getByText('Software Testing', { exact: true })).toBeVisible();
+  await catalogue.getByRole('searchbox').fill('retail');
+  await expect(catalogue.getByText('Retail', { exact: true })).toBeVisible();
+  await expect(catalogue.getByText('Software Testing', { exact: true })).toBeHidden();
+  await expect(catalogue.getByText('No matching terms.')).toBeVisible();
+  await expect(
+    catalogue.getByRole('heading', { name: 'Pending catalogue requests' }),
+  ).toBeVisible();
 });
 
 test('review search and category keep the assigned approvals workbench visible', async ({

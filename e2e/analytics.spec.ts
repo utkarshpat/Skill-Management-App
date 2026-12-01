@@ -145,6 +145,8 @@ function aditiRecord(page: Page) {
 
 test('domain analytics combines optional filters within the current scope', async ({ page }) => {
   await analytics(page, {}, []);
+  const domainId = '88df366a-63ce-4b2e-8c52-bf5220577a9d';
+  const industryId = '88df366a-63ce-4b2e-8c52-bf5220577a9e';
   const requests: URLSearchParams[] = [];
   await page.route('**/api/business/domain-experience?**', route => {
     const query = new URL(route.request().url()).searchParams;
@@ -152,6 +154,10 @@ test('domain analytics combines optional filters within the current scope', asyn
     return route.fulfill({
       json: {
         total: 31,
+        terms: [
+          { id: domainId, kind: 'DOMAIN', name: 'Business Analysis' },
+          { id: industryId, kind: 'INDUSTRY', name: 'Healthcare' },
+        ],
         rows: [
           {
             employee: 'Aditi Menon',
@@ -179,7 +185,15 @@ test('domain analytics combines optional filters within the current scope', asyn
   ).toBeHidden();
   await expect(analyticsPanel.getByLabel('Approved skill')).toBeHidden();
   await analyticsPanel.getByText('More filters', { exact: true }).click();
-  await analyticsPanel.getByLabel('Industry').fill('Healthcare');
+  const domain = analyticsPanel.getByRole('combobox', { name: 'Work domain', exact: true });
+  await domain.fill('business');
+  await domain.press('ArrowDown');
+  await domain.press('Enter');
+  await expect(domain).toHaveValue('Business Analysis');
+  const industry = analyticsPanel.getByRole('combobox', { name: 'Industry', exact: true });
+  await industry.fill('heal');
+  await expect(analyticsPanel.getByRole('button', { name: 'Apply filters' })).toBeDisabled();
+  await analyticsPanel.getByRole('option', { name: 'Healthcare', exact: true }).click();
   await analyticsPanel.getByLabel('Approved skill').fill('Oracle EPM');
   await analyticsPanel.getByLabel('Skill type').selectOption('FUNCTIONAL');
   await analyticsPanel.getByLabel('Skill vendor').fill('Oracle');
@@ -190,7 +204,8 @@ test('domain analytics combines optional filters within the current scope', asyn
     .poll(() => Object.fromEntries(requests.at(-1) ?? []))
     .toMatchObject({
       scopeId: scope,
-      industry: 'Healthcare',
+      domainId,
+      industryId,
       skill: 'Oracle EPM',
       minMonths: '36',
       sort: 'recent',
@@ -225,6 +240,8 @@ test('domain analytics combines optional filters within the current scope', asyn
       skillType: 'FUNCTIONAL',
       vendor: 'Oracle',
       minMonths: '36',
+      domainId,
+      industryId,
     });
   await page.keyboard.press('Escape');
   await analyticsPanel.getByRole('button', { name: 'Next', exact: true }).click();
@@ -236,7 +253,8 @@ test('domain analytics combines optional filters within the current scope', asyn
       scopeId: requests.at(-1)?.get('scopeId'),
     }))
     .toMatchObject({
-      industry: 'Healthcare',
+      domainId,
+      industryId,
       skill: 'Oracle EPM',
       minMonths: '36',
       sort: 'recent',
@@ -244,8 +262,8 @@ test('domain analytics combines optional filters within the current scope', asyn
       scopeId: null,
     });
   await analyticsPanel.getByRole('button', { name: 'Clear filters' }).click();
-  await expect.poll(() => requests.at(-1)?.get('industry')).toBeNull();
-  await expect(analyticsPanel.getByLabel('Industry')).toHaveValue('');
+  await expect.poll(() => requests.at(-1)?.get('industryId')).toBeNull();
+  await expect(industry).toHaveValue('');
 });
 
 test('employee card opens beside the employee name and retains the Analytics scope', async ({

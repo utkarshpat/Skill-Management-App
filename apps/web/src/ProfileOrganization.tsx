@@ -1,4 +1,5 @@
 import { Building2 } from 'lucide-react';
+import type { ReactNode } from 'react';
 
 export interface ProfileOrganizationDetails {
   workspace: string;
@@ -14,10 +15,12 @@ export function ProfileOrganization({
   details,
   loading = false,
   failed = false,
+  children,
 }: {
   details?: ProfileOrganizationDetails;
   loading?: boolean;
   failed?: boolean;
+  children?: ReactNode;
 }) {
   const placement = details?.placementStatus,
     reporting = details?.managerStatus;
@@ -131,6 +134,7 @@ export function ProfileOrganization({
           )}
         </>
       )}
+      {children}
     </section>
   );
 }

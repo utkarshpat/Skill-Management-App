@@ -1,4 +1,4 @@
--- Run on an isolated Skill Management fixture database with migrations through 126.
+-- Run on an isolated Skill Management fixture database with migrations through 127.
 SET NOCOUNT ON;
 SET XACT_ABORT ON;
 IF DB_NAME() NOT LIKE 'SkillMgmt[_]%' THROW 52000,'Use a local Skill Management fixture database.',1;
@@ -82,6 +82,20 @@ INSERT @result EXEC dbo.BusinessDomainExperience @account,@admin,
 IF NOT EXISTS(SELECT 1 FROM @result WHERE JSON_VALUE(json,'$.total')='1'
  AND JSON_VALUE(json,'$.rows[0].months')='12' AND JSON_VALUE(json,'$.rows[0].rank')='3')
  THROW 52008,'Analytics must reflect only matching approved experience.',1;
+DELETE FROM @result;
+SET @payload=(SELECT @domain AS domainId,@industry AS industryId,CONVERT(bit,1) AS includeTerms,
+ 1 AS page,'experience' AS sort FOR JSON PATH,WITHOUT_ARRAY_WRAPPER);
+INSERT @result EXEC dbo.BusinessDomainExperience @account,@admin,@payload;
+IF NOT EXISTS(SELECT 1 FROM @result WHERE JSON_VALUE(json,'$.total')='1'
+ AND JSON_VALUE(json,'$.domainLabel')='Software Testing' AND JSON_VALUE(json,'$.industryLabel')='Retail'
+ AND (SELECT COUNT(*) FROM OPENJSON(json,'$.terms'))=2)
+ THROW 52017,'Analytics catalogue options or exact filters did not preserve term identity.',1;
+EXEC dbo.DomainExperienceWorkspace @account,@admin,'CATALOGUE_SAVE',N'{"kind":"DOMAIN","name":"Testing"}';
+SET @payload=JSON_MODIFY(@payload,'$.domainId',CONVERT(nvarchar(36),(SELECT id FROM dbo.DomainExperienceTerm WHERE account_id=@account AND name='Testing')));
+DELETE FROM @result;
+INSERT @result EXEC dbo.BusinessDomainExperience @account,@admin,@payload;
+IF NOT EXISTS(SELECT 1 FROM @result WHERE JSON_VALUE(json,'$.total')='0')
+ THROW 52018,'An exact domain filter returned a partial name match.',1;
 
 SELECT @revision=revision FROM dbo.AccessWorkspace WHERE account_id=@account;
 SET @payload=N'{"name":"Oracle Planning","category":"Functional skills","description":"","status":"PUBLISHED","skillType":"FUNCTIONAL","vendor":"Oracle"}';

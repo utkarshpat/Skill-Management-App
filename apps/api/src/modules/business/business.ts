@@ -162,6 +162,7 @@ export interface BusinessStore {
   domainExperience?(
     actor: string,
     query: ReturnType<typeof businessExperienceQuery>,
+    includeTerms?: boolean,
   ): Promise<{
     rows: {
       employee: string;
@@ -175,6 +176,9 @@ export interface BusinessStore {
     asOf: string;
     scopeLabel?: string;
     hierarchyLabel?: string;
+    domainLabel?: string;
+    industryLabel?: string;
+    terms?: { id: string; kind: 'DOMAIN' | 'INDUSTRY'; name: string }[];
     total: number;
     page: number;
     pageSize: number;
@@ -357,6 +361,8 @@ export function businessExperienceQuery(value: unknown) {
           ...fields,
           'scopeId',
           'hierarchyId',
+          'domainId',
+          'industryId',
           'skillType',
           'minRank',
           'minMonths',
@@ -394,6 +400,8 @@ export function businessExperienceQuery(value: unknown) {
     skillType,
     page,
     sort,
+    ...(q.domainId === undefined ? {} : { domainId: identifier(q.domainId) }),
+    ...(q.industryId === undefined ? {} : { industryId: identifier(q.industryId) }),
     minRank: numeric('minRank', 1, 4),
     minMonths: numeric('minMonths', 0, 1200),
     withinMonths: numeric('withinMonths', 0, 1200),

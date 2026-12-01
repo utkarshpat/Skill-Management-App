@@ -1082,6 +1082,7 @@ test('business AI produces only human-review drafts and never invokes writes', a
 });
 
 test('business AI keeps analytics totals within context and aborts when the authorized revision changes', async () => {
+  const selectedIndustry = '88df366a-63ce-4b2e-8c52-bf5220577a9e';
   for (const mode of [
     'reuse',
     'revision change',
@@ -1111,7 +1112,8 @@ test('business AI keeps analytics totals within context and aborts when the auth
         assert.equal(id, actor);
         assert.equal(query.scopeId, scope);
         assert.equal(query.hierarchyId, person);
-        assert.equal(query.industry, 'Healthcare');
+        assert.equal(query.industryId, selectedIndustry);
+        assert.equal(query.industry, '');
         assert.equal(query.skillType, 'FUNCTIONAL');
         assert.equal(query.vendor, 'Oracle');
         assert.equal(query.minMonths, 36);
@@ -1122,6 +1124,7 @@ test('business AI keeps analytics totals within context and aborts when the auth
           pageSize: 25,
           asOf: context().asOf,
           scopeLabel: 'Project A',
+          industryLabel: 'Healthcare',
         };
       },
       dashboard: async (_actor, query) => {
@@ -1174,6 +1177,7 @@ test('business AI keeps analytics totals within context and aborts when the auth
             if (mode === 'domain page') {
               assert.equal(result.total, 0);
               assert.equal(result.filters.skillType, 'FUNCTIONAL');
+              assert.equal(result.industryLabel, 'Healthcare');
               assert.match(messages[0].content, /employee and work domain/);
             } else {
               assert.equal(result.total, dashboard().total);
@@ -1232,7 +1236,7 @@ test('business AI keeps analytics totals within context and aborts when the auth
               view: 'domain-experience',
               scopeId: scope,
               hierarchyId: person,
-              industry: 'Healthcare',
+              industryId: selectedIndustry,
               skillType: 'FUNCTIONAL',
               vendor: 'Oracle',
               minMonths: '36',

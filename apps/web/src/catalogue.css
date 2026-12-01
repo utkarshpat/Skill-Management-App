@@ -116,3 +116,9 @@
   align-items: center;
   gap: 10px;
 }
+.catalogue-section-tabs {
+  --bo-accent: var(--accent-ink);
+}
+.catalogue-amendment-tab {
+  margin-inline-start: auto;
+}
