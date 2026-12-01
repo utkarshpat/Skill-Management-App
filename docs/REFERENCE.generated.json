@@ -128,7 +128,8 @@
       "123_business_employee_card.sql",
       "124_functional_skills.sql",
       "125_domain_experience.sql",
-      "126_domain_experience_retry_safety.sql"
+      "126_domain_experience_retry_safety.sql",
+      "127_domain_analytics_catalogue_filters.sql"
     ],
     "tables": {
       "SchemaMigration": {
