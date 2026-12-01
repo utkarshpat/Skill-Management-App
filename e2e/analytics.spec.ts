@@ -137,6 +137,12 @@ async function analytics(page: Page, state: { failure?: number }, queries: URLSe
   await page.goto('/test/e2e/harness.html?fixture=analytics');
 }
 
+function aditiRecord(page: Page) {
+  return page.getByRole('row', { includeHidden: true }).filter({
+    has: page.getByRole('cell', { name: 'EMP-1042', exact: true, includeHidden: true }),
+  });
+}
+
 test('domain analytics combines optional filters within the current scope', async ({ page }) => {
   await analytics(page, {}, []);
   const requests: URLSearchParams[] = [];
@@ -278,7 +284,7 @@ test('analytics: scope, chart perspectives, dataset filters and export use the c
   await views.getByRole('button', { name: 'Certificates & renewals', exact: true }).click();
   await expect(page.getByRole('cell').filter({ hasText: 'Oracle SQL' }).first()).toBeVisible();
   await views.getByRole('button', { name: 'People & records', exact: true }).click();
-  await expect(page.getByRole('cell', { name: 'Aditi Menon', exact: true })).toBeVisible();
+  await expect(aditiRecord(page).getByText('Aditi Menon', { exact: true })).toBeVisible();
   const filters = page.locator('.bo-record-filters');
   await filters.getByRole('combobox', { name: 'Dataset', exact: true }).selectOption('skills');
   await filters
@@ -308,12 +314,17 @@ test('analytics: denied query clears loaded employee rows and retry reloads curr
     .getByRole('navigation', { name: 'Analytics views' })
     .getByRole('button', { name: 'People & records', exact: true })
     .click();
-  await expect(page.getByRole('cell', { name: 'Aditi Menon', exact: true })).toBeVisible();
+  const record = aditiRecord(page);
+  await expect(record.getByText('Aditi Menon', { exact: true })).toBeVisible();
   state.failure = 403;
   await page.getByRole('combobox', { name: 'Scope filter' }).selectOption(scope);
-  await expect(page.getByRole('alert')).toContainText('Current scope access is unavailable');
-  await expect(page.getByRole('cell', { name: 'Aditi Menon', exact: true })).toHaveCount(0);
+  await expect(
+    page.getByRole('alert').filter({
+      has: page.getByRole('button', { name: 'Retry query', exact: true }),
+    }),
+  ).toContainText('Current scope access is unavailable');
+  await expect(record).toHaveCount(0);
   state.failure = undefined;
   await page.getByRole('button', { name: 'Retry query', exact: true }).click();
-  await expect(page.getByRole('cell', { name: 'Aditi Menon', exact: true })).toBeVisible();
+  await expect(record.getByText('Aditi Menon', { exact: true })).toBeVisible();
 });
