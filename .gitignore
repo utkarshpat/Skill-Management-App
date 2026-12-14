@@ -12,3 +12,4 @@ dist/
 .env*
 
 artifacts/
+/.stryker-tmp/

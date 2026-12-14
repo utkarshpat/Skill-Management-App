@@ -19,6 +19,10 @@ Point Azure Pipelines at root `/azure-pipelines.yml` from **Azure Repos Git**. C
 
 The workflow runs documentation, architecture, type, regression and desktop/mobile browser checks and publishes test and coverage reports. A successful `main` run publishes `skill-management-release` with the compiled Linux runtime ZIP, App Service source ZIP and ordered SQL migration ZIP. The runtime ZIP contains the built API and web files and locked production dependencies. [Pipeline configuration](../azure-pipelines.yml)
 
+API and web regression coverage runs alongside Chromium setup and browser tests on the same agent. Both groups must pass before coverage is merged and release packages are built.
+
+The **Mutation** stage runs Stryker against API proficiency rules and web skill-date validation on `main`. It publishes HTML and JSON results and the run log as `mutation-test-reports`. Use the report to find surviving mutations and improve assertions. The initial score is a baseline and has no minimum threshold. Run the same check locally with `npm run test:mutation`.
+
 Once the Dev service connection is configured, approve the Dev deployment from the successful build's run page. The approval job runs without a build agent and expires after 24 hours. Batching holds subsequent push-triggered runs while an approval is pending. After approval, the deployment downloads that run's runtime ZIP and verifies the expected frontend bundle and `/api/ready`. Readiness requires a successful query through the app's runtime SQL identity. `/api/health` continues to report process liveness. [Manual validation in Azure Pipelines](https://learn.microsoft.com/en-us/azure/devops/pipelines/tasks/reference/manual-validation-v1?view=azure-pipelines)
 
 ```mermaid

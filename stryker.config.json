@@ -1,0 +1,21 @@
+{
+  "$schema": "./node_modules/@stryker-mutator/core/schema/stryker-schema.json",
+  "mutate": ["apps/api/src/shared/proficiency.ts", "apps/web/src/skill-dates.ts"],
+  "testRunner": "command",
+  "commandRunner": {
+    "command": "tsx --tsconfig apps/web/tsconfig.test.json --test apps/api/test/enterprise-seed.test.ts apps/web/test/skill-dates.test.tsx"
+  },
+  "coverageAnalysis": "off",
+  "concurrency": 2,
+  "ignorePatterns": ["artifacts", "output"],
+  "reporters": ["clear-text", "html", "json"],
+  "htmlReporter": {
+    "fileName": "artifacts/mutation/index.html"
+  },
+  "jsonReporter": {
+    "fileName": "artifacts/mutation/mutation.json"
+  },
+  "thresholds": {
+    "break": null
+  }
+}

@@ -67,23 +67,26 @@ stages:
                 scripts/coverage-source.test.mjs scripts/remap-v8-coverage.test.mjs
             displayName: Run architecture and packaging tests
 
-          - script: node scripts/test-coverage.mjs
-            displayName: Run API and web regression tests with coverage
-
-          - script: npm run build
-            displayName: Build the release
-
-          - script: npx playwright install --with-deps chromium
-            displayName: Install Chromium for browser tests
-
           - bash: |
-              status=0
-              npm run test:e2e || status=$?
+              set -euo pipefail
+              node scripts/test-coverage.mjs &
+              regression_pid=$!
+              (
+                npx playwright install --with-deps chromium &&
+                npm run test:e2e
+              ) &
+              browser_pid=$!
+
+              regression_status=0
+              browser_status=0
+              wait "$regression_pid" || regression_status=$?
+              wait "$browser_pid" || browser_status=$?
               if [ -d artifacts/e2e ]; then
                 echo '##vso[task.setvariable variable=browserReportsReady]true'
               fi
-              exit "$status"
-            displayName: Run desktop and mobile browser tests
+              printf 'Regression exit code %s, browser exit code %s\n' "$regression_status" "$browser_status"
+              test "$regression_status" -eq 0 && test "$browser_status" -eq 0
+            displayName: Run regressions and browser tests in parallel
 
           - script: npm run coverage:browser
             displayName: Merge browser and web regression coverage
@@ -129,6 +132,9 @@ stages:
               targetPath: '$(System.DefaultWorkingDirectory)/artifacts/e2e'
               artifact: browser-test-reports
 
+          - script: npm run build
+            displayName: Build the release
+
           - bash: |
               set -euo pipefail
               npm run package:azure
@@ -163,6 +169,38 @@ stages:
             inputs:
               targetPath: '$(Build.ArtifactStagingDirectory)'
               artifact: skill-management-release
+
+  - stage: Mutation
+    displayName: Measure test effectiveness with mutation testing
+    dependsOn: []
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+    jobs:
+      - job: MutationTests
+        timeoutInMinutes: 15
+        steps:
+          - checkout: self
+
+          - task: UseNode@1
+            displayName: Use Node.js 24
+            inputs:
+              version: '24.x'
+
+          - script: npm ci
+            displayName: Install locked dependencies
+
+          - bash: |
+              set -euo pipefail
+              mkdir -p artifacts/mutation
+              echo '##vso[task.setvariable variable=mutationReportsReady]true'
+              npm run test:mutation 2>&1 | tee artifacts/mutation/run.log
+            displayName: Run Stryker mutation tests
+
+          - task: PublishPipelineArtifact@1
+            displayName: Publish mutation reports and run log
+            condition: and(succeededOrFailed(), eq(variables['mutationReportsReady'], 'true'))
+            inputs:
+              targetPath: '$(System.DefaultWorkingDirectory)/artifacts/mutation'
+              artifact: mutation-test-reports
 
   - ${{ if ne(parameters.appServiceConnection, 'disabled') }}:
       - stage: DeployDev
