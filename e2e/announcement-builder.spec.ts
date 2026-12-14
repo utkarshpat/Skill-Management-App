@@ -3,6 +3,8 @@ import { test, expect, fixture, ids } from './browser-fixture';
 test('two-step builder refines with context, retries safely and rechecks the selected design before publishing', async ({
   page,
 }, info) => {
+  // This workflow includes a full reload and a second workspace and announcement bootstrap.
+  test.setTimeout(60_000);
   await fixture(page, { role: 'admin' });
   const grant = ids.api;
   const id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -159,6 +161,7 @@ test('two-step builder refines with context, retries safely and rechecks the sel
   await expect(publish).toBeEnabled();
   expect(saves.at(-1).definition.selectedVersion).toBe(versions[0]);
   await editor.getByRole('button', { name: 'Save draft', exact: true }).click();
+  await expect(editor.getByText('Draft saved.', { exact: true })).toBeVisible();
   await expect(publish).toBeDisabled();
   await prompt.fill('Make the spacing more generous');
   await expect(editor.getByText('Draft saved on this device.')).toBeVisible();
