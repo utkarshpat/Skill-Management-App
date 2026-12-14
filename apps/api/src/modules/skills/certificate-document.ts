@@ -2,6 +2,7 @@ import { Worker, isMainThread, parentPort, workerData } from 'node:worker_thread
 import { PDFArray, PDFDict, PDFDocument, PDFName, PDFStream, type PDFObject } from 'pdf-lib';
 import { unzipSync } from 'fflate';
 import { XMLValidator, XMLParser } from 'fast-xml-parser';
+import { AccessError } from '../../shared/errors.js';
 
 export class UnsupportedPdfContentError extends Error {
   constructor() {
@@ -70,17 +71,21 @@ function checkPdfContent(pdf: PDFDocument) {
 }
 
 // Parse untrusted documents off the request thread with a time and heap budget.
+let activeDocumentChecks = 0;
 export function validateCertificateDocument(data: Buffer, mimeType: string): Promise<void> {
+  if (activeDocumentChecks >= 4)
+    return Promise.reject(new AccessError(503, 'Document validation is busy. Try again shortly.'));
   return new Promise((resolve, reject) => {
     const worker = new Worker(new URL(import.meta.url), {
       workerData: { data, mimeType },
       resourceLimits: { maxOldGenerationSizeMb: 64, maxYoungGenerationSizeMb: 16 },
     });
-    const timer = setTimeout(() => {
-      void worker.terminate();
-      reject(new Error('Document validation timed out.'));
-    }, 5000);
+    activeDocumentChecks++;
+    let settled = false;
+    const timer = setTimeout(() => finish(new Error('Document validation timed out.')), 5000);
     const finish = (error?: Error) => {
+      if (settled) return;
+      settled = true;
       clearTimeout(timer);
       void worker.terminate();
       if (error) reject(error);
@@ -98,8 +103,9 @@ export function validateCertificateDocument(data: Buffer, mimeType: string): Pro
     worker.once('error', error =>
       finish(error instanceof Error ? error : new Error(String(error))),
     );
-    worker.once('exit', code => {
-      if (code !== 0) finish(new Error('Document validation failed.'));
+    worker.once('exit', () => {
+      activeDocumentChecks--;
+      finish(new Error('Document validation failed.'));
     });
   });
 }

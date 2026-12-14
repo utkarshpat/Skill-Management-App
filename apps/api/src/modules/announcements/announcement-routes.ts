@@ -129,9 +129,14 @@ async function image(value: unknown) {
     throw new AccessError(400, 'Upload a JPEG, PNG or WebP image.');
   const { default: sharp } = await import('sharp');
   try {
-    const input = sharp(Buffer.from(source, 'base64'), { limitInputPixels: 12_000_000 });
-    const { format } = await input.metadata();
-    if (!format || !['jpeg', 'png', 'webp'].includes(format)) throw Error('Unsupported image type');
+    const input = sharp(Buffer.from(source, 'base64'), {
+      animated: false,
+      failOn: 'warning',
+      limitInputPixels: 12_000_000,
+    });
+    const { format, pages } = await input.metadata();
+    if (!format || !['jpeg', 'png', 'webp'].includes(format) || (pages ?? 1) > 1)
+      throw Error('Unsupported image type');
     const output = await input
       .rotate()
       .resize({ width: 1200, height: 640, fit: 'inside', withoutEnlargement: true })
@@ -173,7 +178,8 @@ interface OwnerRecord {
 export function registerAnnouncementRoutes(app: Express, dependencies?: Dependencies) {
   const store = dependencies?.announcements;
   if (!store || !dependencies) return;
-  const previewKey = process.env.ENTRA_WEB_CLIENT_SECRET;
+  const previewKey =
+    process.env.ANNOUNCEMENT_PREVIEW_RECEIPT_SECRET || process.env.ENTRA_WEB_CLIENT_SECRET;
   app.use(base, async (req, res, next) => {
     res.set('Cache-Control', 'no-store');
     let identity: Identity;

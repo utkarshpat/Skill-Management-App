@@ -29,10 +29,13 @@ test('hosted demo is separately opt-in and rejects incomplete or non-HTTPS confi
     PUBLIC_APP_ORIGIN: hosted.origin,
     DEMO_SESSION_SECRET: hosted.sessionSecret,
   };
-  assert.equal(hostedDemoConfig({ ...config, DEMO_LOGIN_ACCESS_CODE: '1qaz' })?.accessCode, '1qaz');
-  assert.throws(() => hostedDemoConfig({ ...config, DEMO_LOGIN_ACCESS_CODE: 'abc' }));
+  assert.throws(() => hostedDemoConfig({ ...config, DEMO_LOGIN_ACCESS_CODE: '1qaz' }));
   assert.throws(() =>
-    hostedDemoConfig({ ...config, DEMO_LOGIN_ACCESS_CODE: '1qaz', DEMO_SESSION_SECRET: 'short' }),
+    hostedDemoConfig({
+      ...config,
+      DEMO_LOGIN_ACCESS_CODE: hosted.accessCode,
+      DEMO_SESSION_SECRET: 'short',
+    }),
   );
   assert.deepEqual(
     hostedDemoConfig({
@@ -194,6 +197,13 @@ test('hosted HTTP gates roster and login, protects cookies and mutations, exclud
     });
     assert.equal(logout.status, 204);
     assert.match(logout.headers.get('set-cookie')!, /Secure/);
+    for (let index = 0; index < 5; index++) {
+      const route = index % 2 ? '/api/dev-login/people' : '/api/dev-login';
+      assert.equal((await post(route, { accessCode: 'wrong' })).status, 403);
+    }
+    const limited = await post('/api/dev-login/people', { accessCode: hosted.accessCode });
+    assert.equal(limited.status, 429);
+    assert.equal(limited.headers.get('retry-after'), '60');
   } finally {
     await new Promise<void>((resolve, reject) =>
       server.close(error => (error ? reject(error) : resolve())),

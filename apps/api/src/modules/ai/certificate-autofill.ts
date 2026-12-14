@@ -3,7 +3,24 @@ import type { ClaimsStore } from '../skills/index.js';
 import { AccessError } from '../../shared/errors.js';
 import { completeWithinBudget, type AiBudget } from './budget.js';
 import type { Provider } from './assistant.js';
-import { unzipSync, strFromU8 } from 'fflate';
+import { unzip, strFromU8, type Unzipped } from 'fflate';
+
+async function certificateDocxText(data: Buffer) {
+  const part = 'word/document.xml';
+  try {
+    const files = await new Promise<Unzipped>((resolve, reject) => {
+      unzip(
+        data,
+        { filter: file => file.name === part && file.originalSize <= 10 * 1024 * 1024 },
+        (error, result) => (error ? reject(error) : resolve(result)),
+      );
+    });
+    if (!files[part]?.length) throw new Error('Missing document body.');
+    return strFromU8(files[part]).replace(/<[^>]*>/g, ' ');
+  } catch {
+    throw new AccessError(400, 'Certificate document could not be read.');
+  }
+}
 
 type CatalogueCredential = { id: string; name: string; provider: string; category: string };
 type CatalogueMatch =
@@ -97,8 +114,7 @@ export class CertificateAutofillService {
     try {
       let text = '';
       if (file.mimeType === 'text/plain') text = file.data.toString('utf8');
-      if (file.mimeType.includes('wordprocessingml'))
-        text = strFromU8(unzipSync(file.data)['word/document.xml']).replace(/<[^>]*>/g, ' ');
+      if (file.mimeType.includes('wordprocessingml')) text = await certificateDocxText(file.data);
       if (!text && !this.provider.supportsCertificateFiles)
         throw new AccessError(
           503,

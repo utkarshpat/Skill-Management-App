@@ -90,7 +90,8 @@ export function AnnouncementSandbox({
     // Only images supplied by the app are fetched; generated HTML cannot supply a URL.
     if (!image.startsWith('/api/announcements/') && !image.startsWith('blob:')) return;
     const controller = new AbortController();
-    authenticatedFetch(image, { signal: controller.signal })
+    const fetchImage = image.startsWith('blob:') ? fetch : authenticatedFetch;
+    fetchImage(image, { signal: controller.signal })
       .then(async response => {
         if (!response.ok) return;
         const blob = await response.blob();

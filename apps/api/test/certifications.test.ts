@@ -312,6 +312,26 @@ test('certificate images bind owner/reviewer, hide storage keys and reject locke
       (await fetch(url + '/' + image, { headers })).headers.get('content-type'),
       'image/webp',
     );
+    const originalFile = state.items[0];
+    for (const [mimeType, extension] of [
+      ['text/plain', 'txt'],
+      ['application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'docx'],
+    ]) {
+      state.items[0] = { ...originalFile, mimeType, fileName: `evidence.${extension}` };
+      const download = await fetch(url + '/' + image, { headers });
+      assert.equal(download.status, 200);
+      assert.match(download.headers.get('content-disposition') ?? '', /^attachment;/);
+      assert.match(
+        download.headers.get('content-disposition') ?? '',
+        new RegExp(`evidence\\.${extension}$`),
+      );
+      assert.equal(await download.text(), 'test');
+    }
+    state.items[0] = { ...originalFile, mimeType: 'text/html' };
+    const unsupported = await fetch(url + '/' + image, { headers });
+    assert.equal(unsupported.status, 503);
+    assert.equal(unsupported.headers.get('content-disposition'), null);
+    state.items[0] = originalFile;
     assert.equal(
       (
         await fetch(url, {

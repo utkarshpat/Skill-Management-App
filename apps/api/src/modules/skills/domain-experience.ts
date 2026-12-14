@@ -102,7 +102,13 @@ export class SqlDomainExperience {
           .input('operation', sql.VarChar(20), operation)
           .input('payload', sql.NVarChar(sql.MAX), JSON.stringify(data))
           .execute('dbo.DomainExperienceWorkspace');
-        return readSqlJson<object>(result.recordset[0].json);
+        const json = result.recordset?.[0]?.json;
+        if (typeof json !== 'string')
+          throw new AccessError(
+            503,
+            'Domain Experience did not return a result. Refresh before retrying.',
+          );
+        return readSqlJson<object>(json);
       });
     } catch (error) {
       const number = (error as { number?: number }).number;

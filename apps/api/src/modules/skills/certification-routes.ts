@@ -267,14 +267,21 @@ export function registerCertificationRoutes(
       const imageId = certificationId(req.params.image),
         metadata = (await c.images.read(c.actor, c.id)).items.find(i => i.id === imageId);
       if (!metadata) throw new AccessError(404, 'Certificate file unavailable.');
+      const mimeType = metadata.mimeType ?? 'image/webp';
+      if (!certificateMimeTypes.has(mimeType))
+        throw new AccessError(503, 'Unsupported stored certificate file.');
       const data = await c.images.image(c.actor, c.id, imageId);
       await imageContext(res, c.id);
-      res.setHeader('X-Content-Type-Options', 'nosniff').type(metadata.mimeType ?? 'image/webp');
-      if (metadata.mimeType === 'application/pdf')
+      res.setHeader('X-Content-Type-Options', 'nosniff').type(mimeType);
+      if (!mimeType.startsWith('image/')) {
+        const extension =
+          mimeType === 'application/pdf' ? 'pdf' : mimeType === 'text/plain' ? 'txt' : 'docx';
+        const fallback = `certificate.${extension}`;
         res.setHeader(
           'Content-Disposition',
-          `attachment; filename="certificate.pdf"; filename*=UTF-8''${encodeURIComponent(metadata.fileName ?? 'certificate.pdf')}`,
+          `attachment; filename="${fallback}"; filename*=UTF-8''${encodeURIComponent(metadata.fileName ?? fallback)}`,
         );
+      }
       await streamPrivateFile(res, data);
     } catch (e) {
       if (e instanceof AccessError) res.status(e.status).json({ error: { message: e.message } });

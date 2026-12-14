@@ -16,11 +16,12 @@ export function hostedDemoConfig(env: NodeJS.ProcessEnv): HostedDemoConfig | und
     env.NODE_ENV !== 'production' ||
     url.protocol !== 'https:' ||
     url.origin !== origin ||
-    (env.DEMO_LOGIN_ACCESS_CODE?.length ?? 0) < 4 ||
+    (env.DEMO_LOGIN_ACCESS_CODE?.length ?? 0) < 16 ||
+    (env.DEMO_LOGIN_ACCESS_CODE?.length ?? 0) > 256 ||
     (env.DEMO_SESSION_SECRET?.length ?? 0) < 32
   ) {
     throw new Error(
-      'Hosted demo requires a production HTTPS origin, an access code of at least 4 characters and a signing secret of at least 32 characters.',
+      'Hosted demo requires a production HTTPS origin, a 16–256 character access code and a signing secret of at least 32 characters.',
     );
   }
   return {
@@ -43,6 +44,7 @@ export function createDevelopmentSessions(
   const sessions = new Map<string, { personId: string; expires: number }>();
   const cookieName = 'skill_dev_session';
   const lifetime = 30 * 60 * 1000;
+  const failedCodes = new Map<string, { count: number; expires: number }>();
   const requestAllowed = (req: Request) =>
     hosted ? req.get('host') === new URL(hosted.origin).host : localRequest(req);
   const mutationAllowed = (req: Request) =>
@@ -107,13 +109,31 @@ export function createDevelopmentSessions(
     mutationAllowed,
     secure: Boolean(hosted),
     requiresAccessCode: Boolean(hosted),
-    authorizeCode(value: unknown) {
-      return (
-        !hosted ||
-        (typeof value === 'string' &&
-          value.length <= 256 &&
-          constantMatch(value, hosted.accessCode))
-      );
+    loginStatus(req: Request) {
+      if (!mutationAllowed(req)) return 403;
+      if (!hosted) return 200;
+      const nowMs = now();
+      const client = req.ip ?? req.socket.remoteAddress ?? 'unknown';
+      for (const [key, failures] of failedCodes) {
+        if (failures.expires <= nowMs) failedCodes.delete(key);
+      }
+      const prior = failedCodes.get(client);
+      if ((prior?.count ?? 0) >= 5) return 429;
+      const value = req.body?.accessCode;
+      if (
+        typeof value === 'string' &&
+        value.length <= 256 &&
+        constantMatch(value, hosted.accessCode)
+      ) {
+        failedCodes.delete(client);
+        return 200;
+      }
+      if (!prior && failedCodes.size >= 1024) return 429;
+      failedCodes.set(client, {
+        count: (prior?.count ?? 0) + 1,
+        expires: prior?.expires ?? nowMs + 60_000,
+      });
+      return 403;
     },
     subject,
     async issue(id: string) {

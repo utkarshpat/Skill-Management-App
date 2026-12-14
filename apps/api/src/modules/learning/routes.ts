@@ -107,6 +107,7 @@ export function registerLearningRoutes(
                   );
         if (!controller.signal.aborted) res.json(result);
       } catch (error) {
+        if (controller.signal.aborted) return;
         if (error instanceof AccessError) {
           res.status(error.status).json({ error: { message: error.message } });
           return;
@@ -128,6 +129,7 @@ export function registerLearningRoutes(
       );
       if (!controller.signal.aborted) res.json(result);
     } catch (error) {
+      if (controller.signal.aborted) return;
       if (error instanceof AccessError) {
         res.status(error.status).json({ error: { message: error.message } });
         return;
@@ -213,6 +215,7 @@ export function registerLearningRoutes(
               : await deps.practice.attempt(actor, planId, taskId, input);
         if (!controller.signal.aborted) res.json(result);
       } catch (error) {
+        if (controller.signal.aborted) return;
         if (error instanceof AccessError) {
           res.status(error.status).json({ error: { message: error.message } });
           return;

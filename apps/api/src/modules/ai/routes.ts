@@ -131,6 +131,7 @@ export function registerRoutes(
       );
       if (!controller.signal.aborted) res.json(result);
     } catch (e) {
+      if (controller.signal.aborted) return;
       if (e instanceof AccessError) {
         res.status(e.status).json({ error: { message: e.message } });
         return;
@@ -152,6 +153,7 @@ export function registerRoutes(
       );
       if (!controller.signal.aborted) res.json(result);
     } catch (e) {
+      if (controller.signal.aborted) return;
       if (e instanceof AccessError) {
         res.status(e.status).json({ error: { message: e.message } });
         return;
@@ -173,6 +175,7 @@ export function registerRoutes(
       );
       if (!controller.signal.aborted) res.json(result);
     } catch (error) {
+      if (controller.signal.aborted) return;
       if (error instanceof AccessError) {
         res.status(error.status).json({
           error: {

@@ -50,6 +50,17 @@ export function tokenVerifier(config: IdentityConfig, key?: JWTVerifyGetKey) {
       !payload.scp.split(' ').includes('access_as_user')
     )
       throw new Error('Invalid token claims');
-    return { tenantId: config.tenantId, objectId: payload.oid };
+    const username = payload.preferred_username;
+    const workEmail =
+      typeof username === 'string' &&
+      username.length <= 254 &&
+      /^[^@\s]+@soprasteria\.com$/i.test(username)
+        ? username.toLowerCase()
+        : undefined;
+    return {
+      tenantId: config.tenantId,
+      objectId: payload.oid.toLowerCase(),
+      ...(workEmail ? { workEmail } : {}),
+    };
   };
 }

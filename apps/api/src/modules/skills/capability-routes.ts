@@ -285,6 +285,10 @@ export function registerCapabilityRoutes(
     '/api/capability-submissions/autofill',
     raw({ type: () => true, limit: '5mb' }),
     async (req, res, next) => {
+      const abort = new AbortController();
+      res.on('close', () => {
+        if (!res.writableEnded) abort.abort();
+      });
       try {
         if (!deps?.certificateAutofill)
           throw new AccessError(503, 'AI autofill is unavailable. Continue with manual entry.');
@@ -316,25 +320,21 @@ export function registerCapabilityRoutes(
             part,
           );
           if (!assembled) {
-            res.status(202).json({ pending: true });
+            if (!abort.signal.aborted) res.status(202).json({ pending: true });
             return;
           }
           source = assembled;
         }
         const file = await prepareCertificateFile(source, mime, name);
-        const abort = new AbortController();
-        res.on('close', () => {
-          if (!res.writableEnded) abort.abort();
-        });
-        res.json(
-          await deps.certificateAutofill(
-            res.locals.capabilityActor,
-            { data: file.data, mimeType: file.mimeType, fileName: file.fileName },
-            AbortSignal.any([abort.signal, AbortSignal.timeout(60000)]),
-          ),
+        if (abort.signal.aborted) return;
+        const result = await deps.certificateAutofill(
+          res.locals.capabilityActor,
+          { data: file.data, mimeType: file.mimeType, fileName: file.fileName },
+          AbortSignal.any([abort.signal, AbortSignal.timeout(60000)]),
         );
+        if (!abort.signal.aborted) res.json(result);
       } catch (e) {
-        next(e);
+        if (!abort.signal.aborted) next(e);
       }
     },
   );

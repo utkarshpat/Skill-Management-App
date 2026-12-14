@@ -131,6 +131,7 @@ async function prepareFile(
       await validateCertificateDocument(source, mimeType);
     } catch (error) {
       if (error instanceof UnsupportedPdfContentError) throw new AccessError(400, error.message);
+      if (error instanceof AccessError) throw error;
       throw new AccessError(400, 'This file is not a valid, readable PDF.');
     }
   } else if (mimeType === 'text/plain') {
@@ -143,7 +144,8 @@ async function prepareFile(
   } else {
     try {
       await validateCertificateDocument(source, mimeType);
-    } catch {
+    } catch (error) {
+      if (error instanceof AccessError) throw error;
       throw new AccessError(400, 'This file is not a valid DOCX document.');
     }
   }

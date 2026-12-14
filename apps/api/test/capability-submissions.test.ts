@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
+import { strToU8, zipSync } from 'fflate';
 import {
   capabilityCommand,
   capabilityDecision,
@@ -249,6 +250,38 @@ test('certificate autofill auto-selects a unique high-scoring issuer match and r
   const official = await extract();
   assert.equal(official.catalogueMatch.status, 'matched');
   assert.equal(official.fields.certificationName, officialTitle);
+});
+
+test('certificate autofill reads the DOCX body and rejects files without one', async () => {
+  const access = { snapshot: () => structuredClone(state()) } as AccessStore;
+  let text = '';
+  const service = new CertificateAutofillService(access, {} as ClaimsStore, new MemoryAiBudget(), {
+    name: 'fixture',
+    complete: async messages => {
+      text = String(messages.at(-1)?.content);
+      return { calls: [], content: JSON.stringify({ fields, searchTerms: [] }) };
+    },
+  });
+  const parts = { 'word/header1.xml': strToU8('<p>Header fixture</p>') };
+  const extract = (includeBody: boolean) =>
+    service.extract(
+      actor,
+      {
+        data: Buffer.from(
+          zipSync(
+            includeBody
+              ? { ...parts, 'word/document.xml': strToU8('<p>Certificate body</p>') }
+              : parts,
+          ),
+        ),
+        mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        fileName: 'fixture.docx',
+      },
+      AbortSignal.timeout(5000),
+    );
+  await extract(true);
+  assert.equal(text.trim(), 'Certificate body');
+  await assert.rejects(extract(false), { status: 400 });
 });
 
 test('certificate autofill distinguishes explicit non-expiring dates from unknown and invalid expiry', async () => {

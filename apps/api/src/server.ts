@@ -259,17 +259,36 @@ if (process.env.VERCEL !== '1') {
     process.exitCode = 1;
     logEvent('error', 'server.listener_failed', { errorType: errorType(error) });
   });
+  let stopping = false;
   for (const signal of ['SIGTERM', 'SIGINT'] as const) {
     process.once(signal, () => {
+      if (stopping) return;
+      stopping = true;
       logEvent('info', 'server.shutdown_started', { signal });
-      server.close(() => {
+      const drainDeadline = setTimeout(() => {
+        logEvent('warn', 'server.shutdown_drain_timed_out', { signal });
+        server.closeAllConnections();
+      }, 10_000).unref();
+      const exitDeadline = setTimeout(() => {
+        logEvent('error', 'server.shutdown_timed_out', { signal });
+        process.exit(1);
+      }, 15_000).unref();
+      server.close(error => {
+        clearTimeout(drainDeadline);
+        if (error)
+          logEvent('error', 'server.listener_close_failed', { errorType: errorType(error) });
         closeRuntimeDatabase()
-          .then(() => process.exit(0))
-          .catch(error => {
-            logEvent('error', 'server.shutdown_failed', { errorType: errorType(error) });
+          .then(() => {
+            clearTimeout(exitDeadline);
+            process.exit(error ? 1 : 0);
+          })
+          .catch(closeError => {
+            clearTimeout(exitDeadline);
+            logEvent('error', 'server.shutdown_failed', { errorType: errorType(closeError) });
             process.exit(1);
           });
       });
+      server.closeIdleConnections();
     });
   }
 }

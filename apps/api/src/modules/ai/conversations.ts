@@ -71,7 +71,8 @@ export class SqlConversationsStore implements ConversationsStore {
   }
   async read(actor: string, id: string) {
     const result = await this.run(actor, 'read', conversationReference(id));
-    const row = result.recordset[0];
+    const row = result.recordset?.[0];
+    if (!row) throw new AccessError(503, 'Chat history could not be loaded. Please retry.');
     return {
       ...JSON.parse(row.payload),
       revision: row.revision,

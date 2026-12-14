@@ -111,8 +111,10 @@ export function registerRoutes(
     });
   });
   app.post('/api/dev-login/people', async (req, res) => {
-    if (!demo!.mutationAllowed(req) || !demo!.authorizeCode(req.body?.accessCode)) {
-      res.sendStatus(403);
+    const status = demo!.loginStatus(req);
+    if (status !== 200) {
+      if (status === 429) res.setHeader('Retry-After', '60');
+      res.sendStatus(status);
       return;
     }
     const state = await store!.snapshot({ includeAudit: false });
@@ -133,8 +135,10 @@ export function registerRoutes(
     });
   });
   app.post('/api/dev-login', async (req, res) => {
-    if (!demo!.mutationAllowed(req) || !demo!.authorizeCode(req.body?.accessCode)) {
-      res.sendStatus(403);
+    const status = demo!.loginStatus(req);
+    if (status !== 200) {
+      if (status === 429) res.setHeader('Retry-After', '60');
+      res.sendStatus(status);
       return;
     }
     const id = req.body?.personId;

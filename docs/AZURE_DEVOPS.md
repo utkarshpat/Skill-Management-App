@@ -38,6 +38,12 @@ flowchart LR
 
 ### Cut over the Dev App Service
 
+Set `ANNOUNCEMENT_PREVIEW_RECEIPT_SECRET` to a dedicated server-only secret to
+rotate announcement preview receipts independently of Microsoft sign-in. Until
+set, the server uses the existing OIDC client secret for compatibility. Hosted
+demo deployments require a 16–256 character access code and limit failed
+attempts per client on each instance.
+
 The Dev deployment stage is disabled by default. The existing Deployment Center path continues serving deployments until cutover.
 
 1. Create an Azure Resource Manager service connection using workload identity federation, for example `skill-management-app-dev`. Scope access to the development App Service where feasible and authorize the delivery pipeline. [Microsoft service connection setup](https://learn.microsoft.com/en-us/azure/devops/pipelines/library/connect-to-azure?view=azure-devops)

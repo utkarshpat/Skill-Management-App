@@ -1,6 +1,7 @@
 import { SqlCertificationReminders } from './modules/skills/certification-reminders.js';
 import { SqlAnnouncementRetention } from './modules/announcements/announcement-retention.js';
 import { closeRuntimeDatabase } from './shared/database.js';
+import { errorType, logEvent } from './shared/logger.js';
 try {
   const account = process.env.ACCESS_ACCOUNT_ID;
   if (!account) throw Error('Scheduled account configuration is required.');
@@ -24,13 +25,20 @@ try {
     if (result.status === 'fulfilled')
       console.info(JSON.stringify({ event: jobs[index].event, ...result.value }));
     else {
-      console.error(JSON.stringify({ event: jobs[index].event.replace('.completed', '.failed') }));
+      logEvent('error', jobs[index].event.replace('.completed', '.failed'), {
+        errorType: errorType(result.reason),
+      });
       process.exitCode = 1;
     }
   });
-} catch {
-  console.error('Scheduled job failed. Check scheduler, account and database configuration.');
+} catch (error) {
+  logEvent('error', 'scheduled.jobs.failed', { errorType: errorType(error) });
   process.exitCode = 1;
 } finally {
-  await closeRuntimeDatabase();
+  try {
+    await closeRuntimeDatabase();
+  } catch (error) {
+    logEvent('error', 'scheduled.database_close_failed', { errorType: errorType(error) });
+    process.exitCode = 1;
+  }
 }

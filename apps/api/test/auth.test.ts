@@ -35,6 +35,21 @@ test('signed access tokens validate signature, tenant, audience, caller, lifetim
     tenantId: config.tenantId,
     objectId: oid,
   });
+  const upperOid = 'AAAAAAAA-BBBB-4CCC-8DDD-EEEEEEEEEEEE';
+  assert.deepEqual(
+    await verify(
+      `Bearer ${await sign({ oid: upperOid, preferred_username: 'Test.User@SopraSteria.com' })}`,
+    ),
+    {
+      tenantId: config.tenantId,
+      objectId: upperOid.toLowerCase(),
+      workEmail: 'test.user@soprasteria.com',
+    },
+  );
+  assert.equal(
+    (await verify(`Bearer ${await sign({ preferred_username: 'other@example.test' })}`)).workEmail,
+    undefined,
+  );
   for (const override of [
     { iss: 'https://untrusted.example' },
     { aud: config.webClientId },
