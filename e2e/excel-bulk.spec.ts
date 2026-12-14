@@ -1,6 +1,6 @@
 import { test, expect, fixture } from './browser-fixture';
 
-test('People & Access previews new employees and confirms the reviewed workbook', async ({
+test('People & Access previews employee additions and updates before confirming the workbook', async ({
   page,
 }) => {
   await fixture(page, { role: 'admin', businessAdministration: true });
@@ -10,18 +10,27 @@ test('People & Access previews new employees and confirms the reviewed workbook'
   await page.route(base + 'preview', route =>
     route.fulfill({
       json: {
-        changed: 1,
+        changed: 2,
+        added: 1,
+        updated: 1,
+        unchanged: 1,
         duplicates: 0,
         identityBindings: 1,
         preview: 'employees-receipt',
-        examples: [{ row: 2, section: 'Employees', label: '0071 — Aditi Rao · UK → NHS SBS IT' }],
+        examples: [
+          { row: 2, section: 'Employees', label: 'Update · 0071 — Aditi Rao · UK → NHS SBS IT' },
+          { row: 3, section: 'Employees', label: 'Add · 0072 — New Employee' },
+          { row: 4, section: 'Employees', label: 'Unchanged · 0073 — Existing Employee' },
+        ],
       },
     }),
   );
   await page.route(base + 'import', route => {
     expect(route.request().headers()['x-workbook-preview']).toBe('employees-receipt');
     imported++;
-    return route.fulfill({ json: { changed: 1, duplicates: 0 } });
+    return route.fulfill({
+      json: { changed: 2, added: 1, updated: 1, unchanged: 1, duplicates: 0 },
+    });
   });
   await page.goto('/access?view=people');
   await page.getByRole('button', { name: 'Bulk add employees', exact: true }).click();
@@ -34,11 +43,12 @@ test('People & Access previews new employees and confirms the reviewed workbook'
   });
   await expect(dialog.getByRole('button', { name: 'Confirm import' })).toHaveCount(0);
   await dialog.getByRole('button', { name: 'Preview import' }).click();
-  await expect(dialog.getByText(/Aditi Rao/)).toBeVisible();
+  await expect(dialog.getByText('1 to add · 1 to update · 1 unchanged')).toBeVisible();
+  await expect(dialog.getByText(/Update · 0071 — Aditi Rao/)).toBeVisible();
   await expect(dialog.getByText(/Review the employee and Object ID mappings/)).toBeVisible();
   expect(imported).toBe(0);
   await dialog.getByRole('button', { name: 'Confirm import and link sign-in' }).click();
-  await expect(dialog.getByText('1 employee added.')).toBeVisible();
+  await expect(dialog.getByText('1 added · 1 updated · 1 unchanged')).toBeVisible();
   expect(imported).toBe(1);
 });
 

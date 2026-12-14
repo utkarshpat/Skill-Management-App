@@ -16,6 +16,17 @@ interface Preview {
   examples?: { row: number; section: string; label: string }[];
 }
 
+function employeeSummary(result: Preview, confirmed: boolean) {
+  const added = result.added ?? result.changed;
+  const updated = result.updated ?? 0;
+  const unchanged = result.unchanged ?? 0;
+  if (updated || unchanged)
+    return confirmed
+      ? `${added} added · ${updated} updated · ${unchanged} unchanged`
+      : `${added} to add · ${updated} to update · ${unchanged} unchanged`;
+  return `${added} ${added === 1 ? 'employee' : 'employees'} ${confirmed ? 'added' : 'to add'}.`;
+}
+
 export function ExcelBulkActions({
   kind,
   showImport = false,
@@ -121,7 +132,7 @@ export function ExcelBulkActions({
           if (input.current) input.current.value = '';
           setNotice(
             kind === 'employees'
-              ? `${result.changed} ${result.changed === 1 ? 'employee' : 'employees'} added.`
+              ? employeeSummary(result, true)
               : `${result.changed} imported. ${result.duplicates} duplicates skipped.`,
           );
           onImported?.();
@@ -189,7 +200,7 @@ export function ExcelBulkActions({
                   {kind === 'catalogue'
                     ? 'Keep the ID when renaming an existing entry. Rows without an ID are matched by name and issuer where applicable.'
                     : kind === 'employees'
-                      ? 'Enter an employee code and full name for each new record. Use existing organization and skill names. To enable Microsoft sign-in, enter the company sign-in email and Entra Object ID you verified in Microsoft Entra.'
+                      ? 'Enter an employee code and full name. Existing employee codes update the matching record, and blank optional fields keep their saved values. Use existing organization and skill names. To link Microsoft sign-in, enter the company sign-in email and Entra Object ID you verified in Microsoft Entra.'
                       : 'Import approved history using the employee code and a unique record ID from the source system.'}
                 </p>
                 <div
@@ -253,7 +264,7 @@ export function ExcelBulkActions({
                       {kind === 'catalogue'
                         ? `${preview.added ?? 0} to add · ${preview.updated ?? 0} to update · ${preview.unchanged ?? 0} unchanged`
                         : kind === 'employees'
-                          ? `${preview.changed} ${preview.changed === 1 ? 'employee' : 'employees'} to add.`
+                          ? employeeSummary(preview, false)
                           : `${preview.changed} ${preview.changed === 1 ? 'row' : 'rows'} to import. ${preview.duplicates} duplicates will be skipped.`}
                     </p>
                     {Boolean(preview.examples?.length) && (

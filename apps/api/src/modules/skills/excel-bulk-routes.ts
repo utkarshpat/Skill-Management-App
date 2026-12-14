@@ -490,16 +490,17 @@ export function registerExcelBulkRoutes(app: Express, dependencies?: BulkDepende
       )
         return next(new AccessError(409, 'Preview this workbook before importing.'));
       const payload = normalize(kind, await readExcel(req.body, sheetsByKind[kind]));
-      const identityBindings =
+      const suppliedIdentities =
         kind === 'employees'
           ? payload.rows.filter(row => 'objectId' in row && row.objectId).length
           : undefined;
-      const identityTenant = identityBindings ? (res.locals.excelTenant as string) : undefined;
+      const identityTenant = suppliedIdentities ? (res.locals.excelTenant as string) : undefined;
       const result = await store.execute<{
         revision: number;
         changed: number;
         duplicates: number;
         unchanged?: number;
+        identityBindings?: number;
         examples?: { row: number; section: string; label: string }[];
       }>(
         actor,
@@ -537,7 +538,12 @@ export function registerExcelBulkRoutes(app: Express, dependencies?: BulkDepende
                 .replace(/ · Verified Entra Object ID (?=[a-f0-9-]{36}$)/i, ' · Entra Object ID '),
             }))
           : examples;
-      res.json({ ...result, preview, examples: previewExamples, identityBindings });
+      res.json({
+        ...result,
+        preview,
+        examples: previewExamples,
+        identityBindings: result.identityBindings ?? suppliedIdentities,
+      });
     },
   );
   const handleExcelError: ErrorRequestHandler = (error, _req, res, next) => {
