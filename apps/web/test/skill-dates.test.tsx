@@ -14,6 +14,19 @@ test('last-used validation accepts unknown and real dates but rejects future and
   assert.equal(formatSkillDate(undefined), 'Not provided');
   assert.equal(formatSkillDate('2024-02-29'), '29 Feb 2024');
 });
+test('last-used validation distinguishes malformed input, impossible dates and UTC boundaries', () => {
+  const malformed = 'Choose a valid last-used date or leave it blank.';
+  assert.equal(skillDateError('x2024-02-29', at), malformed);
+  assert.equal(skillDateError('2024-02-29T00:00:00Z', at), malformed);
+  assert.equal(skillDateError('2026-13-01', at), 'Choose a real calendar date for last used.');
+  assert.equal(skillDateError('0001-01-01', at), '');
+  assert.equal(
+    skillDateError('2026-10-06', new Date('2026-10-06T00:59:59+01:00')),
+    'Last used cannot be after today (UTC).',
+  );
+  assert.equal(skillDateError('2026-10-06', new Date('2026-10-06T00:00:00Z')), '');
+});
+
 test('experience form exposes an optional date, UTC limit and associated inline recovery message', () => {
   const render = (lastUsedOn: string | null) =>
     renderToStaticMarkup(

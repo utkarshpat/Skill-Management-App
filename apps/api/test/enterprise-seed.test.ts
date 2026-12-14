@@ -7,7 +7,11 @@ import {
   seedPlan,
   alignmentPlan,
 } from '../src/modules/skills/enterprise-seed.js';
-import { proficiencyNames, commonLevels } from '../src/modules/skills/proficiency.js';
+import {
+  proficiencyNames,
+  commonLevels,
+  hasStandardProficiency,
+} from '../src/modules/skills/proficiency.js';
 import type { CatalogueSkill } from '../src/modules/skills/skill-catalogue.js';
 const source = JSON.parse(
   await readFile(
@@ -15,6 +19,25 @@ const source = JSON.parse(
     'utf8',
   ),
 );
+test('standard proficiency requires exactly four correctly named and ranked levels', () => {
+  const standard = commonLevels();
+  assert.equal(hasStandardProficiency(standard), true);
+  assert.equal(hasStandardProficiency(standard.slice(0, 3)), false);
+  assert.equal(hasStandardProficiency([...standard, { rank: 5, name: 'Extra' }]), false);
+  assert.equal(
+    hasStandardProficiency(
+      standard.map(level => (level.rank === 2 ? { ...level, rank: 3 } : level)),
+    ),
+    false,
+  );
+  assert.equal(
+    hasStandardProficiency(
+      standard.map(level => (level.rank === 2 ? { ...level, name: 'Intermediate' } : level)),
+    ),
+    false,
+  );
+});
+
 test('enterprise seed has 70 definitions, ten categories and four skill-specific criteria', () => {
   const seed = validateEnterpriseSeed(source);
   assert.equal(

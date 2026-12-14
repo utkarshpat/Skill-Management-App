@@ -2,10 +2,10 @@ export function skillDateError(value: string | null | undefined, at = new Date()
   if (value === null || value === undefined || value === '') return '';
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || value < '0001-01-01')
     return 'Choose a valid last-used date or leave it blank.';
-  const parsed = new Date(value + 'T00:00:00Z');
+  const parsed = new Date(value);
   if (!Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== value)
     return 'Choose a real calendar date for last used.';
-  if (value > at.toISOString().slice(0, 10)) return 'Last used cannot be after today (UTC).';
+  if (parsed > at) return 'Last used cannot be after today (UTC).';
   return '';
 }
 
@@ -16,5 +16,5 @@ export function formatSkillDate(value: string | null | undefined): string {
     month: 'short',
     year: 'numeric',
     timeZone: 'UTC',
-  }).format(new Date(value + 'T00:00:00Z'));
+  }).format(new Date(value));
 }

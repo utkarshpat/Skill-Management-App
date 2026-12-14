@@ -33,6 +33,16 @@ const analytics: TeamReportAnalytics = {
   categories: [{ category: 'Cloud', count: 5 }],
 };
 
+test('coverage index groups every row by skill and rank without mixing member sets', () => {
+  const index = indexCoverage(analytics);
+  assert.equal(index.size, 2);
+  assert.deepEqual([...index.get('Azure')!.keys()], [1, 2, 3]);
+  assert.deepEqual(index.get('Azure')?.get(2)?.memberIds, ['a', 'b']);
+  assert.deepEqual(index.get('SQL <script>')?.get(1)?.memberIds, ['a', 'b']);
+  assert.equal(index.get('SQL <script>')?.has(3), false);
+  assert.equal(indexCoverage({ ...analytics, coverage: [] }).size, 0);
+});
+
 test('skill profiles derive level buckets, capped averages and coverage from cumulative thresholds', () => {
   assert.deepEqual(skillProfiles(analytics), [
     { skill: 'Azure', holders: 3, percent: 75, average: 2, atLevel: [1, 1, 1, 0] },

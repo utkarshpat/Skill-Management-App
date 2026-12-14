@@ -1,9 +1,13 @@
 {
   "$schema": "./node_modules/@stryker-mutator/core/schema/stryker-schema.json",
-  "mutate": ["apps/api/src/shared/proficiency.ts", "apps/web/src/skill-dates.ts"],
+  "mutate": [
+    "apps/api/src/shared/proficiency.ts",
+    "apps/web/src/skill-dates.ts",
+    "apps/web/src/team-coverage.ts"
+  ],
   "testRunner": "command",
   "commandRunner": {
-    "command": "tsx --tsconfig apps/web/tsconfig.test.json --test apps/api/test/enterprise-seed.test.ts apps/web/test/skill-dates.test.tsx"
+    "command": "tsx --tsconfig apps/web/tsconfig.test.json --test apps/api/test/enterprise-seed.test.ts apps/web/test/skill-dates.test.tsx apps/web/test/team-insights.test.tsx"
   },
   "coverageAnalysis": "off",
   "concurrency": 2,
