@@ -160,6 +160,7 @@ if (command !== 'check' && command !== 'migrate') {
           [125, '125_domain_experience.sql'],
           [126, '126_domain_experience_retry_safety.sql'],
           [127, '127_domain_analytics_catalogue_filters.sql'],
+          [128, '128_employee_excel_identity.sql'],
         ] as const) {
           const transaction = new sql.Transaction(pool);
           await transaction.begin();

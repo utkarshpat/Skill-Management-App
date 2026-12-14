@@ -9,6 +9,7 @@ interface ExcelSheet {
   columns: readonly string[];
   legacyLeadingColumn?: string;
   legacyHeadings?: Readonly<Record<string, string>>;
+  optionalTrailingColumns?: number;
 }
 
 export interface ExcelRow {
@@ -38,6 +39,7 @@ export async function writeExcel(
           'ID',
           'Employee Code',
           'Manager Employee Code',
+          'Entra Object ID',
           'Source ID',
           'Credential ID',
           'Issue Date',
@@ -113,12 +115,19 @@ export async function readExcel(file: Buffer, sheets: readonly ExcelSheet[]) {
     const headers = worksheet.getRow(1);
     const offset =
       sheet.legacyLeadingColumn && headers.getCell(1).value === sheet.legacyLeadingColumn ? 1 : 0;
-    if (worksheet.rowCount > maxRows + 1 || worksheet.columnCount > sheet.columns.length + offset)
+    const columnCount = worksheet.columnCount;
+    if (worksheet.rowCount > maxRows + 1 || columnCount > sheet.columns.length + offset)
       throw new AccessError(400, `${sheet.name} exceeds the expected rows or columns.`);
     if (
       sheet.columns.some((column, index) => {
         const heading = headers.getCell(index + 1 + offset).value;
         const legacy = sheet.legacyHeadings?.[column];
+        if (
+          (heading === null || heading === undefined) &&
+          index >= sheet.columns.length - (sheet.optionalTrailingColumns ?? 0) &&
+          columnCount <= index + offset
+        )
+          return false;
         return heading !== column && (!legacy || heading !== legacy);
       })
     )

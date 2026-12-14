@@ -48,6 +48,7 @@ const migrations = [
   [125, '125_domain_experience.sql'],
   [126, '126_domain_experience_retry_safety.sql'],
   [127, '127_domain_analytics_catalogue_filters.sql'],
+  [128, '128_employee_excel_identity.sql'],
 ];
 const literal = value => "N'" + value.replaceAll("'", "''") + "'";
 export function transactionMigration(
@@ -165,6 +166,7 @@ complete, run 04_091_search_people_administration.sql first.
 38. Apply 38_125_domain_experience.sql after 124 to install domain experience and scoped analytics.
 39. Apply 39_126_domain_experience_retry_safety.sql after 125 before deploying safe submission retries.
 40. Apply 40_127_domain_analytics_catalogue_filters.sql after 126 before deploying searchable Domain Analytics filters.
+41. Apply 41_128_employee_excel_identity.sql after 127 before using Entra Object IDs in employee workbooks.
 40. Deploy the matching application ZIP, restore traffic and verify SSO, scoped totals/export,
    module audiences, request topic/recipient discovery, assigned-manager review and People & Access search.
 

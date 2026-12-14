@@ -6,7 +6,7 @@ import {
   directoryId,
   identityRoster,
   resolveEmployeeIdentities,
-} from './employee-identity-roster.js';
+} from './shared/employee-identity-roster.js';
 
 const bind = `
 SET NOCOUNT ON;

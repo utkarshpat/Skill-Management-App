@@ -1,6 +1,6 @@
 {
   "version": "2026-11-20",
-  "revision": "a38eaedb61b5d9da",
+  "revision": "5be51ecc55a710a7",
   "basis": "Repository source and migrations; not live introspection",
   "schema": {
     "migrations": [
@@ -129,7 +129,8 @@
       "124_functional_skills.sql",
       "125_domain_experience.sql",
       "126_domain_experience_retry_safety.sql",
-      "127_domain_analytics_catalogue_filters.sql"
+      "127_domain_analytics_catalogue_filters.sql",
+      "128_employee_excel_identity.sql"
     ],
     "tables": {
       "SchemaMigration": {
@@ -9327,8 +9328,8 @@
     {
       "name": "ExcelEmployeeBulkData",
       "kind": "PROCEDURE",
-      "signature": "@account_id uniqueidentifier,@actor_id uniqueidentifier,@kind varchar(20),\n @operation varchar(12),@payload nvarchar(max)=N'{}',@revision int=NULL",
-      "source": "database/migrations/117_employee_excel_import.sql"
+      "signature": "@account_id uniqueidentifier,@actor_id uniqueidentifier,@kind varchar(20),\n @operation varchar(12),@payload nvarchar(max)=N'{}',@revision int=NULL,@identity_tenant uniqueidentifier=NULL",
+      "source": "database/migrations/128_employee_excel_identity.sql"
     },
     {
       "name": "GenerateSkillStalenessReminders",

@@ -1,6 +1,7 @@
 interface Employee {
   employeeCode: string;
   workEmail: string;
+  expectedObjectId?: string;
 }
 
 export const directoryId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -36,7 +37,8 @@ export async function resolveEmployeeIdentities(
 ) {
   const mappings: { employeeCode: string; objectId: string }[] = [];
   const objectIds = new Set<string>();
-  for (const { employeeCode, workEmail } of employees) {
+  for (const employee of employees) {
+    const { employeeCode, workEmail } = employee;
     const url = new URL('https://graph.microsoft.com/v1.0/users/' + encodeURIComponent(workEmail));
     url.searchParams.set('$select', 'id,userPrincipalName,userType,employeeId,accountEnabled');
     const response = await transport(url, {
@@ -57,7 +59,9 @@ export async function resolveEmployeeIdentities(
       user.accountEnabled !== true ||
       typeof user.userPrincipalName !== 'string' ||
       user.userPrincipalName.toLowerCase() !== workEmail ||
-      (user.employeeId != null && user.employeeId !== employeeCode)
+      (user.employeeId != null && user.employeeId !== employeeCode) ||
+      (employee.expectedObjectId !== undefined &&
+        (user.employeeId !== employeeCode || user.id.toLowerCase() !== employee.expectedObjectId))
     )
       throw Error('Directory identity could not be confirmed for employee ' + employeeCode + '.');
     const objectId = user.id.toLowerCase();

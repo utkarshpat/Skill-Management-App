@@ -115,14 +115,36 @@ test('Excel import requires current access and a preview for the exact workbook'
   let canImport = false;
   const operations: string[] = [];
   let employeeRows: unknown;
+  let directoryChecks = 0;
+  let linkedTenant: string | undefined;
+  const objectId = '4a9678ab-ccbc-4acb-8c41-5ddb0adf0444';
   const execute: SqlExcelBulkData['execute'] = async <T>(
     _actor: string,
     kind: unknown,
     operation: string,
     payload?: object,
+    _revision?: number,
+    tenant?: string,
   ) => {
     operations.push(operation);
-    if (kind === 'employees' && operation === 'IMPORT') employeeRows = payload;
+    if (kind === 'employees' && operation === 'IMPORT') {
+      employeeRows = payload;
+      linkedTenant = tenant;
+    }
+    if (kind === 'employees' && operation === 'PREVIEW')
+      return {
+        revision: 42,
+        changed: 1,
+        duplicates: 0,
+        examples: [
+          {
+            row: 2,
+            section: 'Employees',
+            label:
+              '007012 \u00e2\u20ac\u201d Zoë Martin \u00c2\u00b7 DU UK \u00e2\u2020\u2019 UK Portfolio',
+          },
+        ],
+      } as T;
     return (
       operation === 'ACCESS'
         ? { canImport }
@@ -139,6 +161,13 @@ test('Excel import requires current access and a preview for the exact workbook'
       return 'test-person';
     },
     excelBulk: { execute },
+    verifyEmployeeObjects: async (tenant, rows) => {
+      directoryChecks += 1;
+      assert.equal(tenant, identity.tenantId);
+      assert.deepEqual(rows, [
+        { employeeCode: '007012', workEmail: 'sample@example.test', expectedObjectId: objectId },
+      ]);
+    },
   });
   const server = app.listen(0, '127.0.0.1');
   t.after(() => server.close());
@@ -224,9 +253,10 @@ test('Excel import requires current access and a preview for the exact workbook'
   );
   const employeeSheet = employeeWorkbook.getWorksheet('Employees')!;
   assert.equal(employeeSheet.getColumn(1).numFmt, '@');
+  assert.equal(employeeSheet.getRow(1).getCell(13).value, 'Entra Object ID');
   employeeSheet.addRow([
     '007012',
-    'Sample Employee',
+    'Zoë Martin',
     'SAMPLE@EXAMPLE.TEST',
     'Noida Campus',
     'Engineer',
@@ -252,7 +282,11 @@ test('Excel import requires current access and a preview for the exact workbook'
     });
   const approvedEmployeePreview = await submitEmployee('preview', employeeUpload);
   assert.equal(approvedEmployeePreview.status, 200);
-  const employeeReceipt = (await approvedEmployeePreview.json()).preview;
+  const { preview: employeeReceipt, examples: employeeExamples } =
+    await approvedEmployeePreview.json();
+  assert.deepEqual(employeeExamples, [
+    { row: 2, section: 'Employees', label: '007012 — Zoë Martin · DU UK → UK Portfolio' },
+  ]);
   assert.equal((await submitEmployee('import', employeeUpload, employeeReceipt)).status, 200);
   assert.deepEqual(employeeRows, {
     rows: [
@@ -260,7 +294,7 @@ test('Excel import requires current access and a preview for the exact workbook'
         row: 2,
         section: 'Employees',
         employee: '007012',
-        name: 'Sample Employee',
+        name: 'Zoë Martin',
         workEmail: 'sample@example.test',
         workLocation: 'Noida Campus',
         jobTitle: 'Engineer',
@@ -274,6 +308,24 @@ test('Excel import requires current access and a preview for the exact workbook'
       },
     ],
   });
+  assert.equal(directoryChecks, 0);
+  const legacyWorkbook = new ExcelJS.Workbook();
+  const legacySheet = legacyWorkbook.addWorksheet('Employees');
+  legacySheet.addRow((employeeSheet.getRow(1).values as ExcelJS.CellValue[]).slice(1, 13));
+  legacySheet.addRow(['007013', 'Legacy Workbook Employee']);
+  const legacyUpload = new Uint8Array(await legacyWorkbook.xlsx.writeBuffer());
+  const legacyPreview = await submitEmployee('preview', legacyUpload);
+  assert.equal(legacyPreview.status, 200, await legacyPreview.text());
+  employeeSheet.getRow(2).getCell(13).value = objectId;
+  const linkedUpload = new Uint8Array(await employeeWorkbook.xlsx.writeBuffer());
+  const linkedPreview = await submitEmployee('preview', linkedUpload);
+  assert.equal(linkedPreview.status, 200);
+  const linkedReceipt = (await linkedPreview.json()).preview;
+  assert.equal(directoryChecks, 1);
+  assert.equal((await submitEmployee('import', linkedUpload, linkedReceipt)).status, 200);
+  assert.equal(directoryChecks, 2);
+  assert.equal(linkedTenant, identity.tenantId);
+  assert.equal((employeeRows as { rows: { objectId?: string }[] }).rows[0]?.objectId, objectId);
   employeeSheet.addRow(['007012', 'Duplicate Employee']);
   const duplicateUpload = new Uint8Array(await employeeWorkbook.xlsx.writeBuffer());
   const duplicate = await submitEmployee('preview', duplicateUpload);

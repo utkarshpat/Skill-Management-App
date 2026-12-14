@@ -188,7 +188,7 @@ export function ExcelBulkActions({
                   {kind === 'catalogue'
                     ? 'Keep the ID when renaming an existing entry. Rows without an ID are matched by name and issuer where applicable.'
                     : kind === 'employees'
-                      ? 'Enter an employee code and full name for each new record. Use existing organization and skill names. Work email is saved as a profile detail. Microsoft sign-in requires a verified directory binding.'
+                      ? 'Enter an employee code and full name for each new record. Use existing organization and skill names. To enable Microsoft sign-in, enter the company sign-in email and Entra Object ID. The preview verifies both against the employee code.'
                       : 'Import approved history using the employee code and a unique record ID from the source system.'}
                 </p>
                 <div

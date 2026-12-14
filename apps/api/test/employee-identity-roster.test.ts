@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { identityRoster, resolveEmployeeIdentities } from '../src/employee-identity-roster.js';
+import { identityRoster, resolveEmployeeIdentities } from '../src/shared/employee-identity-roster.js';
 
 const row = { employeeCode: '710904', workEmail: ' Priya.Nair@example.test ' };
 const user = {
@@ -33,6 +33,22 @@ test('rejects ambiguous roster input before contacting Graph', () => {
   );
   assert.throws(() => identityRoster([row, { ...row, employeeCode: '710905' }]), /duplicate/);
   assert.throws(() => identityRoster([{ ...row, workEmail: 'invalid' }]), /Invalid/);
+});
+
+test('verifies a supplied Object ID against an exact directory employee code', async () => {
+  const expected = { ...identityRoster([row])[0]!, expectedObjectId: user.id };
+  const resolve = (candidate: object) =>
+    resolveEmployeeIdentities(
+      [expected],
+      async () => 'fixture',
+      async () => Response.json(candidate),
+    );
+  assert.deepEqual(await resolve(user), [{ employeeCode: row.employeeCode, objectId: user.id }]);
+  await assert.rejects(resolve({ ...user, employeeId: null }), /could not be confirmed/);
+  await assert.rejects(
+    resolve({ ...user, id: '4a9678ab-ccbc-4acb-8c41-5ddb0adf0555' }),
+    /could not be confirmed/,
+  );
 });
 
 test('rejects missing, disabled, guest and mismatched directory accounts', async () => {

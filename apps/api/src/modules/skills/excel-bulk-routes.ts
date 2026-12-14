@@ -1,7 +1,9 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
+import { ClientSecretCredential } from '@azure/identity';
 import { raw, type ErrorRequestHandler, type Express } from 'express';
 import sql from 'mssql';
 import { withRuntimeDatabase } from '../../shared/database.js';
+import { directoryId, resolveEmployeeIdentities } from '../../shared/employee-identity-roster.js';
 import { AccessError } from '../../shared/errors.js';
 import { verifyRequestIdentity } from '../../shared/request-identity.js';
 import type { Identity } from '../identity/index.js';
@@ -60,6 +62,7 @@ const certificateSheets = [
 const employeeSheets = [
   {
     name: 'Employees',
+    optionalTrailingColumns: 1,
     columns: [
       'Employee Code',
       'Full Name',
@@ -73,6 +76,7 @@ const employeeSheets = [
       'Account/Client',
       'Project',
       'Manager Employee Code',
+      'Entra Object ID',
     ],
   },
 ];
@@ -101,6 +105,53 @@ interface BulkDependencies {
   resolveAccess?: (identity: Identity) => Promise<string | undefined>;
   excelBulk?: Pick<SqlExcelBulkData, 'execute'>;
   excelPreviewReceiptSecret?: string;
+  verifyEmployeeObjects?: typeof verifyEmployeeObjects;
+}
+
+type EmployeeObject = {
+  employeeCode: string;
+  workEmail: string;
+  expectedObjectId: string;
+};
+
+async function verifyEmployeeObjects(tenant: string, employees: EmployeeObject[]) {
+  const client = process.env.ORG_GRAPH_CLIENT_ID;
+  const secret = process.env.ORG_GRAPH_CLIENT_SECRET;
+  if (!client || !secret || process.env.ENTRA_TENANT_ID?.toLowerCase() !== tenant.toLowerCase())
+    throw new AccessError(
+      503,
+      'Employee directory verification is not configured for this workspace.',
+    );
+  const credential = new ClientSecretCredential(tenant, client, secret);
+  const signal = AbortSignal.timeout(30_000);
+  const token = await credential
+    .getToken('https://graph.microsoft.com/.default', { abortSignal: signal })
+    .catch(() => null);
+  if (!token)
+    throw new AccessError(503, 'Employee directory verification is temporarily unavailable.');
+  const lookup: typeof fetch = (url, options) =>
+    fetch(url, { ...options, signal: AbortSignal.any([signal, options!.signal!]) });
+  for (let index = 0; index < employees.length; index += 8) {
+    const results = await Promise.allSettled(
+      employees
+        .slice(index, index + 8)
+        .map(employee => resolveEmployeeIdentities([employee], async () => token.token, lookup)),
+    );
+    const failure = results.findIndex(result => result.status === 'rejected');
+    if (failure !== -1) {
+      const result = results[failure] as PromiseRejectedResult;
+      const message = String(result.reason?.message);
+      if (
+        message.startsWith('Directory identity could not be confirmed') ||
+        message.includes('HTTP 404 ')
+      )
+        throw new AccessError(
+          400,
+          `Entra Object ID, Work Email and Employee Code must match an active company user (${employees[index + failure]!.employeeCode}).`,
+        );
+      throw new AccessError(503, 'Employee directory verification is temporarily unavailable.');
+    }
+  }
 }
 
 export class SqlExcelBulkData {
@@ -112,18 +163,22 @@ export class SqlExcelBulkData {
     operation: Operation,
     payload: object = {},
     revision?: number,
+    identityTenant?: string,
   ) {
     try {
       return await withRuntimeDatabase(async pool => {
-        const result = await pool
+        const request = pool
           .request()
           .input('account_id', sql.UniqueIdentifier, this.accountId)
           .input('actor_id', sql.UniqueIdentifier, actor)
           .input('kind', sql.VarChar(20), kind)
           .input('operation', sql.VarChar(12), operation)
           .input('payload', sql.NVarChar(sql.MAX), JSON.stringify(payload))
-          .input('revision', sql.Int, revision ?? null)
-          .execute(kind === 'employees' ? 'dbo.ExcelEmployeeBulkData' : 'dbo.ExcelBulkData');
+          .input('revision', sql.Int, revision ?? null);
+        if (identityTenant) request.input('identity_tenant', sql.UniqueIdentifier, identityTenant);
+        const result = await request.execute(
+          kind === 'employees' ? 'dbo.ExcelEmployeeBulkData' : 'dbo.ExcelBulkData',
+        );
         const sets = result.recordsets as sql.IRecordSet<{ json: string }>[];
         const json = sets.at(-1)?.[0]?.json;
         if (typeof json !== 'string') throw new Error('Workbook result was missing.');
@@ -138,6 +193,8 @@ export class SqlExcelBulkData {
       if (number === 51000) throw new AccessError(400, (error as Error).message);
       if (number === 2812 && kind === 'employees')
         throw new AccessError(503, 'Bulk employee import requires database migration 117.');
+      if ((number === 8144 || number === 8145) && identityTenant)
+        throw new AccessError(503, 'Employee identity binding requires database migration 128.');
       throw error;
     }
   }
@@ -157,13 +214,14 @@ function normalize(kind: Kind, parsed: Awaited<ReturnType<typeof readExcel>>) {
       try {
         const value = normalizeRow(kind, sheet, row);
         if (!value) continue;
-        if (kind === 'employees') {
+        if ('workEmail' in value) {
           const keys = [
             'employee:' + value.employee?.toLowerCase(),
             ...(value.workEmail ? ['email:' + value.workEmail] : []),
+            ...(value.objectId ? ['identity:' + value.objectId] : []),
           ];
           if (keys.some(key => targets.has(key)))
-            throw Error('Duplicate employee code or work email.');
+            throw Error('Duplicate employee code, work email or Entra Object ID.');
           keys.forEach(key => targets.add(key));
         }
         if ('targetId' in value && value.targetId) {
@@ -218,6 +276,14 @@ function normalizeRow(kind: Kind, sheet: string, { row, values }: ExcelRow) {
   };
   if (kind === 'employees') {
     const workEmail = text('Work Email', 254).toLowerCase();
+    const objectId = text('Entra Object ID', 36).toLowerCase();
+    if (
+      objectId &&
+      (!directoryId.test(objectId) || objectId === '00000000-0000-0000-0000-000000000000')
+    )
+      throw Error('Enter a valid Entra Object ID.');
+    if (objectId && !workEmail)
+      throw Error('Enter the company sign-in email with Entra Object ID.');
     if (workEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(workEmail))
       throw Error('Check Work Email.');
     const deliveryUnit = text('Delivery Unit', 100);
@@ -234,6 +300,7 @@ function normalizeRow(kind: Kind, sheet: string, { row, values }: ExcelRow) {
       employee: text('Employee Code', 40, true),
       name: text('Full Name', 100, true),
       workEmail,
+      ...(objectId ? { objectId } : {}),
       workLocation: text('Work Location', 100),
       jobTitle: text('Job Title', 100),
       grade: text('Grade', 40),
@@ -350,6 +417,7 @@ export function registerExcelBulkRoutes(app: Express, dependencies?: BulkDepende
     const actor = await dependencies.resolveAccess?.(identity);
     if (!actor) return next(new AccessError(403, 'Workspace access is unavailable.'));
     res.locals.excelActor = actor;
+    res.locals.excelTenant = identity.tenantId;
     next();
   });
   app.get('/api/excel/:kind/access', async (req, res) => {
@@ -470,13 +538,37 @@ export function registerExcelBulkRoutes(app: Express, dependencies?: BulkDepende
       )
         return next(new AccessError(409, 'Preview this workbook before importing.'));
       const payload = normalize(kind, await readExcel(req.body, sheetsByKind[kind]));
+      const identities = payload.rows.flatMap(row =>
+        'objectId' in row && row.objectId
+          ? [
+              {
+                employeeCode: row.employee,
+                workEmail: row.workEmail,
+                expectedObjectId: row.objectId,
+              },
+            ]
+          : [],
+      );
+      const identityTenant = identities.length ? (res.locals.excelTenant as string) : undefined;
+      if (identityTenant)
+        await (dependencies.verifyEmployeeObjects ?? verifyEmployeeObjects)(
+          identityTenant,
+          identities,
+        );
       const result = await store.execute<{
         revision: number;
         changed: number;
         duplicates: number;
         unchanged?: number;
         examples?: { row: number; section: string; label: string }[];
-      }>(actor, kind, importing ? 'IMPORT' : 'PREVIEW', payload, importing ? revision : undefined);
+      }>(
+        actor,
+        kind,
+        importing ? 'IMPORT' : 'PREVIEW',
+        payload,
+        importing ? revision : undefined,
+        identityTenant,
+      );
       if (!importing && kind === 'catalogue' && result.unchanged === undefined)
         return next(
           new AccessError(503, 'Automatic catalogue import requires database migration 100.'),
@@ -493,7 +585,18 @@ export function registerExcelBulkRoutes(app: Express, dependencies?: BulkDepende
             section: row.section,
             label: row.definition?.name ?? `${row.employee} · ${row.name}`,
           })));
-      res.json({ ...result, preview, examples });
+      // Repair separators from SQL procedures installed with legacy encoding.
+      const previewExamples =
+        kind === 'employees'
+          ? examples?.map(row => ({
+              ...row,
+              label: row.label
+                .replaceAll(' \u00e2\u20ac\u201d ', ' — ')
+                .replaceAll(' \u00c2\u00b7 ', ' · ')
+                .replaceAll(' \u00e2\u2020\u2019 ', ' → '),
+            }))
+          : examples;
+      res.json({ ...result, preview, examples: previewExamples });
     },
   );
   const handleExcelError: ErrorRequestHandler = (error, _req, res, next) => {
