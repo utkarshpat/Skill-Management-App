@@ -12,6 +12,7 @@ test('People & Access previews new employees and confirms the reviewed workbook'
       json: {
         changed: 1,
         duplicates: 0,
+        identityBindings: 1,
         preview: 'employees-receipt',
         examples: [{ row: 2, section: 'Employees', label: '0071 — Aditi Rao · UK → NHS SBS IT' }],
       },
@@ -34,8 +35,9 @@ test('People & Access previews new employees and confirms the reviewed workbook'
   await expect(dialog.getByRole('button', { name: 'Confirm import' })).toHaveCount(0);
   await dialog.getByRole('button', { name: 'Preview import' }).click();
   await expect(dialog.getByText(/Aditi Rao/)).toBeVisible();
+  await expect(dialog.getByText(/Review the employee and Object ID mappings/)).toBeVisible();
   expect(imported).toBe(0);
-  await dialog.getByRole('button', { name: 'Confirm import' }).click();
+  await dialog.getByRole('button', { name: 'Confirm import and link sign-in' }).click();
   await expect(dialog.getByText('1 employee added.')).toBeVisible();
   expect(imported).toBe(1);
 });

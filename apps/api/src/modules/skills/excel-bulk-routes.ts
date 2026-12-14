@@ -1,9 +1,8 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
-import { ClientSecretCredential } from '@azure/identity';
 import { raw, type ErrorRequestHandler, type Express } from 'express';
 import sql from 'mssql';
 import { withRuntimeDatabase } from '../../shared/database.js';
-import { directoryId, resolveEmployeeIdentities } from '../../shared/employee-identity-roster.js';
+import { directoryId } from '../../shared/employee-identity-roster.js';
 import { AccessError } from '../../shared/errors.js';
 import { verifyRequestIdentity } from '../../shared/request-identity.js';
 import type { Identity } from '../identity/index.js';
@@ -105,53 +104,6 @@ interface BulkDependencies {
   resolveAccess?: (identity: Identity) => Promise<string | undefined>;
   excelBulk?: Pick<SqlExcelBulkData, 'execute'>;
   excelPreviewReceiptSecret?: string;
-  verifyEmployeeObjects?: typeof verifyEmployeeObjects;
-}
-
-type EmployeeObject = {
-  employeeCode: string;
-  workEmail: string;
-  expectedObjectId: string;
-};
-
-async function verifyEmployeeObjects(tenant: string, employees: EmployeeObject[]) {
-  const client = process.env.ORG_GRAPH_CLIENT_ID;
-  const secret = process.env.ORG_GRAPH_CLIENT_SECRET;
-  if (!client || !secret || process.env.ENTRA_TENANT_ID?.toLowerCase() !== tenant.toLowerCase())
-    throw new AccessError(
-      503,
-      'Employee directory verification is not configured for this workspace.',
-    );
-  const credential = new ClientSecretCredential(tenant, client, secret);
-  const signal = AbortSignal.timeout(30_000);
-  const token = await credential
-    .getToken('https://graph.microsoft.com/.default', { abortSignal: signal })
-    .catch(() => null);
-  if (!token)
-    throw new AccessError(503, 'Employee directory verification is temporarily unavailable.');
-  const lookup: typeof fetch = (url, options) =>
-    fetch(url, { ...options, signal: AbortSignal.any([signal, options!.signal!]) });
-  for (let index = 0; index < employees.length; index += 8) {
-    const results = await Promise.allSettled(
-      employees
-        .slice(index, index + 8)
-        .map(employee => resolveEmployeeIdentities([employee], async () => token.token, lookup)),
-    );
-    const failure = results.findIndex(result => result.status === 'rejected');
-    if (failure !== -1) {
-      const result = results[failure] as PromiseRejectedResult;
-      const message = String(result.reason?.message);
-      if (
-        message.startsWith('Directory identity could not be confirmed') ||
-        message.includes('HTTP 404 ')
-      )
-        throw new AccessError(
-          400,
-          `Entra Object ID, Work Email and Employee Code must match an active company user (${employees[index + failure]!.employeeCode}).`,
-        );
-      throw new AccessError(503, 'Employee directory verification is temporarily unavailable.');
-    }
-  }
 }
 
 export class SqlExcelBulkData {
@@ -538,23 +490,11 @@ export function registerExcelBulkRoutes(app: Express, dependencies?: BulkDepende
       )
         return next(new AccessError(409, 'Preview this workbook before importing.'));
       const payload = normalize(kind, await readExcel(req.body, sheetsByKind[kind]));
-      const identities = payload.rows.flatMap(row =>
-        'objectId' in row && row.objectId
-          ? [
-              {
-                employeeCode: row.employee,
-                workEmail: row.workEmail,
-                expectedObjectId: row.objectId,
-              },
-            ]
-          : [],
-      );
-      const identityTenant = identities.length ? (res.locals.excelTenant as string) : undefined;
-      if (identityTenant)
-        await (dependencies.verifyEmployeeObjects ?? verifyEmployeeObjects)(
-          identityTenant,
-          identities,
-        );
+      const identityBindings =
+        kind === 'employees'
+          ? payload.rows.filter(row => 'objectId' in row && row.objectId).length
+          : undefined;
+      const identityTenant = identityBindings ? (res.locals.excelTenant as string) : undefined;
       const result = await store.execute<{
         revision: number;
         changed: number;
@@ -593,10 +533,11 @@ export function registerExcelBulkRoutes(app: Express, dependencies?: BulkDepende
               label: row.label
                 .replaceAll(' \u00e2\u20ac\u201d ', ' — ')
                 .replaceAll(' \u00c2\u00b7 ', ' · ')
-                .replaceAll(' \u00e2\u2020\u2019 ', ' → '),
+                .replaceAll(' \u00e2\u2020\u2019 ', ' → ')
+                .replace(/ · Verified Entra Object ID (?=[a-f0-9-]{36}$)/i, ' · Entra Object ID '),
             }))
           : examples;
-      res.json({ ...result, preview, examples: previewExamples });
+      res.json({ ...result, preview, examples: previewExamples, identityBindings });
     },
   );
   const handleExcelError: ErrorRequestHandler = (error, _req, res, next) => {

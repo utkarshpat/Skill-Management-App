@@ -11,6 +11,7 @@ interface Preview {
   added?: number;
   updated?: number;
   unchanged?: number;
+  identityBindings?: number;
   preview?: string;
   examples?: { row: number; section: string; label: string }[];
 }
@@ -188,7 +189,7 @@ export function ExcelBulkActions({
                   {kind === 'catalogue'
                     ? 'Keep the ID when renaming an existing entry. Rows without an ID are matched by name and issuer where applicable.'
                     : kind === 'employees'
-                      ? 'Enter an employee code and full name for each new record. Use existing organization and skill names. To enable Microsoft sign-in, enter the company sign-in email and Entra Object ID. The preview verifies both against the employee code.'
+                      ? 'Enter an employee code and full name for each new record. Use existing organization and skill names. To enable Microsoft sign-in, enter the company sign-in email and Entra Object ID you verified in Microsoft Entra.'
                       : 'Import approved history using the employee code and a unique record ID from the source system.'}
                 </p>
                 <div
@@ -267,13 +268,20 @@ export function ExcelBulkActions({
                         </ul>
                       </details>
                     )}
+                    {Boolean(preview.identityBindings) && (
+                      <p>
+                        Review the employee and Object ID mappings before linking Microsoft sign-in.
+                      </p>
+                    )}
                     <button
                       type="button"
                       className="admin-primary"
                       disabled={busy || !preview.changed}
                       onClick={() => void run('import')}
                     >
-                      Confirm import
+                      {preview.identityBindings
+                        ? 'Confirm import and link sign-in'
+                        : 'Confirm import'}
                     </button>
                   </>
                 )}

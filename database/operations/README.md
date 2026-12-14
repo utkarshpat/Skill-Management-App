@@ -53,15 +53,14 @@ Do not delete unsupported historical grants or disable constraints to make mappi
 ### Org roster identity linking
 
 For new employees, migration 128 adds an optional **Entra Object ID** column to the
-bulk employee workbook. If supplied, Work Email must be the company sign-in UPN
-and Employee Code must match the directory employee ID. The API uses the
-tenant-approved `ORG_GRAPH_CLIENT_ID` and `ORG_GRAPH_CLIENT_SECRET` to verify an
-enabled company member at preview and confirmation. The verifier must be able to
-read the user ID, UPN, employee ID, user type and account status. Configure
-`ENTRA_TENANT_ID` to match the workspace tenant. The approved import creates and
-binds new employees in one audited transaction. Leave the Object ID blank to
-create a profile without sign-in binding. Use the roster linking job below for
-profiles that already exist.
+bulk employee workbook. Before upload, verify the employee code, company sign-in
+UPN and Object ID against the company directory. Preview the workbook and select
+**Confirm import and link sign-in** to approve the mapping. The import uses the
+tenant of the signed-in administrator, checks for duplicate IDs and binds new
+employees in one audited transaction. The workbook flow uses the administrator's
+review and requires no Graph app credentials. Leave the Object ID blank to create
+a profile without sign-in binding. Use the roster linking job below for profiles
+that already exist.
 
 Run the identity linking job with a trusted normalized JSON roster containing an array of
 employees with string `employeeCode` and `workEmail` fields. Work email must be the Microsoft UPN.
