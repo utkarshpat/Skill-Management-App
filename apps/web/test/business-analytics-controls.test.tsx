@@ -317,6 +317,23 @@ test('analytics filters preserve explicit scope and hierarchy while resetting pa
   assert.equal(current().toString(), 'dataset=people');
 });
 
+test('successive analytics filter events preserve both selected scopes before navigation renders', async () => {
+  await mount();
+  const scopeFilter = document.querySelector<HTMLSelectElement>('[aria-label="Scope filter"]')!;
+  const hierarchyFilter = document.querySelector<HTMLSelectElement>(
+    '[aria-label="Organization hierarchy filter"]',
+  )!;
+  await act(async () => {
+    scopeFilter.value = scope;
+    scopeFilter.dispatchEvent(new Event('change', { bubbles: true }));
+    hierarchyFilter.value = context.hierarchy[1].id;
+    hierarchyFilter.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await settle();
+  assert.equal(current().get('scopeId'), scope);
+  assert.equal(current().get('hierarchyId'), context.hierarchy[1].id);
+});
+
 test('analytics search submits explicitly, date presets narrow activity and chips clear exact filters', async () => {
   await mount();
   await change(

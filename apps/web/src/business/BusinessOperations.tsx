@@ -189,10 +189,20 @@ function Insights({ context }: { context: BusinessContext }) {
         ? 'records'
         : 'community';
   const experienceView = analyticalView === 'domain-experience';
+  // React Router may defer rendering a navigation. Keep the latest requested
+  // filters available to successive controls until the URL render catches up.
+  const requestedFilters = useRef({ rendered: params, latest: params });
+  if (requestedFilters.current.rendered !== params) {
+    requestedFilters.current = { rendered: params, latest: params };
+  }
+  const navigateFilters = (next: URLSearchParams) => {
+    requestedFilters.current.latest = next;
+    setParams(next);
+  };
   const setAnalyticalView = (view: string) =>
-    setParams(current => updateBusinessFilters(current, { view }));
+    navigateFilters(updateBusinessFilters(requestedFilters.current.latest, { view }));
   const resetFilters = () =>
-    setParams(new URLSearchParams({ tab: 'insights', view: analyticalView }));
+    navigateFilters(new URLSearchParams({ tab: 'insights', view: analyticalView }));
 
   useEffect(() => {
     setFileRecord(undefined);
@@ -252,8 +262,8 @@ function Insights({ context }: { context: BusinessContext }) {
   }, [key, attempt, experienceView]);
 
   const change = (patch: Record<string, string>) => {
-    setParams(current =>
-      updateBusinessFilters(current, {
+    navigateFilters(
+      updateBusinessFilters(requestedFilters.current.latest, {
         ...patch,
         ...(patch.dataset || patch.skillId || patch.validity || patch.minRank
           ? { view: 'records' }
