@@ -50,6 +50,7 @@ const migrations = [
   [127, '127_domain_analytics_catalogue_filters.sql'],
   [128, '128_employee_excel_identity.sql'],
   [129, '129_employee_excel_upsert.sql'],
+  [130, '130_employee_excel_organization.sql'],
 ];
 const literal = value => "N'" + value.replaceAll("'", "''") + "'";
 export function transactionMigration(
@@ -169,6 +170,7 @@ complete, run 04_091_search_people_administration.sql first.
 40. Apply 40_127_domain_analytics_catalogue_filters.sql after 126 before deploying searchable Domain Analytics filters.
 41. Apply 41_128_employee_excel_identity.sql after 127 before using Entra Object IDs in employee workbooks.
 42. Apply 42_129_employee_excel_upsert.sql after 128 before updating existing employees through workbooks.
+43. Apply 43_130_employee_excel_organization.sql after 129 before creating organization placements through employee workbooks.
 40. Deploy the matching application ZIP, restore traffic and verify SSO, scoped totals/export,
    module audiences, request topic/recipient discovery, assigned-manager review and People & Access search.
 

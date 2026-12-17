@@ -12,9 +12,25 @@ interface Preview {
   updated?: number;
   unchanged?: number;
   identityBindings?: number;
+  organizationCreated?: number;
+  organizationChanges?: { kind: keyof typeof organizationTypes; path: string }[];
+  employeeUpdates?: {
+    row: number;
+    employeeCode: string;
+    name: string;
+    active: boolean;
+    changedFields: string;
+  }[];
   preview?: string;
   examples?: { row: number; section: string; label: string }[];
 }
+
+const organizationTypes = {
+  DELIVERY_UNIT: 'Delivery unit',
+  PORTFOLIO: 'Portfolio',
+  DEPARTMENT: 'Account/client',
+  TEAM: 'Project',
+};
 
 function employeeSummary(result: Preview, confirmed: boolean) {
   const added = result.added ?? result.changed;
@@ -132,7 +148,14 @@ export function ExcelBulkActions({
           if (input.current) input.current.value = '';
           setNotice(
             kind === 'employees'
-              ? employeeSummary(result, true)
+              ? [
+                  employeeSummary(result, true),
+                  result.organizationCreated
+                    ? `${result.organizationCreated} organization ${result.organizationCreated === 1 ? 'placement' : 'placements'} created.`
+                    : '',
+                ]
+                  .filter(Boolean)
+                  .join(' ')
               : `${result.changed} imported. ${result.duplicates} duplicates skipped.`,
           );
           onImported?.();
@@ -200,7 +223,7 @@ export function ExcelBulkActions({
                   {kind === 'catalogue'
                     ? 'Keep the ID when renaming an existing entry. Rows without an ID are matched by name and issuer where applicable.'
                     : kind === 'employees'
-                      ? 'Enter an employee code and full name. Existing employee codes update the matching record, and blank optional fields keep their saved values. Use existing organization and skill names. To link Microsoft sign-in, enter the company sign-in email and Entra Object ID you verified in Microsoft Entra.'
+                      ? 'Enter an employee code and full name. Existing employee codes update the matching record, and blank optional fields keep their saved values. Review new organization placements in the preview. Primary Skill must match a published skill. To link Microsoft sign-in, enter the company sign-in email and Entra Object ID you verified in Microsoft Entra.'
                       : 'Import approved history using the employee code and a unique record ID from the source system.'}
                 </p>
                 <div
@@ -267,6 +290,33 @@ export function ExcelBulkActions({
                           ? employeeSummary(preview, false)
                           : `${preview.changed} ${preview.changed === 1 ? 'row' : 'rows'} to import. ${preview.duplicates} duplicates will be skipped.`}
                     </p>
+                    {Boolean(preview.employeeUpdates?.length) && (
+                      <details open>
+                        <summary>Employees to update ({preview.employeeUpdates?.length})</summary>
+                        <ul>
+                          {preview.employeeUpdates?.map(employee => (
+                            <li key={employee.row}>
+                              Row {employee.row} · {employee.employeeCode} · {employee.name}
+                              {!employee.active && ' (inactive)'} · {employee.changedFields}
+                            </li>
+                          ))}
+                        </ul>
+                      </details>
+                    )}
+                    {Boolean(preview.organizationChanges?.length) && (
+                      <details open>
+                        <summary>
+                          New organization placements ({preview.organizationChanges?.length})
+                        </summary>
+                        <ul>
+                          {preview.organizationChanges?.map(item => (
+                            <li key={item.kind + ':' + item.path}>
+                              {organizationTypes[item.kind]} · {item.path}
+                            </li>
+                          ))}
+                        </ul>
+                      </details>
+                    )}
                     {Boolean(preview.examples?.length) && (
                       <details open={kind === 'employees' || undefined}>
                         <summary>Preview rows (up to 20)</summary>

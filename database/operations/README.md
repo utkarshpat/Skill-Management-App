@@ -62,6 +62,12 @@ code, company sign-in UPN and Object ID against the company directory. Select
 the signed-in administrator's tenant, rejects identity conflicts and records
 changes in one audited transaction. The workbook requires no Graph app credentials.
 
+Migration 130 adds missing delivery units, portfolios, accounts/clients and
+projects to the employee import preview. Review the full paths before confirming.
+The import creates these placements with the employee changes in the same
+transaction. Inactive placements require review in Organization. Manager codes
+and published skills still use the existing roster and catalogue rules.
+
 Run the identity linking job with a trusted normalized JSON roster containing an array of
 employees with string `employeeCode` and `workEmail` fields. Work email must be the Microsoft UPN.
 The roster must refer to existing profiles in the selected workspace. The job updates identity

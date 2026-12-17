@@ -501,6 +501,15 @@ export function registerExcelBulkRoutes(app: Express, dependencies?: BulkDepende
         duplicates: number;
         unchanged?: number;
         identityBindings?: number;
+        organizationCreated?: number;
+        organizationChanges?: { kind: string; path: string }[];
+        employeeUpdates?: {
+          row: number;
+          employeeCode: string;
+          name: string;
+          active: boolean;
+          changedFields: string;
+        }[];
         examples?: { row: number; section: string; label: string }[];
       }>(
         actor,

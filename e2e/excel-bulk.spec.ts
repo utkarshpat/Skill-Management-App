@@ -16,6 +16,16 @@ test('People & Access previews employee additions and updates before confirming 
         unchanged: 1,
         duplicates: 0,
         identityBindings: 1,
+        employeeUpdates: [
+          {
+            row: 2,
+            employeeCode: '0071',
+            name: 'Aditi Rao',
+            active: false,
+            changedFields: 'Work email',
+          },
+        ],
+        organizationChanges: [{ kind: 'TEAM', path: 'UK → NHS SBS → NHS SBS IT → New Project' }],
         preview: 'employees-receipt',
         examples: [
           { row: 2, section: 'Employees', label: 'Update · 0071 — Aditi Rao · UK → NHS SBS IT' },
@@ -29,7 +39,14 @@ test('People & Access previews employee additions and updates before confirming 
     expect(route.request().headers()['x-workbook-preview']).toBe('employees-receipt');
     imported++;
     return route.fulfill({
-      json: { changed: 2, added: 1, updated: 1, unchanged: 1, duplicates: 0 },
+      json: {
+        changed: 2,
+        added: 1,
+        updated: 1,
+        unchanged: 1,
+        duplicates: 0,
+        organizationCreated: 1,
+      },
     });
   });
   await page.goto('/access?view=people');
@@ -44,11 +61,16 @@ test('People & Access previews employee additions and updates before confirming 
   await expect(dialog.getByRole('button', { name: 'Confirm import' })).toHaveCount(0);
   await dialog.getByRole('button', { name: 'Preview import' }).click();
   await expect(dialog.getByText('1 to add · 1 to update · 1 unchanged')).toBeVisible();
+  await expect(dialog.getByText('Employees to update (1)')).toBeVisible();
+  await expect(dialog.getByText('Row 2 · 0071 · Aditi Rao (inactive) · Work email')).toBeVisible();
+  await expect(dialog.getByText('New organization placements (1)')).toBeVisible();
+  await expect(dialog.getByText('Project · UK → NHS SBS → NHS SBS IT → New Project')).toBeVisible();
   await expect(dialog.getByText(/Update · 0071 — Aditi Rao/)).toBeVisible();
   await expect(dialog.getByText(/Review the employee and Object ID mappings/)).toBeVisible();
   expect(imported).toBe(0);
   await dialog.getByRole('button', { name: 'Confirm import and link sign-in' }).click();
   await expect(dialog.getByText('1 added · 1 updated · 1 unchanged')).toBeVisible();
+  await expect(dialog.getByText('1 organization placement created.')).toBeVisible();
   expect(imported).toBe(1);
 });
 
