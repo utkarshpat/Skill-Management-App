@@ -142,7 +142,8 @@ export function AccessAdmin({
   const [params, setParams] = useSearchParams();
   const tab = currentView(params);
   const compactPeople = !personalTitle && tab === 'people';
-  const summaryRead = !personalTitle && (tab === 'people' || tab === 'profiles' || tab === 'audit');
+  const summaryRead =
+    !personalTitle && ['people', 'profiles', 'audit', 'organization'].includes(tab);
   const linkedPerson = params.get('person');
   const initialPersonId =
     linkedPerson && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(linkedPerson)

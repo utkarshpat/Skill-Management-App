@@ -16,7 +16,7 @@ test('database setup rejects missing or non-Azure targets and enforces TLS', () 
   assert.equal(config.options?.trustServerCertificate, false);
   assert.equal(config.authentication?.type, 'token-credential');
   assert.equal(config.pool?.min, 0);
-  assert.equal(config.pool?.max, 2);
+  assert.equal(config.pool?.max, 8);
   assert.equal(config.pool?.idleTimeoutMillis, 60_000);
   assert.equal(config.validateConnection, 'socket');
 });
@@ -27,7 +27,7 @@ test('SQL idle retention is bounded and configurable without changing pool capac
     const config = databaseConfig({ ...env, AZURE_SQL_POOL_IDLE_TIMEOUT_MS: value });
     assert.equal(config.pool?.idleTimeoutMillis, Number(value));
     assert.equal(config.pool?.min, 0);
-    assert.equal(config.pool?.max, 2);
+    assert.equal(config.pool?.max, 8);
     assert.equal(config.validateConnection, 'socket');
   }
   assert.equal(

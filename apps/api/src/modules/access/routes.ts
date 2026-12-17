@@ -29,13 +29,15 @@ export function registerRoutes(
   demo?: DevelopmentSessions,
 ) {
   const compactRead = (req: import('express').Request) =>
-    req.method === 'GET' &&
-    ((req.path === '/' && req.query.summary === '1') ||
-      req.path === '/organization' ||
-      req.path === '/directory' ||
-      req.path === '/primary-capabilities' ||
-      req.path.startsWith('/people/') ||
-      req.path.startsWith('/effective/'));
+    (req.method === 'POST' &&
+      (req.path === '/organization' || req.path === '/organization/preview')) ||
+    (req.method === 'GET' &&
+      ((req.path === '/' && req.query.summary === '1') ||
+        req.path === '/organization' ||
+        req.path === '/directory' ||
+        req.path === '/primary-capabilities' ||
+        req.path.startsWith('/people/') ||
+        req.path.startsWith('/effective/')));
   async function effectiveHandler(req: import('express').Request, res: import('express').Response) {
     try {
       const access = res.locals.demoPersonId ? store! : dependencies!.access!;
@@ -166,7 +168,7 @@ export function registerRoutes(
       const state = res.locals.accessState;
       await recheckAccessChange(state, res.locals.demoPersonId, req.body);
       await validatePrimaryCapabilityChange(store!, state, res.locals.demoPersonId, req.body);
-      await store!.save(res.locals.demoPersonId, req.body);
+      await store!.save(res.locals.demoPersonId, req.body, state);
       res.json({ saved: true });
     } catch (error) {
       if (error instanceof AccessError) {
@@ -322,7 +324,7 @@ export function registerRoutes(
           req.body,
         );
       }
-      await dependencies!.access!.save(res.locals.accessPerson.id, req.body);
+      await dependencies!.access!.save(res.locals.accessPerson.id, req.body, state);
       res.json({ saved: true });
     } catch (error) {
       if (error instanceof AccessError) {

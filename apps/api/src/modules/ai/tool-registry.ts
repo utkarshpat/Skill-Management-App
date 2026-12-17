@@ -5,7 +5,7 @@ import {
   peopleSearchQuery,
   type BusinessStore,
 } from '../business/index.js';
-import { readActorAccess } from '../access/index.js';
+import { readActorAccess, readReviewAccess } from '../access/index.js';
 import { AccessError } from '../../shared/errors.js';
 
 import {
@@ -371,7 +371,7 @@ export class ToolRegistry {
             if (view === 'mine' && result.records.some(record => record.personId !== person.id))
               throw new AccessError(403, 'Personal certification scope changed.');
             if (view === 'queue') {
-              const fresh = await this.access.snapshot({ includeAudit: false });
+              const fresh = await readReviewAccess(this.access, person.id);
               const reviewer = fresh.people.find(item => item.id === person.id && item.active);
               if (
                 !reviewer ||
@@ -1460,7 +1460,7 @@ export class ToolRegistry {
               503,
               'Full-team analytics are unavailable. Refresh team capability and retry.',
             );
-          const after = await this.access.snapshot({ includeAudit: false });
+          const after = await readReviewAccess(this.access, person.id);
           if (after.revision !== state.revision)
             throw new AccessError(409, 'Team assignments changed. Ask again for current results.');
           const names = new Map(after.people.map(p => [p.id.toLowerCase(), p.displayName]));
@@ -1642,10 +1642,11 @@ export class ToolRegistry {
 
     const validated = tool?.validate ? tool.validate(args) : {};
 
-    const check = async () => {
+    const check = async (includeRoster = false) => {
       signal.throwIfAborted();
 
-      const state = await (['permission_design_options', 'workspace_summary'].includes(name)
+      const state = await (includeRoster &&
+        ['permission_design_options', 'workspace_summary'].includes(name)
           ? this.access.snapshot({ includeAudit: false })
           : readActorAccess(this.access, actorId)),
         person = state.people.find(item => item.id === actorId);
@@ -1656,7 +1657,7 @@ export class ToolRegistry {
       return { state, person, signal, args: validated };
     };
 
-    const context = await check();
+    const context = await check(true);
 
     const data = await tool!.read(context);
     const internalData = data as Record<string, unknown>,

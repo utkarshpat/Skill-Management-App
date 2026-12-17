@@ -1,5 +1,5 @@
 import { verifyRequestIdentity } from '../../shared/request-identity.js';
-import { readActorAccess, templateFeatureAvailable } from '../access/index.js';
+import { readActorAccess, readReviewAccess, templateFeatureAvailable } from '../access/index.js';
 import { raw, type Express } from 'express';
 import { uploadChunk } from './upload-chunks.js';
 import { streamPrivateFile } from '../../shared/private-file-response.js';
@@ -353,7 +353,11 @@ export function registerClaimsRoutes(
             change.id,
             1,
           );
-          const after = await access!.snapshot({ includeAudit: false }),
+          const after = await readReviewAccess(
+              access!,
+              res.locals.claimActor,
+              detail.claim.personId,
+            ),
             actor = after.people.find(
               person => person.id === res.locals.claimActor && person.active,
             );
@@ -432,7 +436,7 @@ export function registerClaimsRoutes(
       if (!dependencies?.claims?.reviewDetail)
         throw new AccessError(503, 'Approval history is not configured.');
       const data = await dependencies.claims.reviewDetail(res.locals.claimActor, id, page),
-        after = await access!.snapshot({ includeAudit: false }),
+        after = await readReviewAccess(access!, res.locals.claimActor, data.claim.personId),
         person = after.people.find(p => p.id === res.locals.claimActor && p.active);
       if (!person || !canReviewAssigned(after, person) || !can(after, person, 'profile.view', true))
         throw new AccessError(403, 'Approval access changed.');

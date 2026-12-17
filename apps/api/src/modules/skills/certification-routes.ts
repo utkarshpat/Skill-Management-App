@@ -9,6 +9,7 @@ import {
   canUseCertificationRecommendations,
   effectiveAccess,
   readActorAccess,
+  readReviewAccess,
   type AccessStore,
   type LocalAccessState,
   type LocalPerson,
@@ -52,7 +53,7 @@ export function registerCertificationRoutes(
     const state = actorId
         ? actorOnly
           ? await readActorAccess(deps?.access ?? store, actorId)
-          : await (deps?.access ?? store)?.snapshot({ includeAudit: false })
+          : await readReviewAccess((deps?.access ?? store)!, actorId)
         : undefined,
       actor = state?.people.find(p => p.id === actorId && p.active);
     if (

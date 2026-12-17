@@ -51,6 +51,9 @@ const migrations = [
   [128, '128_employee_excel_identity.sql'],
   [129, '129_employee_excel_upsert.sql'],
   [130, '130_employee_excel_organization.sql'],
+  [131, '131_access_projection_performance.sql'],
+  [132, '132_parallel_workspace_reads.sql'],
+  [133, '133_analytics_read_performance.sql'],
 ];
 const literal = value => "N'" + value.replaceAll("'", "''") + "'";
 export function transactionMigration(
@@ -171,6 +174,9 @@ complete, run 04_091_search_people_administration.sql first.
 41. Apply 41_128_employee_excel_identity.sql after 127 before using Entra Object IDs in employee workbooks.
 42. Apply 42_129_employee_excel_upsert.sql after 128 before updating existing employees through workbooks.
 43. Apply 43_130_employee_excel_organization.sql after 129 before creating organization placements through employee workbooks.
+44. Apply 44_131_access_projection_performance.sql after 130 to optimize access administration and reporting lookups.
+45. Apply 45_132_parallel_workspace_reads.sql after 131 to permit concurrent read-only workspace transactions.
+46. Apply 46_133_analytics_read_performance.sql after 132 to optimize scoped analytics and hierarchy reads.
 40. Deploy the matching application ZIP, restore traffic and verify SSO, scoped totals/export,
    module audiences, request topic/recipient discovery, assigned-manager review and People & Access search.
 

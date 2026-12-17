@@ -5,7 +5,12 @@ import { mkdir, readFile, rename, writeFile, rm } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import type { Grant } from './domain/authorization.js';
 import { permissionCatalogue, type PermissionCode } from './access-catalogue.js';
-import { effectiveAccess, isAssignable, hasResolvedDirectReports } from './effective-access.js';
+import {
+  effectiveAccess,
+  isAssignable,
+  hasResolvedDirectReports,
+  resolvedDirectReportManagers,
+} from './effective-access.js';
 import { employmentDetails, type EmploymentDetails } from './employment.js';
 import type { AuditQuery, AuditPage } from './audit.js';
 import {
@@ -68,6 +73,8 @@ export interface AccessStore {
     includeAudit?: boolean;
     auditPersonId?: string;
   }): LocalAccessState | Promise<LocalAccessState>;
+  // Internal relationship checks only. Never use a partial roster for administration.
+  reviewSnapshot?(actorId: string, subjectId?: string): Promise<LocalAccessState>;
   actorSnapshot?(
     actorId: string,
     options?: { includeAudit?: boolean },
@@ -83,7 +90,7 @@ export interface AccessStore {
     query: { search: string; page: number; id?: string },
   ): Promise<PrimaryCapabilityPage>;
   person(id: string): LocalPerson | undefined | Promise<LocalPerson | undefined>;
-  save(actorId: string, input: unknown): Promise<LocalAccessState>;
+  save(actorId: string, input: unknown, requestState?: LocalAccessState): Promise<LocalAccessState>;
 }
 const accountId = 'local-demo-workspace';
 const codes = new Set<string>(permissionCatalogue.map(item => item[0]));
@@ -404,9 +411,10 @@ export class LocalAccessStore {
           throw new AccessError(400, 'Local people limit reached.');
         state.people = [...state.people.filter(person => person.id !== id), person];
       } else throw new AccessError(400, 'Unknown change type.');
-      if (state.reporting)
-        for (const person of state.people)
-          person.hasDirectReports = hasResolvedDirectReports(state, person);
+      if (state.reporting) {
+        const managers = resolvedDirectReportManagers(state);
+        for (const person of state.people) person.hasDirectReports = managers.has(person.id);
+      }
       if (
         !state.people.some(
           person => can(state, person, 'permissions.manage') && can(state, person, 'users.manage'),

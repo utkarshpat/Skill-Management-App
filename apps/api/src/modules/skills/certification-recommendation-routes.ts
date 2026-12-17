@@ -8,6 +8,7 @@ import {
   canUseCertificationRecommendations,
   effectiveAccess,
   readActorAccess,
+  readReviewAccess,
   type AccessStore,
 } from '../access/index.js';
 import {
@@ -124,7 +125,7 @@ export function registerCertificationRecommendationRoutes(
         );
       } else if (req.method === 'POST' && path === '/send') {
         const input = certificationRecommendationInput(req.body);
-        state = await (deps?.access ?? store)!.snapshot({ includeAudit: false });
+        state = await readReviewAccess((deps?.access ?? store)!, actor.id, input.personId);
         actor = state.people.find((person: LocalPerson) => person.id === actor.id && person.active);
         if (!actor) throw new AccessError(403, 'Recommendation access changed.');
         if (!canRecommendCertification(state, actor, input.personId))

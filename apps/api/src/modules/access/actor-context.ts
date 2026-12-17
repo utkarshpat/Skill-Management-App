@@ -1,6 +1,12 @@
 import type { AccessStore, LocalAccessState } from './local-access-store.js';
 // Fresh, server-selected actor context, never a cache or reusable authorization token.
-// Exact claim decisions and administration keep the full relationship snapshot.
+// Exact checks need reporting edges. Stores without a targeted read use the full snapshot.
+export async function readReviewAccess(store: AccessStore, actorId: string, subjectId?: string) {
+  return store.reviewSnapshot
+    ? store.reviewSnapshot(actorId, subjectId)
+    : store.snapshot({ includeAudit: false });
+}
+
 export function readActorAccess(
   store: AccessStore,
   actorId: string,

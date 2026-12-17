@@ -1,6 +1,6 @@
 {
   "version": "2026-11-20",
-  "revision": "25b61daee82fd1b5",
+  "revision": "1b50bbf57c4f64fb",
   "basis": "Repository source and migrations; not live introspection",
   "schema": {
     "migrations": [
@@ -132,7 +132,10 @@
       "127_domain_analytics_catalogue_filters.sql",
       "128_employee_excel_identity.sql",
       "129_employee_excel_upsert.sql",
-      "130_employee_excel_organization.sql"
+      "130_employee_excel_organization.sql",
+      "131_access_projection_performance.sql",
+      "132_parallel_workspace_reads.sql",
+      "133_analytics_read_performance.sql"
     ],
     "tables": {
       "SchemaMigration": {
@@ -2165,7 +2168,19 @@
             "source": "006_department_membership.sql"
           }
         ],
-        "indexes": [],
+        "indexes": [
+          {
+            "name": "IX_AccessOrgAssignment_Manager",
+            "unique": false,
+            "columns": [
+              "account_id",
+              "manager_id",
+              "person_id"
+            ],
+            "filter": "",
+            "source": "131_access_projection_performance.sql"
+          }
+        ],
         "domain": "Access & organization"
       },
       "SkillCatalogue": {
@@ -8664,8 +8679,8 @@
     {
       "name": "ReadAccessWorkspace",
       "kind": "PROCEDURE",
-      "signature": "@account_id uniqueidentifier,@include_audit bit=1,@audit_person_id uniqueidentifier=NULL",
-      "source": "database/migrations/060_business_operations.sql"
+      "signature": "@account_id uniqueidentifier,@include_audit bit=1,@audit_person_id uniqueidentifier=NULL,\n @review_actor uniqueidentifier=NULL,@review_subject uniqueidentifier=NULL",
+      "source": "database/migrations/131_access_projection_performance.sql"
     },
     {
       "name": "SaveAccessChange",
@@ -8683,7 +8698,7 @@
       "name": "ReadOrganization",
       "kind": "PROCEDURE",
       "signature": "@account_id uniqueidentifier",
-      "source": "database/migrations/006_department_membership.sql"
+      "source": "database/migrations/132_parallel_workspace_reads.sql"
     },
     {
       "name": "SaveOrganizationChange",
@@ -8695,7 +8710,7 @@
       "name": "ReadSkillCatalogue",
       "kind": "PROCEDURE",
       "signature": "@account_id uniqueidentifier,@actor_id uniqueidentifier,\n @query nvarchar(100)=N'',@status varchar(20)='',@page int=1,@skill_type varchar(12)=''",
-      "source": "database/migrations/124_functional_skills.sql"
+      "source": "database/migrations/132_parallel_workspace_reads.sql"
     },
     {
       "name": "SaveSkillCatalogue",
@@ -8707,13 +8722,13 @@
       "name": "ReadOwnSkillClaims",
       "kind": "PROCEDURE",
       "signature": "@account_id uniqueidentifier,@actor_id uniqueidentifier,@page int=1",
-      "source": "database/migrations/071_linked_capability_submissions.sql"
+      "source": "database/migrations/132_parallel_workspace_reads.sql"
     },
     {
       "name": "ReadClaimSkills",
       "kind": "PROCEDURE",
       "signature": "@account_id uniqueidentifier,@actor_id uniqueidentifier,@query nvarchar(100)=N'',@page int=1,@category nvarchar(80)=N'',@page_size int=25,@skill_type varchar(12)=''",
-      "source": "database/migrations/124_functional_skills.sql"
+      "source": "database/migrations/132_parallel_workspace_reads.sql"
     },
     {
       "name": "SaveOwnSkillClaim",
@@ -8737,7 +8752,7 @@
       "name": "ReadAssignedSkillReviews",
       "kind": "PROCEDURE",
       "signature": "@account_id uniqueidentifier,@actor_id uniqueidentifier,@page int=1",
-      "source": "database/migrations/010_skill_claim_reviews.sql"
+      "source": "database/migrations/132_parallel_workspace_reads.sql"
     },
     {
       "name": "ReadSkillClaimNotifications",
@@ -8755,7 +8770,7 @@
       "name": "ReadOwnLearningPlans",
       "kind": "PROCEDURE",
       "signature": "@account_id uniqueidentifier,@actor_id uniqueidentifier",
-      "source": "database/migrations/121_template_feature_access.sql"
+      "source": "database/migrations/132_parallel_workspace_reads.sql"
     },
     {
       "name": "ChangeOwnLearningPlan",
@@ -8791,25 +8806,25 @@
       "name": "ReadWorkflowList",
       "kind": "PROCEDURE",
       "signature": "@account_id uniqueidentifier,@actor_id uniqueidentifier,@page int=1,@inbox bit=0,\n @query nvarchar(80)=N'',@kind varchar(8)='',@status varchar(20)='',@priority varchar(6)='',@category varchar(24)=''",
-      "source": "database/migrations/090_workflow_topic_recipients.sql"
+      "source": "database/migrations/132_parallel_workspace_reads.sql"
     },
     {
       "name": "ReadOwnSkillSummary",
       "kind": "PROCEDURE",
       "signature": "@account_id uniqueidentifier,@actor_id uniqueidentifier",
-      "source": "database/migrations/041_dashboard_top_skills.sql"
+      "source": "database/migrations/132_parallel_workspace_reads.sql"
     },
     {
       "name": "ReadDirectReportCapability",
       "kind": "PROCEDURE",
       "signature": "@account_id uniqueidentifier,@actor_id uniqueidentifier,@query nvarchar(100)=N'',@page int=1,@person_id uniqueidentifier=NULL",
-      "source": "database/migrations/101_direct_report_certification_analytics.sql"
+      "source": "database/migrations/132_parallel_workspace_reads.sql"
     },
     {
       "name": "ReadSkillReviewWorkbench",
       "kind": "PROCEDURE",
       "signature": "@account_id uniqueidentifier,@actor_id uniqueidentifier,@page int=1,@query nvarchar(100)=N'',@category nvarchar(80)=N'',\n @status varchar(20)='SUBMITTED',@person_id uniqueidentifier=NULL,@claim_id uniqueidentifier=NULL,@history_page int=1",
-      "source": "database/migrations/071_linked_capability_submissions.sql"
+      "source": "database/migrations/132_parallel_workspace_reads.sql"
     },
     {
       "name": "AccessReportingValid",
@@ -8845,19 +8860,19 @@
       "name": "ReadOwnOrganization",
       "kind": "PROCEDURE",
       "signature": "@account_id uniqueidentifier,@actor_id uniqueidentifier",
-      "source": "database/migrations/088_organization_portfolio.sql"
+      "source": "database/migrations/132_parallel_workspace_reads.sql"
     },
     {
       "name": "ReadOwnGrowthClaims",
       "kind": "PROCEDURE",
       "signature": "@account_id uniqueidentifier,@actor_id uniqueidentifier",
-      "source": "database/migrations/121_template_feature_access.sql"
+      "source": "database/migrations/132_parallel_workspace_reads.sql"
     },
     {
       "name": "ReadActorAccessContext",
       "kind": "PROCEDURE",
       "signature": "@account_id uniqueidentifier,@actor_id uniqueidentifier,@include_notifications bit=0",
-      "source": "database/migrations/108_issuer_scoped_capability_leads.sql"
+      "source": "database/migrations/131_access_projection_performance.sql"
     },
     {
       "name": "ReadAccessAuditPage",
@@ -8995,7 +9010,7 @@
       "name": "BusinessProjection",
       "kind": "FUNCTION",
       "signature": "(@account uniqueidentifier,@actor uniqueidentifier) RETURNS nvarchar(max)",
-      "source": "database/migrations/122_employee_default_permissions.sql"
+      "source": "database/migrations/131_access_projection_performance.sql"
     },
     {
       "name": "BusinessContext",
@@ -9007,7 +9022,7 @@
       "name": "BusinessAdministration",
       "kind": "PROCEDURE",
       "signature": "@account_id uniqueidentifier,@actor_id uniqueidentifier,@person_id uniqueidentifier=NULL",
-      "source": "database/migrations/122_employee_default_permissions.sql"
+      "source": "database/migrations/131_access_projection_performance.sql"
     },
     {
       "name": "SaveBusinessChange",
@@ -9145,7 +9160,7 @@
       "name": "ReadCatalogueCertifications",
       "kind": "PROCEDURE",
       "signature": "@account_id uniqueidentifier,@actor_id uniqueidentifier,@query nvarchar(100)=N'',@page int=1",
-      "source": "database/migrations/086_catalogue_forms_shared_criteria.sql"
+      "source": "database/migrations/132_parallel_workspace_reads.sql"
     },
     {
       "name": "SaveCatalogueMaster",
@@ -9162,8 +9177,8 @@
     {
       "name": "BusinessHierarchy",
       "kind": "FUNCTION",
-      "signature": "(@account uniqueidentifier,@actor uniqueidentifier) RETURNS TABLE",
-      "source": "database/migrations/089_portfolio_business_scopes.sql"
+      "signature": "(@account uniqueidentifier,@actor uniqueidentifier)\nRETURNS TABLE",
+      "source": "database/migrations/133_analytics_read_performance.sql"
     },
     {
       "name": "WorkflowTopicCan",
@@ -9398,6 +9413,24 @@
       "kind": "PROCEDURE",
       "signature": "@account_id uniqueidentifier,@actor_id uniqueidentifier,@payload nvarchar(max)",
       "source": "database/migrations/125_domain_experience.sql"
+    },
+    {
+      "name": "AccessHasValidDirectReports",
+      "kind": "FUNCTION",
+      "signature": "(@account uniqueidentifier,@person uniqueidentifier)\nRETURNS bit",
+      "source": "database/migrations/131_access_projection_performance.sql"
+    },
+    {
+      "name": "ValidWorkspaceManagers",
+      "kind": "FUNCTION",
+      "signature": "(@account uniqueidentifier)\nRETURNS TABLE",
+      "source": "database/migrations/131_access_projection_performance.sql"
+    },
+    {
+      "name": "AccessAdminCandidates",
+      "kind": "FUNCTION",
+      "signature": "(@account uniqueidentifier) RETURNS TABLE",
+      "source": "database/migrations/131_access_projection_performance.sql"
     }
   ],
   "groups": {

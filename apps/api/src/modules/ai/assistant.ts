@@ -1,5 +1,5 @@
 import type { BusinessStore } from '../business/index.js';
-import { readActorAccess } from '../access/index.js';
+import { readActorAccess, readReviewAccess } from '../access/index.js';
 import { completeWithinBudget, MemoryAiBudget, type AiBudget } from './budget.js';
 import { AccessError } from '../../shared/errors.js';
 import { templateFeatureAvailable } from '../access/index.js';
@@ -255,7 +255,7 @@ export class AssistantService {
       throw new AccessError(400, 'Choose a valid review assistance action.');
     const authorize = async (claim?: SkillClaim) => {
       const s = claim
-          ? await this.store.snapshot({ includeAudit: false })
+          ? await readReviewAccess(this.store, actor, claim.personId)
           : await readActorAccess(this.store, actor),
         p = s.people.find(p => p.id === actor);
       if (!p || !can(s, p, 'profile.view', true) || !canReviewAssigned(s, p))

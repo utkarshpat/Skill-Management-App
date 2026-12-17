@@ -82,7 +82,19 @@ export class SqlAccessStore implements AccessStore {
         .execute('dbo.ReadAccessWorkspace');
       const sets = result.recordsets as unknown as ResultSets;
       return this.decode(sets);
-    });
+    }, 'ReadAccessWorkspace');
+  }
+  async reviewSnapshot(actorId: string, subjectId?: string): Promise<LocalAccessState> {
+    return withRuntimeDatabase(async pool => {
+      const result = await pool
+        .request()
+        .input('account_id', sql.UniqueIdentifier, this.accountId)
+        .input('include_audit', sql.Bit, false)
+        .input('review_actor', sql.UniqueIdentifier, actorId)
+        .input('review_subject', sql.UniqueIdentifier, subjectId ?? null)
+        .execute('dbo.ReadAccessWorkspace');
+      return this.decode(result.recordsets as unknown as ResultSets);
+    }, 'ReadAccessWorkspace');
   }
   private decode(sets: ResultSets, actorOnly = false): LocalAccessState {
     const assignment = (row: PermissionRow): Assignment => ({
@@ -348,9 +360,9 @@ export class SqlAccessStore implements AccessStore {
       return result.recordset[0]?.id?.toLowerCase() as string | undefined;
     }, 'ResolveAccessIdentity');
   }
-  async save(actorId: string, input: unknown) {
+  async save(actorId: string, input: unknown, requestState?: LocalAccessState) {
     // Reuse the validated permission model, then recheck authority/revision inside the SQL transaction.
-    const current = await this.snapshot({ includeAudit: false });
+    const current = requestState ?? (await this.snapshot({ includeAudit: false }));
     const candidate = await LocalAccessStore.fromState(current).save(actorId, input);
     await validatePrimaryCapabilityChange(this, current, actorId, input);
     const event = candidate.audit.at(-1)!;

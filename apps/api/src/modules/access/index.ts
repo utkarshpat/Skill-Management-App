@@ -20,7 +20,7 @@ export {
   effectiveClaimReview,
   actionRegistry,
 } from './effective-access.js';
-export { readActorAccess } from './actor-context.js';
+export { readActorAccess, readReviewAccess } from './actor-context.js';
 export {
   employeePermissionOptions,
   requiredEmployeePermission,

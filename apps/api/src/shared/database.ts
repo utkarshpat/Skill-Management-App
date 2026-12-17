@@ -42,7 +42,8 @@ export function databaseConfig(env: NodeJS.ProcessEnv): sql.config {
   )
     throw new Error('AZURE_SQL_POOL_IDLE_TIMEOUT_MS must be an integer from 1000 to 300000.');
   const poolSetting = env.AZURE_SQL_POOL_MAX?.trim();
-  const poolMax = poolSetting ? Number(poolSetting) : 2;
+  // Dashboard and notification requests issue independent reads concurrently.
+  const poolMax = poolSetting ? Number(poolSetting) : 8;
   if ((poolSetting && !/^\d+$/.test(poolSetting)) || poolMax < 1 || poolMax > 10)
     throw new Error('AZURE_SQL_POOL_MAX must be an integer from 1 to 10.');
   return {

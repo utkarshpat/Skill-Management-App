@@ -38,6 +38,7 @@ interface State {
   nodes: OrgNode[];
   assignments: Assignment[];
   people: Person[];
+  roleNames?: Record<string, string[]>;
 }
 const labels: Record<Kind, string> = {
   DELIVERY_UNIT: 'Delivery unit',
@@ -107,7 +108,18 @@ export function OrganizationSetup({
     read(controller.signal)
       .then(result => {
         if (controller.signal.aborted) return;
-        setExpanded(new Set(result.nodes.map(node => node.id)));
+        setExpanded(
+          new Set(
+            result.nodes
+              .filter(
+                node =>
+                  result.people.length <= 500 ||
+                  node.kind === 'DELIVERY_UNIT' ||
+                  node.kind === 'PORTFOLIO',
+              )
+              .map(node => node.id),
+          ),
+        );
         if (initialPersonId) {
           if (!result.people.some(person => person.id === initialPersonId))
             throw Error('This person is unavailable in current organization administration.');
@@ -247,6 +259,9 @@ export function OrganizationSetup({
   const peopleById = new Map(state.people.map(person => [person.id, person]));
   const assignedPeople = new Map<string, string[]>();
   const placedPeople = new Set<string>();
+  const reportsByManager = new Map<string, Person[]>();
+  const managersByPerson = new Map<string, string[]>();
+  const firstAssignmentByPerson = new Map<string, Assignment>();
   const matchingPeople = new Set(
     state.people
       .filter(person =>
@@ -266,6 +281,17 @@ export function OrganizationSetup({
     if (node.name.toLowerCase().includes(query)) includeAncestors(node.id);
   }
   for (const assignment of state.assignments) {
+    if (!firstAssignmentByPerson.has(assignment.personId))
+      firstAssignmentByPerson.set(assignment.personId, assignment);
+    const report = peopleById.get(assignment.personId);
+    if (assignment.managerId && report) {
+      const reports = reportsByManager.get(assignment.managerId) ?? [];
+      reports.push(report);
+      reportsByManager.set(assignment.managerId, reports);
+      const managers = managersByPerson.get(report.id) ?? [];
+      managers.push(assignment.managerId);
+      managersByPerson.set(report.id, managers);
+    }
     const id = assignment.teamId || assignment.departmentId;
     if (!id || !peopleById.has(assignment.personId)) continue;
     placedPeople.add(assignment.personId);
@@ -290,25 +316,23 @@ export function OrganizationSetup({
   const activePeople = state.people.filter(person => person.active);
   const direct = state.assignments
     .filter(item => item.teamId === selected || item.departmentId === selected)
-    .map(item => state.people.find(person => person.id === item.personId))
+    .map(item => peopleById.get(item.personId))
     .filter((person): person is Person => Boolean(person));
   const descendants = (id: string): number =>
     state.nodes
       .filter(node => node.parentId === id && node.active)
       .reduce((count, node) => count + 1 + descendants(node.id), 0);
-  const reports = (id: string) =>
-    state.assignments
-      .filter(item => item.managerId === id)
-      .map(item => state.people.find(person => person.id === item.personId))
-      .filter((person): person is Person => Boolean(person));
-  const personMatches = (person: Person, seen = new Set<string>()): boolean => {
-    if (seen.has(person.id)) return false;
-    seen.add(person.id);
-    return (
-      `${person.displayName} ${person.employeeCode}`.toLowerCase().includes(query) ||
-      reports(person.id).some(child => personMatches(child, new Set(seen)))
-    );
-  };
+  const reports = (id: string) => reportsByManager.get(id) ?? [];
+  const matchingReportingPeople = new Set(matchingPeople);
+  const pendingMatches = [...matchingPeople];
+  for (let index = 0; index < pendingMatches.length; index++) {
+    for (const manager of managersByPerson.get(pendingMatches[index]) ?? []) {
+      if (!peopleById.has(manager) || matchingReportingPeople.has(manager)) continue;
+      matchingReportingPeople.add(manager);
+      pendingMatches.push(manager);
+    }
+  }
+  const personMatches = (person: Person) => matchingReportingPeople.has(person.id);
   const graphItems: TreeItem[] =
     mode === 'organization'
       ? visible.filter(matches).map(node => ({
@@ -333,7 +357,7 @@ export function OrganizationSetup({
           .map(person => ({
             id: person.id,
             label: person.displayName,
-            detail: roleNames[person.id]?.join(', ') || person.employeeCode,
+            detail: (state.roleNames ?? roleNames)[person.id]?.join(', ') || person.employeeCode,
             person: true,
             children:
               !query && !expanded.has(person.id)
@@ -350,7 +374,7 @@ export function OrganizationSetup({
       graphItems.push({
         id: person.id,
         label: person.displayName,
-        detail: roleNames[person.id]?.join(', ') || person.employeeCode,
+        detail: (state.roleNames ?? roleNames)[person.id]?.join(', ') || person.employeeCode,
         person: true,
         children: [],
       });
@@ -364,7 +388,7 @@ export function OrganizationSetup({
           ...unplacedMatches,
         ]
       : state.people
-          .filter(person => !state.assignments.find(item => item.personId === person.id)?.managerId)
+          .filter(person => !firstAssignmentByPerson.get(person.id)?.managerId)
           .filter(person => personMatches(person))
           .map(person => person.id);
   const selectGraph = (id: string) => {
@@ -439,9 +463,10 @@ export function OrganizationSetup({
                 aria-pressed={mode === 'reporting'}
                 onClick={() => {
                   setMode('reporting');
-                  setExpanded(
-                    current => new Set([...current, ...state.people.map(person => person.id)]),
-                  );
+                  if (state.people.length <= 500)
+                    setExpanded(
+                      current => new Set([...current, ...state.people.map(person => person.id)]),
+                    );
                 }}
               >
                 <GitBranch size={17} />

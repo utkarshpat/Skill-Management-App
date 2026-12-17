@@ -122,6 +122,15 @@ test('access adapter reconstructs role/override expiry, actor-only projections, 
     assert.equal(state.people[1].overrides.length, 0);
     assert.equal(state.audit[0].at, at.toISOString());
     assert.equal(state.reporting?.[0].managerId, account);
+    f.reply('dbo.ReadAccessWorkspace', ...sets);
+    const review = await store.reviewSnapshot(actor, id);
+    assert.deepEqual(review.reporting, state.reporting);
+    assert.deepEqual(f.calls.at(-1)?.inputs, {
+      account_id: account,
+      include_audit: false,
+      review_actor: actor,
+      review_subject: id,
+    });
     f.reply('dbo.ReadActorAccessContext', ...sets);
     assert.equal((await store.actorSnapshot(actor, { includeAudit: true })).reporting, undefined);
     assert.equal(f.calls.at(-1)?.inputs.include_notifications, true);
@@ -230,6 +239,15 @@ test('access writes validate candidate changes, use reviewed revisions and trans
     assert.equal(write.inputs.expected_revision, state.revision);
     assert.equal(write.inputs.is_new, true);
     assert.equal(JSON.parse(String(write.inputs.payload)).name, 'SQL Delivery Readers');
+    f.reply('dbo.SaveAccessChange');
+    assert.equal((await store.save(admin, change, state)).revision, state.revision + 1);
+    assert.equal(
+      f.calls.filter(c => c.procedure === 'dbo.ReadAccessWorkspace').length,
+      1,
+      'a fresh request snapshot should be reused without a duplicate workspace read',
+    );
+    f.reject('dbo.SaveAccessChange', { number: 51009 });
+    await assert.rejects(store.save(admin, change, state), { status: 409 });
     for (const [number, status] of [
       [51009, 409],
       [51003, 403],

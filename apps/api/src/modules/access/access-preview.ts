@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { AccessError, LocalAccessStore, type LocalAccessState } from './local-access-store.js';
-import { effectiveAccessSummary } from './effective-access.js';
+import { effectiveAccessSummary, resolvedDirectReportManagers } from './effective-access.js';
 
 // A revision-bound review receipt, never an authorization token. Save rechecks
 // validation/authority and SQL checks revision again inside its transaction.
@@ -13,10 +13,13 @@ export async function previewAccessChange(
   const { previewReceipt: _receipt, ...body } = input as Record<string, unknown>;
   const candidate = await LocalAccessStore.fromState(state).save(actorId, body);
   const event = candidate.audit.at(-1)!;
+  const previousPeople = new Map(state.people.map(person => [person.id, person]));
+  const previousManagers = resolvedDirectReportManagers(state);
+  const nextManagers = resolvedDirectReportManagers(candidate);
   const affected = candidate.people.filter(person =>
     body.kind === 'person'
       ? person.id === event.targetId ||
-        person.hasDirectReports !== state.people.find(old => old.id === person.id)?.hasDirectReports
+        person.hasDirectReports !== previousPeople.get(person.id)?.hasDirectReports
       : person.roleIds.includes(event.targetId),
   );
   const receipt = createHash('sha256')
@@ -31,10 +34,20 @@ export async function previewAccessChange(
       }),
     )
     .digest('hex');
+  const beforeContext = { ...state, reporting: undefined };
+  const afterContext = { ...candidate, reporting: undefined };
   const impacts = affected.map(person => {
-    const before = state.people.find(old => old.id === person.id);
-    const oldDecisions = before ? effectiveAccessSummary(state, before).decisions : [];
-    const after = effectiveAccessSummary(candidate, person);
+    const before = previousPeople.get(person.id);
+    const oldDecisions = before
+      ? effectiveAccessSummary(beforeContext, {
+          ...before,
+          hasDirectReports: previousManagers.has(before.id),
+        }).decisions
+      : [];
+    const after = effectiveAccessSummary(afterContext, {
+      ...person,
+      hasDirectReports: nextManagers.has(person.id),
+    });
     return {
       personId: person.id,
       displayName: person.displayName,

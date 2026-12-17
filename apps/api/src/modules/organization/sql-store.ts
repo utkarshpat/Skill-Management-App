@@ -48,7 +48,13 @@ export class SqlOrganizationStore implements OrganizationStore {
         sql.IRecordSet<OrgNode>,
         sql.IRecordSet<OrgAssignment>,
         sql.IRecordSet<OrgPerson>,
+        sql.IRecordSet<{ personId: string; roleName: string }>?,
       ];
+      const roleNames: Record<string, string[]> = {};
+      for (const row of sets[4] ?? []) {
+        const id = row.personId.toLowerCase();
+        (roleNames[id] ??= []).push(row.roleName);
+      }
       return {
         revision: sets[0][0].revision,
         nodes: sets[1].map(row => ({
@@ -63,6 +69,7 @@ export class SqlOrganizationStore implements OrganizationStore {
           managerId: row.managerId?.toLowerCase() ?? null,
         })),
         people: sets[3].map(row => ({ ...row, id: row.id.toLowerCase() })),
+        ...(sets[4] && { roleNames }),
       };
     });
   }

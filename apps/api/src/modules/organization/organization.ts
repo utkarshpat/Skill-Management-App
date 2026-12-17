@@ -45,6 +45,7 @@ export interface OrganizationState {
   nodes: OrgNode[];
   assignments: OrgAssignment[];
   people: OrgPerson[];
+  roleNames?: Record<string, string[]>;
 }
 export interface OrganizationStore {
   snapshot(): Promise<OrganizationState>;

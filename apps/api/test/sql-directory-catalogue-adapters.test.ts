@@ -41,12 +41,14 @@ test('organization adapter preserves null managers and parents, and rejects conf
         { personId: account.toUpperCase(), managerId: null, departmentId: id.toUpperCase() },
       ],
       [{ id: actor.toUpperCase(), displayName: 'Aditi Menon' }],
+      [{ personId: actor.toUpperCase(), roleName: 'Delivery Manager' }],
     );
     const data = await store.snapshot();
     assert.equal(data.nodes[0].parentId, null);
     assert.equal(data.nodes[1].parentId, id);
     assert.equal(data.assignments[1].managerId, null);
     assert.equal(data.people[0].id, actor);
+    assert.deepEqual(data.roleNames, { [actor]: ['Delivery Manager'] });
     const change = {
       revision: 3,
       kind: 'assignment',

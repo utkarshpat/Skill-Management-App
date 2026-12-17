@@ -163,6 +163,9 @@ if (command !== 'check' && command !== 'migrate') {
           [128, '128_employee_excel_identity.sql'],
           [129, '129_employee_excel_upsert.sql'],
           [130, '130_employee_excel_organization.sql'],
+          [131, '131_access_projection_performance.sql'],
+          [132, '132_parallel_workspace_reads.sql'],
+          [133, '133_analytics_read_performance.sql'],
         ] as const) {
           const transaction = new sql.Transaction(pool);
           await transaction.begin();

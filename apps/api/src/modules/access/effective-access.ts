@@ -77,28 +77,45 @@ const businessActions = new Set([
   'request.approve',
 ]);
 const accountId = 'local-demo-workspace';
-export function hasResolvedDirectReports(state: LocalAccessState, person: LocalPerson) {
-  if (!person.active) return false;
-  if (!state.reporting) return person.hasDirectReports === true;
+export function resolvedDirectReportManagers(state: LocalAccessState, targetId?: string) {
+  if (!state.reporting)
+    return new Set(state.people.filter(p => p.active && p.hasDirectReports).map(p => p.id));
+  const active = new Set(state.people.filter(p => p.active).map(p => p.id));
+  const assignments = new Map<string, string | null>();
+  const ambiguous = new Set<string>();
+  for (const edge of state.reporting) {
+    if (assignments.has(edge.personId)) ambiguous.add(edge.personId);
+    assignments.set(edge.personId, edge.managerId);
+  }
   const validChain = (id: string) => {
     const seen = new Set<string>();
     for (let depth = 0; depth <= 200; depth++) {
-      if (seen.has(id) || !state.people.some(p => p.id === id && p.active)) return false;
+      if (seen.has(id) || !active.has(id) || ambiguous.has(id)) return false;
       seen.add(id);
-      const edges = state.reporting!.filter(edge => edge.personId === id);
-      if (edges.length > 1) return false;
-      if (!edges[0]?.managerId) return true;
-      id = edges[0].managerId;
+      const manager = assignments.get(id);
+      if (!manager) return true;
+      id = manager;
     }
     return false;
   };
-  return (
-    validChain(person.id) &&
-    state.reporting.some(
-      edge =>
-        edge.managerId === person.id && edge.personId !== person.id && validChain(edge.personId),
+  const managers = new Set<string>();
+  for (const edge of state.reporting) {
+    const manager = edge.managerId;
+    if (
+      manager &&
+      (!targetId || manager === targetId) &&
+      manager !== edge.personId &&
+      !managers.has(manager) &&
+      validChain(edge.personId)
     )
-  );
+      managers.add(manager);
+  }
+  return managers;
+}
+export function hasResolvedDirectReports(state: LocalAccessState, person: LocalPerson) {
+  if (!person.active) return false;
+  if (!state.reporting) return person.hasDirectReports === true;
+  return resolvedDirectReportManagers(state, person.id).has(person.id);
 }
 interface EffectiveDecision {
   action: string;
