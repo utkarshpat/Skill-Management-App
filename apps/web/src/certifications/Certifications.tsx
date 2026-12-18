@@ -9,7 +9,7 @@ import { toast } from '../toast';
 import type { WorkspaceState } from '../Workspace';
 import {
   CapabilityComposer,
-  usePreloadCapabilityComposer,
+  preloadCapabilityComposer,
 } from '../capabilities/DeferredCapabilityDialogs';
 import { CapabilitySubmissions } from '../capabilities/CapabilitySubmissions';
 import { RelatedCapabilities } from '../capabilities/RelatedCapabilities';
@@ -42,7 +42,6 @@ export function Certifications({
   workspace?: WorkspaceState;
   actionsContainer?: HTMLDivElement | null;
 }) {
-  usePreloadCapabilityComposer();
   const [params, setParams] = useSearchParams();
   const recommendationsTab = params.get('tab') === 'recommendations';
   const [data, setData] = useState<CertificationPage>(),
@@ -187,7 +186,13 @@ export function Certifications({
           />
         )}
       {data?.canManage && (
-        <button className="admin-primary" disabled={loading} onClick={() => setCombined(true)}>
+        <button
+          className="admin-primary"
+          disabled={loading}
+          onPointerEnter={preloadCapabilityComposer}
+          onFocus={preloadCapabilityComposer}
+          onClick={() => setCombined(true)}
+        >
           <Plus size={16} /> Add certificate
         </button>
       )}
@@ -198,6 +203,7 @@ export function Certifications({
       <CapabilitySubmissions onUpdated={() => setAttempt(v => v + 1)} />
       {combined && !recordId && (
         <CapabilityComposer
+          knownFileAvailable={data?.canUploadImage}
           submissionId={combinedId}
           entry={combinedId || initialCredential || renewalSource ? undefined : 'certificate'}
           initialCredential={

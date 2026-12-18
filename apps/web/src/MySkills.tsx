@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   CapabilityComposer,
-  usePreloadCapabilityComposer,
+  preloadCapabilityComposer,
 } from './capabilities/DeferredCapabilityDialogs';
 import { CapabilitySubmissions } from './capabilities/CapabilitySubmissions';
 import { Plus } from 'lucide-react';
@@ -80,7 +80,6 @@ export function MySkills({
   actionsContainer?: HTMLElement | null;
   unified?: boolean;
 }) {
-  usePreloadCapabilityComposer();
   const location = useLocation(),
     navigate = useNavigate();
   const [state, setState] = useState<State>(),
@@ -412,7 +411,13 @@ export function MySkills({
     }
   }
   const actions = state?.canClaim && (
-    <button className="admin-primary" disabled={busy || loading} onClick={() => setCombined(true)}>
+    <button
+      className="admin-primary"
+      disabled={busy || loading}
+      onPointerEnter={preloadCapabilityComposer}
+      onFocus={preloadCapabilityComposer}
+      onClick={() => setCombined(true)}
+    >
       <Plus size={17} />
       Add skill
     </button>

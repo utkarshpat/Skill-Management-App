@@ -116,6 +116,24 @@ async function intake(page: Page) {
   await page.goto('/test/e2e/harness.html?fixture=composer');
   return page.getByRole('dialog', { name: 'SQL', exact: true });
 }
+test('certificate upload waits for confirmed storage when availability fails', async ({ page }) => {
+  await mockIntake(page);
+  let available = false;
+  await page.route('**/api/capability-submissions/availability', route =>
+    available
+      ? route.fulfill({ json: { fileAvailable: true, aiAvailable: false } })
+      : route.fulfill({ status: 503, json: { error: { message: 'Storage check unavailable' } } }),
+  );
+  await page.goto('/my-skills');
+  await page.getByRole('button', { name: 'Add skill', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Add skill', exact: true });
+  await dialog.getByRole('button', { name: 'Add certificate', exact: true }).click();
+  await expect(dialog.locator('input[type="file"]')).toBeDisabled();
+  await expect(dialog.getByLabel('Certification name')).toBeEnabled();
+  available = true;
+  await dialog.getByRole('button', { name: 'Retry upload availability' }).click();
+  await expect(dialog.locator('input[type="file"]')).toBeEnabled();
+});
 test('certificate-only intake saves and submits with background requests pending', async ({
   page,
 }) => {
@@ -345,15 +363,19 @@ test('Add skill defaults to Technical and can select a flat Functional skill by 
   await expect(page.getByRole('dialog', { name: 'Oracle EPM', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Close Oracle EPM' }).click();
   await dialog.getByRole('button', { name: 'Domain', exact: true }).click();
-  const domain = page.getByRole('dialog', { name: 'Add domain experience' });
+  const domain = dialog.getByRole('region', { name: 'Add domain experience' });
   await domain.getByLabel('Work domain').selectOption('domain-1');
-  await domain.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(1);
+  await expect(dialog.getByLabel('Search related skills')).toBeHidden();
+  await domain.getByRole('button', { name: 'Back to skills', exact: true }).click();
   await expect(dialog.getByRole('button', { name: 'Functional', exact: true })).toHaveAttribute(
     'aria-pressed',
     'true',
   );
   await expect(dialog.getByPlaceholder('Search skill or vendor…')).toHaveValue('Oracle');
   await expect(dialog.getByRole('button', { name: 'Remove Oracle EPM' })).toBeVisible();
+  await dialog.getByRole('button', { name: 'Domain', exact: true }).click();
+  await expect(domain.getByLabel('Work domain')).toHaveValue('domain-1');
 });
 
 test('portfolio add actions open the right step and preserve the linked draft when switching', async ({
@@ -467,16 +489,20 @@ test('renewal from either portfolio tab preselects the same approved skill', asy
   await page.route('**/api/certifications/' + record.id, route =>
     route.fulfill({ json: { record } }),
   );
+  let failOptions = false;
   await page.route('**/api/capability-submissions/options', route =>
-    route.fulfill({
-      json: {
-        claims: [{ ...claims[0], status: 'APPROVED', name: claims[0].skillName }],
-        certifications: [],
-        definitions: [],
-      },
-    }),
+    failOptions
+      ? route.fulfill({ status: 503, json: { error: { message: 'Options unavailable' } } })
+      : route.fulfill({
+          json: {
+            claims: [{ ...claims[0], status: 'APPROVED', name: claims[0].skillName }],
+            certifications: [],
+            definitions: [],
+          },
+        }),
   );
   for (const path of ['/my-skills', '/certifications']) {
+    failOptions = path === '/certifications';
     await page.goto(`${path}?renew=${record.id}`);
     const dialog = page.getByRole('dialog', { name: 'Renew certificate', exact: true });
     await dialog.locator('input[type="file"]').setInputFiles({
@@ -488,5 +514,61 @@ test('renewal from either portfolio tab preselects the same approved skill', asy
     await dialog.getByLabel('Valid till').fill('2027-02-01');
     await dialog.getByRole('button', { name: 'Continue', exact: true }).click();
     await expect(dialog.locator('.cap-skill-card')).toContainText('SQL');
+    await expect(dialog.getByRole('button', { name: 'Save draft', exact: true })).toBeEnabled();
+  }
+});
+
+test('late skill options keep inherited links on the original certificate only', async ({
+  page,
+}) => {
+  await mockIntake(page);
+  const record = {
+    ...certificates(ids.person)[0],
+    status: 'DRAFT',
+    canEdit: true,
+    activeSubmissionId: undefined,
+    relatedSkills: [
+      { id: claims[0].skillId, name: 'SQL' },
+      { id: claims[1].skillId, name: 'Pending skill' },
+    ],
+  };
+  await page.route('**/api/certifications/' + record.id, route =>
+    route.fulfill({ json: { record } }),
+  );
+  let release = () => {};
+  const waiting = new Promise<void>(resolve => {
+    release = resolve;
+  });
+  await page.route('**/api/capability-submissions/options', async route => {
+    await waiting;
+    await route.fulfill({ json: { claims, certifications: [], definitions: [] } }).catch(() => {});
+  });
+  try {
+    await page.goto(`/certifications?editRecord=${record.id}`);
+    const dialog = page.getByRole('dialog', { name: 'Add skill', exact: true });
+    await dialog.getByRole('button', { name: 'Add another certificate' }).click();
+    await dialog.getByLabel('Certification name').last().fill('Unrelated credential');
+    const saved = page.waitForRequest(
+      request =>
+        request.url().endsWith('/capability-submissions/intake') && request.method() === 'POST',
+    );
+    await page.route('**/api/capability-submissions/intake', route =>
+      route.fulfill({ json: { revision: 1 } }),
+    );
+    release();
+    await dialog.getByRole('button', { name: 'Save draft', exact: true }).click();
+    const payload = (await saved).postDataJSON();
+    expect(payload.certifications).toEqual([
+      expect.objectContaining({ id: record.id, skillIds: [claims[0].skillId, claims[1].skillId] }),
+      expect.objectContaining({
+        fields: expect.objectContaining({ certificationName: 'Unrelated credential' }),
+        skillIds: [],
+      }),
+    ]);
+    expect(payload.skills.map((skill: { choice: { id: string } }) => skill.choice.id)).toEqual([
+      claims[0].skillId,
+    ]);
+  } finally {
+    release();
   }
 });

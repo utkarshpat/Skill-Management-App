@@ -17,8 +17,9 @@ import {
 import { prepareSkillEvidenceFile } from '../evidence-image';
 import { ClaimEvidence } from '../ClaimEvidence';
 import type { Claim } from '../MySkills';
+import { fetchOwnSkillProfile } from '../own-skill-profile';
 import { FormDialog } from '../FormDialog';
-import { DomainExperienceClaimDialog } from '../DomainExperience';
+import { DomainExperienceClaimForm } from '../DomainExperience';
 import { authenticatedFetch } from '../auth';
 import { readApiResponse } from '../api-response';
 import { toast } from '../toast';
@@ -198,6 +199,7 @@ export function CapabilityComposer({
   renewal,
   initialCredential,
   knownClaims,
+  knownFileAvailable,
   allowDomainClaim = false,
   onClose,
   onSaved,
@@ -205,6 +207,7 @@ export function CapabilityComposer({
   entry?: 'skill' | 'certificate';
   allowDomainClaim?: boolean;
   knownClaims?: Claim[];
+  knownFileAvailable?: boolean;
   initialSkill?: {
     id?: string;
     name?: string;
@@ -287,6 +290,8 @@ export function CapabilityComposer({
     [discard, setDiscard] = useState(false),
     [recovery, setRecovery] = useState(false);
   const [expandedCertificate, setExpandedCertificate] = useState<string | undefined>(certs[0]?.id);
+  const originalCertificateId = useRef<string | undefined>(certs[0]?.id);
+  const initialSelectionResolved = useRef(false);
   const [fileRefresh, setFileRefresh] = useState(0);
   const isRenewal = Boolean(renewal) || certs.some(c => Boolean(c.renewedFromId));
   const [autofillingCertificate, setAutofillingCertificate] = useState<string>();
@@ -296,7 +301,10 @@ export function CapabilityComposer({
   const loadedCataloguePage = useRef(0);
   const [catalogueAttempt, setCatalogueAttempt] = useState(0);
   const [skillType, setSkillType] = useState<'TECHNICAL' | 'FUNCTIONAL'>('TECHNICAL');
-  const [domainClaimOpen, setDomainClaimOpen] = useState(false);
+  const [domainTab, setDomainTab] = useState<'active' | 'inactive'>();
+  const [domainBusy, setDomainBusy] = useState(false);
+  const domainDirty = useRef(false);
+  const showingDomain = page === 1 && allowDomainClaim && domainTab === 'active';
   const [cataloguePage, setCataloguePage] = useState(1);
   const [catalogueTotal, setCatalogueTotal] = useState(0);
   const [query, setQuery] = useState(''),
@@ -305,7 +313,7 @@ export function CapabilityComposer({
     [ownClaims, setOwnClaims] = useState<any[]>(() => knownClaims ?? []),
     [ownCertificates, setOwnCertificates] = useState<CertificationRecord[]>([]),
     [aiAvailable, setAiAvailable] = useState(false),
-    [fileAvailable, setFileAvailable] = useState(true),
+    [fileAvailable, setFileAvailable] = useState(knownFileAvailable === true),
     [suggestions, setSuggestions] = useState<CertificateSkillSuggestion[]>([]),
     [catalogueAutofill, setCatalogueAutofill] = useState<Record<string, CertificateAutofillMatch>>(
       {},
@@ -329,6 +337,7 @@ export function CapabilityComposer({
   const [draftLoading, setDraftLoading] = useState(Boolean(submissionId));
   const [optionsError, setOptionsError] = useState('');
   const [availabilityLoading, setAvailabilityLoading] = useState(true);
+  const [availabilityAttempt, setAvailabilityAttempt] = useState(0);
   const resolvesInitialSkill = Boolean(initialSkill && !initialSkillDraft);
   const needsInitialSkills = Boolean(
     !submissionId &&
@@ -348,14 +357,22 @@ export function CapabilityComposer({
         value => value === null || (typeof value === 'string' && Boolean(value.trim())),
       ),
   );
-  const working = busy || uploadBusy || !draftReady || recovery;
+  const working = busy || uploadBusy || domainBusy || !draftReady || recovery;
   const savingBlocked = working || selectionPending;
   useEffect(() => {
     const warn = (event: BeforeUnloadEvent) =>
-      warnUnsavedUnload(event, dirty.current || lock.current || uploadBusy || recovery);
+      warnUnsavedUnload(
+        event,
+        dirty.current ||
+          domainDirty.current ||
+          lock.current ||
+          uploadBusy ||
+          domainBusy ||
+          recovery,
+      );
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
-  }, [uploadBusy, recovery]);
+  }, [uploadBusy, domainBusy, recovery]);
   const patchCertificate = (certId: string, patch: Partial<SelectedCertificate>) => {
     dirty.current = true;
     const current = certs.find(c => c.id === certId);
@@ -604,7 +621,7 @@ export function CapabilityComposer({
       .then(availability => {
         if (!abort.signal.aborted) {
           setAiAvailable(availability.aiAvailable);
-          setFileAvailable(availability.fileAvailable);
+          setFileAvailable(availability.fileAvailable === true && knownFileAvailable !== false);
         }
       })
       .catch(() => {
@@ -614,7 +631,7 @@ export function CapabilityComposer({
         if (!abort.signal.aborted) setAvailabilityLoading(false);
       });
     return () => abort.abort();
-  }, []);
+  }, [availabilityAttempt, knownFileAvailable]);
   useEffect(() => {
     if (!submissionId) return;
     const abort = new AbortController();
@@ -642,17 +659,30 @@ export function CapabilityComposer({
   useEffect(() => {
     const abort = new AbortController();
     async function bootstrap() {
-      setPersonalReady(false);
       setOptionsError('');
       try {
-        const personal = await json<any>(root + '/options', undefined, abort.signal);
+        const personal = await json<any>(root + '/options', undefined, abort.signal).catch(
+          async error => {
+            abort.signal.throwIfAborted();
+            setOptionsError(error.message);
+            const claims =
+              knownClaims ?? (await fetchOwnSkillProfile(authenticatedFetch, abort.signal)).claims;
+            return { claims };
+          },
+        );
         if (!abort.signal.aborted) {
           setOwnClaims(personal.claims ?? []);
-          setOwnCertificates(
-            (personal.certifications ?? []).filter((c: any) => c.status !== 'SUBMITTED'),
-          );
-          setDefinitions(personal.definitions ?? []);
-          if ((renewal || initialCredential) && !submissionId) {
+          if (personal.certifications)
+            setOwnCertificates(
+              personal.certifications.filter((c: any) => c.status !== 'SUBMITTED'),
+            );
+          if (personal.definitions) setDefinitions(personal.definitions);
+          if (
+            (renewal || initialCredential) &&
+            !submissionId &&
+            !initialSelectionResolved.current &&
+            originalCertificateId.current
+          ) {
             const linkedSkills =
               renewal?.skillIds ??
               initialCredential?.relatedSkills
@@ -674,7 +704,7 @@ export function CapabilityComposer({
                   reuse: true,
                   choice: {
                     id: c.skillId,
-                    name: c.name,
+                    name: c.name ?? c.skillName,
                     category: c.category,
                     definitionRevision: c.definitionRevision,
                     levels: [],
@@ -689,10 +719,24 @@ export function CapabilityComposer({
               );
             if (linkedSkills.length)
               setCerts(old =>
-                old.map(c => ({ ...c, skillIds: approved.map((s: any) => s.skillId) })),
+                old.map(c =>
+                  c.id === originalCertificateId.current
+                    ? {
+                        ...c,
+                        skillIds: [
+                          ...new Set([...c.skillIds, ...approved.map((s: any) => s.skillId)]),
+                        ],
+                      }
+                    : c,
+                ),
               );
           }
-          if (initialSkill && !submissionId && !initialSkillDraft) {
+          if (
+            initialSkill &&
+            !submissionId &&
+            !initialSkillDraft &&
+            !initialSelectionResolved.current
+          ) {
             const choice = await resolveIntakeSkill(initialSkill, path =>
               json(path, undefined, abort.signal),
             );
@@ -728,10 +772,12 @@ export function CapabilityComposer({
             }
           }
         }
-        if (!abort.signal.aborted) setPersonalReady(true);
+        if (!abort.signal.aborted) {
+          initialSelectionResolved.current = true;
+          setPersonalReady(true);
+        }
       } catch (e) {
         if (!abort.signal.aborted) {
-          setPersonalReady(false);
           setOptionsError(
             (e as Error).message || 'Catalogue options could not load. Please try again.',
           );
@@ -746,6 +792,7 @@ export function CapabilityComposer({
   useEffect(() => {
     if (
       page !== 1 ||
+      showingDomain ||
       !draftReady ||
       (resolvesInitialSkill && selectionPending) ||
       editingSkill ||
@@ -804,6 +851,7 @@ export function CapabilityComposer({
     };
   }, [
     page,
+    showingDomain,
     draftReady,
     resolvesInitialSkill,
     selectionPending,
@@ -943,6 +991,19 @@ export function CapabilityComposer({
   }
   async function save(submit: boolean) {
     if (lock.current || savingBlocked) return;
+    if (domainDirty.current) {
+      setDomainTab('active');
+      setPage(1);
+      setError(
+        'Submit your domain experience or discard its draft before saving skills and certificates.',
+      );
+      return;
+    }
+    if (!fileAvailable && certs.some(c => c.file && !c.uploaded)) {
+      setError('Check certificate upload availability before saving the selected file.');
+      setPage(0);
+      return;
+    }
     const invalid = validate();
     if (invalid) {
       if (!submit) {
@@ -1345,8 +1406,8 @@ export function CapabilityComposer({
     </div>
   );
   const close = () => {
-    if (busy || uploadBusy) return;
-    if (dirty.current) setDiscard(true);
+    if (busy || uploadBusy || domainBusy) return;
+    if (dirty.current || domainDirty.current) setDiscard(true);
     else onClose();
   };
   function openCertificates() {
@@ -1364,7 +1425,7 @@ export function CapabilityComposer({
       <FormDialog
         title={title}
         className="capability-composer"
-        busy={busy || uploadBusy}
+        busy={busy || uploadBusy || domainBusy}
         onClose={close}
         stepNavigation
         page={page}
@@ -1398,7 +1459,7 @@ export function CapabilityComposer({
             <p role="status">{phase}</p>
           ) : draftLoading ? (
             <p role="status">Loading your saved draft…</p>
-          ) : optionsError ? (
+          ) : optionsError && !showingDomain ? (
             <p role="alert">{optionsError}</p>
           ) : page === 0 && isRenewal ? (
             <p className="cap-renewal-info">
@@ -1462,6 +1523,19 @@ export function CapabilityComposer({
                                 }
                               />
                             )}
+                            {page === 0 &&
+                              expandedCertificate === c.id &&
+                              !fileAvailable &&
+                              !availabilityLoading && (
+                                <button
+                                  type="button"
+                                  className="secondary-button"
+                                  disabled={working}
+                                  onClick={() => setAvailabilityAttempt(v => v + 1)}
+                                >
+                                  Retry upload availability
+                                </button>
+                              )}
                             {autofillingCertificate === c.id && (
                               <p className="cap-reading-status" role="status">
                                 <Sparkles size={16} /> Reading certificate…
@@ -1516,6 +1590,8 @@ export function CapabilityComposer({
                             disabled={working || Boolean(c.renewedFromId)}
                             onClick={() => {
                               dirty.current = true;
+                              if (c.id === originalCertificateId.current)
+                                originalCertificateId.current = undefined;
                               const remaining = certs.filter(item => item.id !== c.id);
                               setCerts(remaining);
                               if (expandedCertificate === c.id)
@@ -1584,13 +1660,18 @@ export function CapabilityComposer({
                   <header>
                     <div>
                       <h3>
-                        <span className="cap-section-number">1</span> Choose your skills{' '}
-                        {!certs.length && <span className="cert-required-mark">*</span>}
+                        <span className="cap-section-number">1</span>{' '}
+                        {showingDomain ? 'Add domain experience' : 'Choose your skills'}{' '}
+                        {!showingDomain && !certs.length && (
+                          <span className="cert-required-mark">*</span>
+                        )}
                       </h3>
                       <p>
-                        {certs.length
-                          ? 'Skills are optional for certificates. Add a related skill if you want to claim proficiency.'
-                          : 'Select skills below. Click a selected skill to edit its details and supporting certificates.'}
+                        {showingDomain
+                          ? 'Your reporting manager reviews this experience before it appears in Analytics.'
+                          : certs.length
+                            ? 'Skills are optional for certificates. Add a related skill if you want to claim proficiency.'
+                            : 'Select skills below. Click a selected skill to edit its details and supporting certificates.'}
                       </p>
                     </div>
                     <div className="cap-skill-controls">
@@ -1611,10 +1692,15 @@ export function CapabilityComposer({
                           <button
                             key={type}
                             type="button"
-                            className={skillType === type ? 'primary-button' : 'secondary-button'}
-                            aria-pressed={skillType === type}
+                            className={
+                              !showingDomain && skillType === type
+                                ? 'primary-button'
+                                : 'secondary-button'
+                            }
+                            aria-pressed={!showingDomain && skillType === type}
                             disabled={working}
                             onClick={() => {
+                              if (showingDomain) setDomainTab('inactive');
                               if (skillType === type) return;
                               setSkillType(type);
                               setCataloguePage(1);
@@ -1630,9 +1716,10 @@ export function CapabilityComposer({
                         {allowDomainClaim && (
                           <button
                             type="button"
-                            className="secondary-button"
-                            disabled={busy || uploadBusy || recovery}
-                            onClick={() => setDomainClaimOpen(true)}
+                            className={showingDomain ? 'primary-button' : 'secondary-button'}
+                            aria-pressed={showingDomain}
+                            disabled={working}
+                            onClick={() => setDomainTab('active')}
                           >
                             Domain
                           </button>
@@ -1640,10 +1727,30 @@ export function CapabilityComposer({
                       </div>
                     </div>
                   </header>
-                  {!skillsReady && initializing && (
+                  {allowDomainClaim && domainTab && (
+                    <div hidden={!showingDomain}>
+                      <DomainExperienceClaimForm
+                        onBack={() => setDomainTab('inactive')}
+                        onBusy={setDomainBusy}
+                        onChange={() => {
+                          domainDirty.current = true;
+                        }}
+                        onSaved={() => {
+                          domainDirty.current = false;
+                          setDomainTab(undefined);
+                          toast.success(
+                            'Domain experience submitted to your N+1. View it in your profile.',
+                          );
+                          if (!submissionId && !dirty.current && !skills.length && !certs.length)
+                            onClose();
+                        }}
+                      />
+                    </div>
+                  )}
+                  {!showingDomain && !skillsReady && initializing && (
                     <p role="status">Checking your existing skill claims…</p>
                   )}
-                  <div className="cap-search">
+                  <div className="cap-search" hidden={showingDomain}>
                     <Search size={18} />
                     <input
                       aria-label="Search related skills"
@@ -1705,7 +1812,7 @@ export function CapabilityComposer({
                       </div>
                     </details>
                   </div>
-                  {catalogueError && (
+                  {!showingDomain && catalogueError && (
                     <div>
                       <p role="alert">{catalogueError}</p>
                       <button
@@ -1717,7 +1824,7 @@ export function CapabilityComposer({
                       </button>
                     </div>
                   )}
-                  <div className="cap-suggestion-bar">
+                  <div className="cap-suggestion-bar" hidden={showingDomain}>
                     <div className="cap-skill-results" aria-busy={searching}>
                       {[
                         ...new Map(visibleSuggestions.map(v => [v.skill.id, v.skill])).values(),
@@ -1777,7 +1884,7 @@ export function CapabilityComposer({
                     </div>
                   </div>
 
-                  <section className="cap-selected-skills-section">
+                  <section className="cap-selected-skills-section" hidden={showingDomain}>
                     <header className="cap-selected-skills-header">
                       <div>
                         <h4>Selected skills ({skills.length}/10)</h4>
@@ -1973,6 +2080,14 @@ export function CapabilityComposer({
                             : ''}
                         </p>
                         {c.file && <p>Attached: {c.file.name}</p>}
+                        {initialCredential &&
+                          c.id === originalCertificateId.current &&
+                          c.skillIds.some(id => !skills.some(skill => skill.choice.id === id)) && (
+                            <p className="cap-help">
+                              Previously linked skills outside this request retain their existing
+                              associations and review status.
+                            </p>
+                          )}
                       </div>
                     ))}
                     {!certs.length && (
@@ -1992,171 +2107,186 @@ export function CapabilityComposer({
           },
         ]}
         footer={
-          <>
-            <button
-              type="button"
-              className="secondary-button"
-              disabled={working || page === 0}
-              onClick={() => setPage(p => p - 1)}
-            >
-              <ArrowLeft size={16} />
-              Back
-            </button>
-            <span className="cap-footer-note">
-              {phase || 'Your progress can be saved as a draft'}
-            </span>
-            <button
-              type="button"
-              className="secondary-button"
-              disabled={busy || uploadBusy}
-              onClick={close}
-            >
-              Cancel
-            </button>
-            {!draftReady && !draftLoading && (
+          showingDomain ? (
+            <>
               <button
                 type="button"
                 className="secondary-button"
-                onClick={() => setDraftAttempt(v => v + 1)}
-              >
-                Retry saved draft
-              </button>
-            )}
-            {!personalReady && !initializing && (
-              <button
-                type="button"
-                className="secondary-button"
+                disabled={domainBusy}
                 onClick={() => {
-                  setInitializing(true);
-                  setBootstrapAttempt(v => v + 1);
+                  domainDirty.current = false;
+                  setDomainTab(undefined);
+                  setError('');
                 }}
               >
-                Retry options
+                Discard domain draft
               </button>
-            )}
-            {page < 2 ? (
-              <>
-                {!submitOnly && (
-                  <button
-                    type="button"
-                    className="secondary-button"
-                    disabled={savingBlocked || (!skills.length && !certs.length)}
-                    onClick={() => void save(false)}
-                  >
-                    {draftOnly ? 'Save as draft' : 'Save draft'}
-                  </button>
-                )}
-                {page === 0 && !draftOnly && !skills.length && certs.length > 0 && (
-                  <button
-                    type="button"
-                    className="secondary-button"
-                    disabled={savingBlocked || !hasUploadedCertificate}
-                    onClick={() => {
-                      const invalid = validate(true);
-                      if (invalid) {
-                        setError(invalid);
-                        return;
-                      }
-                      setError('');
-                      setPage(2);
-                    }}
-                  >
-                    Preview without skills
-                  </button>
-                )}
-                {(!draftOnly || page === 0) && (
-                  <button
-                    type="button"
-                    className="admin-primary"
-                    disabled={
-                      working ||
-                      (page === 1 && selectionPending) ||
-                      (page === 0 && isRenewal && !hasUploadedCertificate)
-                    }
-                    onClick={() => {
-                      if (page === 0 && hasUploadedCertificate && !checkCertificates()) return;
-                      const invalid = page === 1 ? validate(true) : '';
-                      if (invalid) {
-                        setError(invalid);
-                        const incomplete = skills.find(s => !s.reuse && skillDetailsError(s));
-                        if (incomplete) {
-                          setSkillDialogError(skillDetailsError(incomplete));
-                          setEditingSkill(incomplete.choice.id);
-                        }
-                        return;
-                      }
-                      if (
-                        page === 0 &&
-                        !hasUploadedCertificate &&
-                        !hasCertificateDetails &&
-                        !isRenewal
-                      ) {
-                        setCerts([]);
-                        setHasCertificate(false);
-                        setError('');
-                      }
-                      setPage(p => p + 1);
-                    }}
-                  >
-                    {page === 1
-                      ? 'Preview'
-                      : hasUploadedCertificate || hasCertificateDetails || isRenewal
-                        ? 'Continue'
-                        : 'Continue without certificate'}
-                    <ArrowRight size={16} />
-                  </button>
-                )}
-              </>
-            ) : (
-              <>
-                {!submitOnly && (
-                  <button
-                    type="button"
-                    className="secondary-button"
-                    disabled={savingBlocked}
-                    onClick={() => void save(false)}
-                  >
-                    {draftOnly ? 'Save as draft' : 'Save drafts'}
-                  </button>
-                )}
-                {!draftOnly && (
-                  <button
-                    type="button"
-                    className="admin-primary"
-                    disabled={savingBlocked}
-                    onClick={() => void save(true)}
-                  >
-                    <Send size={16} />{' '}
-                    {skills.every(s => s.reuse) && certs.every(c => c.reuse)
-                      ? 'Save links'
-                      : 'Submit for approval'}
-                  </button>
-                )}
-              </>
-            )}
-            {recovery && (
+              <button
+                type="button"
+                className="secondary-button"
+                disabled={domainBusy}
+                onClick={close}
+              >
+                Cancel
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                className="secondary-button"
+                disabled={working || page === 0}
+                onClick={() => setPage(p => p - 1)}
+              >
+                <ArrowLeft size={16} />
+                Back
+              </button>
+              <span className="cap-footer-note">
+                {phase || 'Your progress can be saved as a draft'}
+              </span>
               <button
                 type="button"
                 className="secondary-button"
                 disabled={busy || uploadBusy}
-                onClick={() => void recover()}
+                onClick={close}
               >
-                Check saved submission
+                Cancel
               </button>
-            )}
-          </>
+              {!draftReady && !draftLoading && (
+                <button
+                  type="button"
+                  className="secondary-button"
+                  onClick={() => setDraftAttempt(v => v + 1)}
+                >
+                  Retry saved draft
+                </button>
+              )}
+              {optionsError && !initializing && (
+                <button
+                  type="button"
+                  className="secondary-button"
+                  onClick={() => {
+                    setInitializing(true);
+                    setBootstrapAttempt(v => v + 1);
+                  }}
+                >
+                  Retry options
+                </button>
+              )}
+              {page < 2 ? (
+                <>
+                  {!submitOnly && (
+                    <button
+                      type="button"
+                      className="secondary-button"
+                      disabled={savingBlocked || (!skills.length && !certs.length)}
+                      onClick={() => void save(false)}
+                    >
+                      {draftOnly ? 'Save as draft' : 'Save draft'}
+                    </button>
+                  )}
+                  {page === 0 && !draftOnly && !skills.length && certs.length > 0 && (
+                    <button
+                      type="button"
+                      className="secondary-button"
+                      disabled={savingBlocked || !hasUploadedCertificate}
+                      onClick={() => {
+                        const invalid = validate(true);
+                        if (invalid) {
+                          setError(invalid);
+                          return;
+                        }
+                        setError('');
+                        setPage(2);
+                      }}
+                    >
+                      Preview without skills
+                    </button>
+                  )}
+                  {(!draftOnly || page === 0) && (
+                    <button
+                      type="button"
+                      className="admin-primary"
+                      disabled={
+                        working ||
+                        (page === 1 && selectionPending) ||
+                        (page === 0 && isRenewal && !hasUploadedCertificate)
+                      }
+                      onClick={() => {
+                        if (page === 0 && hasUploadedCertificate && !checkCertificates()) return;
+                        const invalid = page === 1 ? validate(true) : '';
+                        if (invalid) {
+                          setError(invalid);
+                          const incomplete = skills.find(s => !s.reuse && skillDetailsError(s));
+                          if (incomplete) {
+                            setSkillDialogError(skillDetailsError(incomplete));
+                            setEditingSkill(incomplete.choice.id);
+                          }
+                          return;
+                        }
+                        if (
+                          page === 0 &&
+                          !hasUploadedCertificate &&
+                          !hasCertificateDetails &&
+                          !isRenewal
+                        ) {
+                          setCerts([]);
+                          setHasCertificate(false);
+                          setError('');
+                        }
+                        setPage(p => p + 1);
+                      }}
+                    >
+                      {page === 1
+                        ? 'Preview'
+                        : hasUploadedCertificate || hasCertificateDetails || isRenewal
+                          ? 'Continue'
+                          : 'Continue without certificate'}
+                      <ArrowRight size={16} />
+                    </button>
+                  )}
+                </>
+              ) : (
+                <>
+                  {!submitOnly && (
+                    <button
+                      type="button"
+                      className="secondary-button"
+                      disabled={savingBlocked}
+                      onClick={() => void save(false)}
+                    >
+                      {draftOnly ? 'Save as draft' : 'Save drafts'}
+                    </button>
+                  )}
+                  {!draftOnly && (
+                    <button
+                      type="button"
+                      className="admin-primary"
+                      disabled={savingBlocked}
+                      onClick={() => void save(true)}
+                    >
+                      <Send size={16} />{' '}
+                      {skills.every(s => s.reuse) && certs.every(c => c.reuse)
+                        ? 'Save links'
+                        : 'Submit for approval'}
+                    </button>
+                  )}
+                </>
+              )}
+              {recovery && (
+                <button
+                  type="button"
+                  className="secondary-button"
+                  disabled={busy || uploadBusy}
+                  onClick={() => void recover()}
+                >
+                  Check saved submission
+                </button>
+              )}
+            </>
+          )
         }
       ></FormDialog>
-      {domainClaimOpen && (
-        <DomainExperienceClaimDialog
-          onClose={() => setDomainClaimOpen(false)}
-          onSaved={() => {
-            setDomainClaimOpen(false);
-            toast.success('Domain experience submitted to your N+1. View it in your profile.');
-            if (!submissionId && !dirty.current && !skills.length && !certs.length) onClose();
-          }}
-        />
-      )}
       {editingSkill &&
         skills
           .filter(s => s.choice.id === editingSkill)

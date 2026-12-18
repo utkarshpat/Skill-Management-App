@@ -24,7 +24,9 @@ import {
   credentialValidity,
 } from '../certifications/certification-model';
 import type { CertificationPage, CertificationRecord } from '../certifications/types';
-import { CapabilityComposer, usePreloadCapabilityComposer } from './DeferredCapabilityDialogs';
+import { CapabilityComposer, preloadCapabilityComposer } from './DeferredCapabilityDialogs';
+import '../certifications/certifications.css';
+import '../skills-profile.css';
 import { uniqueCertificates } from './SupportingCertificates';
 import { notificationUpdateMatches } from '../notification-model';
 import { RelatedCapabilities } from './RelatedCapabilities';
@@ -366,6 +368,7 @@ export function SkillCertificates({
       )}
       {editing && (
         <CapabilityComposer
+          knownFileAvailable={data?.canUploadImage}
           submissionId={!renewing ? editing.activeSubmissionId : undefined}
           initialCredential={
             !renewing && !editing.activeSubmissionId
@@ -399,7 +402,6 @@ export function CertificatePortfolio({
   actionsContainer?: HTMLElement | null;
   canImportCertificates?: boolean;
 }) {
-  usePreloadCapabilityComposer();
   const context = useOwnCertificates();
   const [adding, setAdding] = useState(false);
   const [params] = useSearchParams();
@@ -411,7 +413,13 @@ export function CertificatePortfolio({
         <ExcelBulkActions kind="certifications" showImport onImported={retry} />
       )}
       {data.canManage && (
-        <button className="admin-primary" disabled={loading} onClick={() => setAdding(true)}>
+        <button
+          className="admin-primary"
+          disabled={loading}
+          onPointerEnter={preloadCapabilityComposer}
+          onFocus={preloadCapabilityComposer}
+          onClick={() => setAdding(true)}
+        >
           <Plus size={17} /> Add certificate
         </button>
       )}
@@ -457,6 +465,7 @@ export function CertificatePortfolio({
       {adding && (
         <CapabilityComposer
           entry="certificate"
+          knownFileAvailable={data?.canUploadImage}
           onClose={() => setAdding(false)}
           onSaved={() => {
             setAdding(false);

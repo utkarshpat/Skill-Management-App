@@ -124,6 +124,7 @@ function EditDialog({
   valid = true,
   onBack,
   subtitle,
+  inline,
 }: {
   title: string;
   save: () => Promise<unknown>;
@@ -133,6 +134,7 @@ function EditDialog({
   valid?: boolean;
   onBack?: () => void;
   subtitle?: string;
+  inline?: { onBusy: (busy: boolean) => void; onChange: () => void };
 }) {
   const [busy, setBusy] = useState(false),
     [error, setError] = useState('');
@@ -143,6 +145,7 @@ function EditDialog({
     if (submitting.current || !valid) return;
     submitting.current = true;
     setBusy(true);
+    inline?.onBusy(true);
     setError('');
     try {
       await save();
@@ -151,8 +154,38 @@ function EditDialog({
     } finally {
       submitting.current = false;
       setBusy(false);
+      inline?.onBusy(false);
     }
   }
+  const actions = (
+    <>
+      <button
+        className="secondary-button"
+        disabled={busy}
+        type="button"
+        onClick={onBack ?? onClose}
+      >
+        {inline ? 'Back to skills' : onBack ? 'Back' : 'Cancel'}
+      </button>
+      <button className="primary-button" disabled={busy || !valid} type="submit" form={formId}>
+        {busy ? 'Saving…' : label}
+      </button>
+    </>
+  );
+  const form = (
+    <form id={formId} className="dx-form" onSubmit={submit} onChange={inline?.onChange}>
+      <fieldset className="dx-fields" disabled={busy}>
+        {children}
+      </fieldset>
+      {error && (
+        <p className="dx-form-error" role="alert">
+          {error}
+        </p>
+      )}
+      {inline && <div className="dx-inline-actions">{actions}</div>}
+    </form>
+  );
+  if (inline) return form;
   return (
     <FormDialog
       title={title}
@@ -160,30 +193,9 @@ function EditDialog({
       className="dx-editor-dialog"
       busy={busy}
       onClose={onClose}
-      footer={
-        <>
-          <button
-            className="secondary-button"
-            disabled={busy}
-            type="button"
-            onClick={onBack ?? onClose}
-          >
-            {onBack ? 'Back' : 'Cancel'}
-          </button>
-          <button className="primary-button" disabled={busy || !valid} type="submit" form={formId}>
-            {busy ? 'Saving…' : label}
-          </button>
-        </>
-      }
+      footer={actions}
     >
-      <form id={formId} className="dx-form" onSubmit={submit}>
-        {children}
-        {error && (
-          <p className="dx-form-error" role="alert">
-            {error}
-          </p>
-        )}
-      </form>
+      {form}
     </FormDialog>
   );
 }
@@ -406,11 +418,13 @@ function ExperienceDialog({
   entry,
   onClose,
   onSaved,
+  inline,
 }: {
   terms: Term[];
   entry?: Experience;
   onClose: () => void;
   onSaved: () => void;
+  inline?: { onBusy: (busy: boolean) => void; onChange: () => void };
 }) {
   const [intentId] = useState(() => (entry ? undefined : crypto.randomUUID()));
   const [draft, setDraft] = useState({
@@ -427,6 +441,7 @@ function ExperienceDialog({
       title={entry ? 'Update domain experience' : 'Add domain experience'}
       subtitle="Your reporting manager reviews this experience before it appears in Analytics."
       onClose={onClose}
+      inline={inline}
       label="Submit to N+1"
       save={async () => {
         await request(ownPath, undefined, {
@@ -518,21 +533,29 @@ function ExperienceDialog({
     </EditDialog>
   );
 }
-export function DomainExperienceClaimDialog({
-  onClose,
+export function DomainExperienceClaimForm({
+  onBack,
   onSaved,
+  onBusy,
+  onChange,
 }: {
-  onClose: () => void;
+  onBack: () => void;
   onSaved: () => void;
+  onBusy: (busy: boolean) => void;
+  onChange: () => void;
 }) {
   const { data, error, refresh } = useExperienceData<ExperienceData>(ownPath);
-  if (data?.canClaim && data.terms?.some(term => term.kind === 'DOMAIN')) {
-    return <ExperienceDialog terms={data.terms} onClose={onClose} onSaved={onSaved} />;
-  }
   return (
-    <FormDialog title="Add domain experience" onClose={onClose} className="dx-editor-dialog">
+    <section className="dx-inline-claim" aria-label="Add domain experience">
       {!data ? (
         <ReadState error={error} refresh={refresh} />
+      ) : data.canClaim && data.terms?.some(term => term.kind === 'DOMAIN') ? (
+        <ExperienceDialog
+          terms={data.terms}
+          onClose={onBack}
+          onSaved={onSaved}
+          inline={{ onBusy, onChange }}
+        />
       ) : (
         <p role="status">
           {data.canClaim
@@ -540,7 +563,7 @@ export function DomainExperienceClaimDialog({
             : 'You do not have permission to submit domain experience.'}
         </p>
       )}
-    </FormDialog>
+    </section>
   );
 }
 export function experienceDuration(months: number) {

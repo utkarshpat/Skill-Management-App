@@ -61,6 +61,7 @@ test('catalogue browsing advances through all pages, retries the failed page and
       skillType: 'TECHNICAL',
       page: 1,
       draftReady: true,
+      showingDomain: false,
       resolvesInitialSkill: false,
       selectionPending: false,
       editingSkill: undefined,

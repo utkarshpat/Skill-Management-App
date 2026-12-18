@@ -78,12 +78,18 @@ test('employee can safely retry a dated domain experience submission', async ({ 
     .getByRole('group', { name: 'Skill type' })
     .getByRole('button', { name: 'Domain', exact: true })
     .click();
-  const dialog = page.getByRole('dialog', { name: 'Add domain experience' });
+  const dialog = composer.getByRole('region', { name: 'Add domain experience' });
+  await expect(page.getByRole('dialog')).toHaveCount(1);
   await dialog.getByLabel('Work domain').selectOption(domainId);
   await dialog.getByLabel('Industry (optional)').selectOption(industryId);
   await dialog.getByLabel('Start date').fill('2021-01-01');
   await dialog.getByLabel('End date (blank if ongoing)').fill('2023-06-01');
   await dialog.getByLabel('Proposed level').selectOption('3');
+  await composer.getByRole('button', { name: 'Technical', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await composer.getByRole('button', { name: 'Domain', exact: true }).click();
+  await expect(dialog.getByLabel('Work domain')).toHaveValue(domainId);
+  await expect(dialog.getByLabel('Start date')).toHaveValue('2021-01-01');
   await dialog.getByRole('button', { name: 'Submit to N+1' }).click();
   await expect(dialog.getByText('The save response was interrupted.', { exact: true })).toHaveCount(
     1,
