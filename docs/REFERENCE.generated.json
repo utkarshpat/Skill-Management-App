@@ -1,6 +1,6 @@
 {
   "version": "2026-11-20",
-  "revision": "89071569c005a09e",
+  "revision": "088abb3fc704f122",
   "basis": "Repository source and migrations; not live introspection",
   "schema": {
     "migrations": [
@@ -137,7 +137,8 @@
       "132_parallel_workspace_reads.sql",
       "133_analytics_read_performance.sql",
       "134_incremental_analytics.sql",
-      "135_business_read_admission.sql"
+      "135_business_read_admission.sql",
+      "136_response_notification_roster_reads.sql"
     ],
     "tables": {
       "SchemaMigration": {
@@ -9294,8 +9295,8 @@
     {
       "name": "AnnouncementAudience",
       "kind": "FUNCTION",
-      "signature": "(@account uniqueidentifier,@owner uniqueidentifier,@grant uniqueidentifier,@definition nvarchar(max))\nRETURNS TABLE",
-      "source": "database/migrations/102_scoped_announcements.sql"
+      "signature": "(\n @account uniqueidentifier,@owner uniqueidentifier,@grant uniqueidentifier,@definition nvarchar(max)\n) RETURNS TABLE",
+      "source": "database/migrations/136_response_notification_roster_reads.sql"
     },
     {
       "name": "AnnouncementWorkspace",
@@ -9506,6 +9507,18 @@
       "kind": "PROCEDURE",
       "signature": "@account_id uniqueidentifier,@actor_id uniqueidentifier,@operation varchar(20),\n @include_inactive bit=0",
       "source": "database/migrations/135_business_read_admission.sql"
+    },
+    {
+      "name": "AnnouncementAudienceScope",
+      "kind": "FUNCTION",
+      "signature": "(\n @account uniqueidentifier,@owner uniqueidentifier,@grant uniqueidentifier,@definition nvarchar(max)\n) RETURNS TABLE",
+      "source": "database/migrations/136_response_notification_roster_reads.sql"
+    },
+    {
+      "name": "ReadAccessRoster",
+      "kind": "PROCEDURE",
+      "signature": "@account_id uniqueidentifier,@actor_id uniqueidentifier",
+      "source": "database/migrations/136_response_notification_roster_reads.sql"
     }
   ],
   "groups": {

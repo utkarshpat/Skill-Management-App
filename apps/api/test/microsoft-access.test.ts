@@ -49,6 +49,14 @@ test('Microsoft administration trusts verified mapping, rechecks grants and bloc
     const state = await response.json();
     assert.equal(state.currentPerson.id, admin.id);
     assert.equal(state.authentication, 'microsoft');
+    const roster = await fetch(base + '/api/access?roster=1', { headers });
+    assert.equal(roster.status, 200);
+    const rosterState = await roster.json();
+    assert.deepEqual(
+      rosterState.people.map((person: { id: string }) => person.id),
+      state.people.map((person: { id: string }) => person.id),
+    );
+    assert.deepEqual(rosterState.roles, state.roles);
     const picker = await (await fetch(base + '/api/dev-login')).json();
     assert.deepEqual(
       picker.people.map((person: { id: string }) => person.id),
@@ -86,6 +94,7 @@ test('Microsoft administration trusts verified mapping, rechecks grants and bloc
     assert.equal(saved.status, 200);
     assert.equal(store.snapshot().audit.at(-1)?.actorId, admin.id);
     resolved = 'reader';
+    assert.equal((await fetch(base + '/api/access?roster=1', { headers })).status, 403);
     assert.equal((await fetch(base + '/api/access?personId=' + admin.id, { headers })).status, 403);
     assert.equal(
       (

@@ -96,6 +96,20 @@ export class SqlAccessStore implements AccessStore {
       return this.decode(result.recordsets as unknown as ResultSets);
     }, 'ReadAccessWorkspace');
   }
+  async rosterSnapshot(actorId: string): Promise<LocalAccessState> {
+    return withRuntimeDatabase(async pool => {
+      const result = await pool
+        .request()
+        .input('account_id', sql.UniqueIdentifier, this.accountId)
+        .input('actor_id', sql.UniqueIdentifier, actorId)
+        .execute('dbo.ReadAccessRoster');
+      return this.decode(result.recordsets as unknown as ResultSets, true);
+    }, 'ReadAccessRoster').catch(error => {
+      if ((error as { number?: number })?.number === 51003)
+        throw new AccessError(403, 'Permission administration is not assigned.');
+      throw error;
+    });
+  }
   private decode(sets: ResultSets, actorOnly = false): LocalAccessState {
     const assignment = (row: PermissionRow): Assignment => ({
       permission: row.permission,
@@ -143,7 +157,9 @@ export class SqlAccessStore implements AccessStore {
         primaryCapabilityName: row.primaryCapabilityName,
         primaryCapabilityStatus: row.primaryCapabilityStatus,
         active: row.active,
-        hasDirectReports: Boolean(row.hasDirectReports),
+        ...(row.hasDirectReports !== undefined && {
+          hasDirectReports: Boolean(row.hasDirectReports),
+        }),
         ...(row.issuerApprovals === true ? { issuerApprovals: true } : {}),
         ...(row.businessJson ? { business: readSqlJson(row.businessJson) } : {}),
         ...(row.entraObjectId ? { entraObjectId: row.entraObjectId.toLowerCase() } : {}),

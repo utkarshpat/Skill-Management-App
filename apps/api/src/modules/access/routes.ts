@@ -198,7 +198,9 @@ export function registerRoutes(
     }
     const id = await dependencies.resolveAccess(identity);
     const state =
-      req.path === '/audit' || compactRead(req)
+      req.path === '/audit' ||
+      compactRead(req) ||
+      (req.method === 'GET' && req.path === '/' && req.query.roster === '1')
         ? await readActorAccess(dependencies.access, id)
         : await dependencies.access.snapshot({ includeAudit: false });
     const person = state?.people.find(person => person.id === id && person.active);
@@ -210,6 +212,29 @@ export function registerRoutes(
     }
     res.locals.accessState = state;
     res.locals.accessPerson = person;
+    if (req.method === 'GET' && req.path === '/' && req.query.roster === '1') {
+      try {
+        const roster = dependencies.access.rosterSnapshot
+          ? await dependencies.access.rosterSnapshot(person.id)
+          : await dependencies.access.snapshot({ includeAudit: false });
+        const fresh = await readActorAccess(dependencies.access, person.id);
+        const current = fresh.people.find(p => p.id === person.id && p.active);
+        if (!current || !can(fresh, current, 'permissions.manage'))
+          throw new AccessError(403, 'Permission administration is not assigned.');
+        if (roster.revision !== fresh.revision || state.revision !== fresh.revision)
+          throw new AccessError(409, 'Access changed. Reload your workspace.');
+        res.locals.accessState = roster;
+        res.locals.accessPerson = current;
+        res.locals.accessPolicy = fresh;
+      } catch (error) {
+        if (error instanceof AccessError) {
+          res.status(error.status).json({ error: { message: error.message } });
+          return;
+        }
+        next(error);
+        return;
+      }
+    }
     next();
   });
   app.get('/api/access/audit', auditHandler);
@@ -240,6 +265,7 @@ export function registerRoutes(
   app.get('/api/access', (req, res) => {
     const state = res.locals.accessState;
     const person = res.locals.accessPerson;
+    const policy = res.locals.accessPolicy ?? state;
     res.json({
       ...state,
       ...(req.query.summary === '1'
@@ -249,13 +275,13 @@ export function registerRoutes(
       storage: dependencies!.access!.storage,
       currentPerson: person,
       authentication: 'microsoft',
-      audit: can(state, person, 'audit.view') ? state.audit : [],
+      audit: can(policy, person, 'audit.view') ? state.audit : [],
       presets: rolePresets,
       catalogue: actionRegistry,
-      canManageUsers: can(state, person, 'users.manage'),
+      canManageUsers: can(policy, person, 'users.manage'),
       canViewSkills:
-        can(state, person, 'skill.view') || can(state, person, 'skill.catalogue.manage'),
-      canViewAudit: can(state, person, 'audit.view'),
+        can(policy, person, 'skill.view') || can(policy, person, 'skill.catalogue.manage'),
+      canViewAudit: can(policy, person, 'audit.view'),
     });
   });
   app.get('/api/access/effective/:id', effectiveHandler);

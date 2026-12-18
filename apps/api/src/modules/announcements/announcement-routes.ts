@@ -112,7 +112,7 @@ export class SqlAnnouncements {
           .execute<{ json: string }>('dbo.AnnouncementWorkspace');
         if (!data.recordset?.[0]?.json) throw Error('Announcement result was missing.');
         return JSON.parse(data.recordset[0].json) as T;
-      });
+      }, 'AnnouncementWorkspace');
     } catch (error) {
       const number = (error as { number?: number })?.number;
       const status = { 51000: 400, 51003: 403, 51004: 404, 51009: 409 }[number as 51000];

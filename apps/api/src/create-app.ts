@@ -158,7 +158,13 @@ export function createApp(
       apiRequest &&
       (options.onRequestTiming !== undefined || process.env.HTTP_TIMING_ENABLED !== 'false');
     const timing = timingEnabled ? startRequestTiming(res.locals.requestId) : undefined;
-    if (timing) res.locals.requestServerTiming = timing.serverTiming;
+    if (timing) {
+      const sendJson = res.json.bind(res);
+      res.json = body => {
+        if (!res.headersSent) res.setHeader('Server-Timing', timing.serverTiming());
+        return sendJson(body);
+      };
+    }
     res.once('finish', () => {
       // Successful hashed bundles/images are high-volume and have no API/DB timing value.
       if (assetRequest && res.statusCode < 400) return;

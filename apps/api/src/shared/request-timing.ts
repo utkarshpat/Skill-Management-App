@@ -7,6 +7,8 @@ export type TimedProcedure =
   | 'ResolveAccessIdentity'
   | 'ReadActorAccessContext'
   | 'ReadAccessWorkspace'
+  | 'ReadAccessRoster'
+  | 'AnnouncementWorkspace'
   | 'ReadProfileManager'
   | 'BusinessContext'
   | 'BusinessDashboard'

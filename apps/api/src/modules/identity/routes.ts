@@ -38,6 +38,7 @@ export interface HttpDependencies {
   ) => Promise<{ id: string; at: string; title: string; body: string; href: string }[]>;
   amendmentNotifications?: (
     actorId: string,
+    expectedRevision?: number,
   ) => Promise<{ id: string; at: string; title: string; body: string; href: string }[]>;
   skillNotifications?: (
     actorId: string,
@@ -300,7 +301,9 @@ export function registerRoutes(
           },
           {
             name: 'catalogue-requests',
-            load: () => dependencies?.amendmentNotifications?.(person.id) ?? Promise.resolve([]),
+            load: () =>
+              dependencies?.amendmentNotifications?.(person.id, notificationRevision) ??
+              Promise.resolve([]),
           },
           {
             name: 'recommendations',

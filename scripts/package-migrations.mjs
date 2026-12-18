@@ -56,6 +56,7 @@ const migrations = [
   [133, '133_analytics_read_performance.sql'],
   [134, '134_incremental_analytics.sql'],
   [135, '135_business_read_admission.sql'],
+  [136, '136_response_notification_roster_reads.sql'],
 ];
 const literal = value => "N'" + value.replaceAll("'", "''") + "'";
 export function transactionMigration(
@@ -181,7 +182,8 @@ complete, run 04_091_search_people_administration.sql first.
 46. Apply 46_133_analytics_read_performance.sql after 132 to optimize scoped analytics and hierarchy reads.
 47. Apply 47_134_incremental_analytics.sql after 133 before deploying the section-aware analytics API.
 48. Apply 48_135_business_read_admission.sql after 134 before deploying the optimized administration and catalogue reads.
-49. Deploy the matching application ZIP, restore traffic and verify SSO, scoped totals/export,
+49. Apply 49_136_response_notification_roster_reads.sql after 135 to optimize announcement responses, notifications and access roster reads.
+50. Deploy the matching application ZIP, restore traffic and verify SSO, scoped totals/export,
    module audiences, request topic/recipient discovery, assigned-manager review and People & Access search.
 
 Publishing follows existing effective Business Analytics or Admin assignments. Select an eligible concrete audience when publishing.

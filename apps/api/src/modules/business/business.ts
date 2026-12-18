@@ -203,6 +203,7 @@ export interface BusinessStore {
   ): Promise<{ item: BusinessFile; data: Buffer }>;
   notifications?(
     actor: string,
+    expectedRevision?: number,
   ): Promise<{ id: string; at: string; title: string; body: string; href: string }[]>;
   recoverWorkflow?(
     actor: string,

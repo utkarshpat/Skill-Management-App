@@ -117,6 +117,9 @@ test('business adapter rechecks scope on dashboards, people matching, configurat
     reply('dbo.BusinessAmendmentNotifications', []);
     ctx({ ...context, revision: 5 });
     await assert.rejects(store.notifications(actor), { status: 409 });
+    reply('dbo.BusinessAmendmentNotifications', []);
+    assert.deepEqual(await store.notifications(actor, 4), []);
+    assert.equal(f.calls.at(-1)?.inputs.expected_revision, 4);
     for (const [number, status] of [
       [51003, 403],
       [51009, 409],

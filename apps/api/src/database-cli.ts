@@ -168,6 +168,7 @@ if (command !== 'check' && command !== 'migrate') {
           [133, '133_analytics_read_performance.sql'],
           [134, '134_incremental_analytics.sql'],
           [135, '135_business_read_admission.sql'],
+          [136, '136_response_notification_roster_reads.sql'],
         ] as const) {
           const transaction = new sql.Transaction(pool);
           await transaction.begin();

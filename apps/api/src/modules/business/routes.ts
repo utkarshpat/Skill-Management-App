@@ -60,7 +60,9 @@ export function registerBusinessRoutes(
       if (
         deps.business instanceof SqlBusinessStore &&
         req.method === 'GET' &&
-        /^\/(dashboard|administration|workflow\/masters)\/?$/i.test(req.path)
+        /^\/(dashboard|administration|workflow\/masters|domain-experience|people\/[^/]+\/card)\/?$/i.test(
+          req.path,
+        )
       ) {
         // These SQL reads perform their own authorization and check it again before delivery.
         next();
@@ -100,7 +102,7 @@ export function registerBusinessRoutes(
     }
   });
   app.get('/api/business/domain-experience', async (req, res) => {
-    if (!res.locals.businessContext.canView)
+    if (res.locals.businessContext && !res.locals.businessContext.canView)
       throw new AccessError(403, 'Business Analytics access is required.');
     if (!deps?.business?.domainExperience)
       throw new AccessError(503, 'Domain Experience analytics is unavailable.');
@@ -114,7 +116,7 @@ export function registerBusinessRoutes(
   });
   app.get('/api/business/people/:employeeCode/card', async (req, res, next) => {
     try {
-      if (!res.locals.businessContext.canView)
+      if (res.locals.businessContext && !res.locals.businessContext.canView)
         throw new AccessError(403, 'Business Analytics access is required.');
       if (!deps?.business?.employeeCard)
         throw new AccessError(503, 'Employee cards are unavailable.');
@@ -300,19 +302,13 @@ export function registerBusinessRoutes(
         templateFeatureFallbackActive: templateFeatureFallbackActive(savedAdministration),
       };
       if (!deps?.leadAdministration) {
-        if (res.locals.requestServerTiming)
-          res.setHeader('Server-Timing', res.locals.requestServerTiming());
         res.json(administration);
         return;
       }
       try {
         const capabilityLead = await deps.leadAdministration(actor, personId);
-        if (res.locals.requestServerTiming)
-          res.setHeader('Server-Timing', res.locals.requestServerTiming());
         res.json({ ...administration, capabilityLead });
       } catch (error) {
-        if (res.locals.requestServerTiming)
-          res.setHeader('Server-Timing', res.locals.requestServerTiming());
         res.json({
           ...administration,
           capabilityLeadError:
@@ -403,8 +399,6 @@ export function registerBusinessRoutes(
         command.operation,
         command.payload,
       );
-      if (command.operation === 'MASTERS' && res.locals.requestServerTiming)
-        res.setHeader('Server-Timing', res.locals.requestServerTiming());
       res.json(result);
     } catch (error) {
       next(error);

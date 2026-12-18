@@ -180,6 +180,7 @@ test('HTTP timing uses route templates without query strings and cannot break a 
       `http://127.0.0.1:${address.port}/api/health?private=never-log-this`,
     );
     assert.equal(response.status, 200);
+    assert.match(response.headers.get('Server-Timing') ?? '', /^app;dur=[\d.]+, db;dur=[\d.]+$/);
     await response.text();
     assert.equal(metrics[0].route, '/api/health');
     assert.equal(metrics[0].databaseCalls, 0);

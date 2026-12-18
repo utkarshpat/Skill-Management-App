@@ -30,7 +30,7 @@ test('templates show Employee, Business Analytics and Admin and create/edit cust
     audit: [],
     presets: [],
   };
-  await page.route('**/api/access', route => route.fulfill({ json: response }));
+  await page.route('**/api/access?roster=1', route => route.fulfill({ json: response }));
   await page.route('**/api/business/administration', route =>
     route.fulfill({
       json: {

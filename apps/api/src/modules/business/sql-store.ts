@@ -163,9 +163,14 @@ export class SqlBusinessStore implements BusinessStore {
       throw new AccessError(503, 'Business Operations database migration is pending.');
     throw error;
   }
-  async context(actor: string) {
+  async context(actor: string, scopeOnly = false) {
     return normalizeBusinessCollections(
-      await this.execute<BusinessContext>(actor, 'dbo.BusinessContext'),
+      await this.execute<BusinessContext>(
+        actor,
+        'dbo.BusinessContext',
+        undefined,
+        scopeOnly ? request => request.input('scope_only', sql.Bit, true) : undefined,
+      ),
       ['scopes', 'hierarchy'],
     );
   }
@@ -215,7 +220,7 @@ export class SqlBusinessStore implements BusinessStore {
       exporting,
     );
     result.context = normalizeBusinessCollections(result.context, ['scopes', 'hierarchy']);
-    assertBusinessScope(result.context, await this.context(actor), exporting);
+    assertBusinessScope(result.context, await this.context(actor, true), exporting);
     return normalizeBusinessCollections(result, [
       'coverage',
       'credentialCoverage',
@@ -241,7 +246,7 @@ export class SqlBusinessStore implements BusinessStore {
     );
     assertBusinessScope(
       normalizeBusinessCollections(context, ['scopes']),
-      await this.context(actor),
+      await this.context(actor, true),
     );
     return normalizeBusinessCollections(card, ['rows']);
   }
@@ -254,7 +259,7 @@ export class SqlBusinessStore implements BusinessStore {
     const { revision, scopes, ...result } = await this.readOnce<
       Result & Pick<BusinessContext, 'revision' | 'scopes'>
     >(actor, 'dbo.BusinessDomainExperience', { ...query, includeTerms });
-    const current = await this.context(actor);
+    const current = await this.context(actor, !query.hierarchyId);
     assertBusinessScope({ revision, scopes: scopes ?? [] }, current);
     if ((query.domainId && !result.domainLabel) || (query.industryId && !result.industryLabel))
       throw new AccessError(503, 'Domain Analytics catalogue filters are unavailable.');
@@ -275,7 +280,7 @@ export class SqlBusinessStore implements BusinessStore {
       exporting,
     );
     result.context = normalizeBusinessCollections(result.context, ['scopes', 'hierarchy']);
-    const fresh = await this.context(actor);
+    const fresh = await this.context(actor, true);
     assertBusinessScope(result.context, fresh, exporting);
     if (!fresh.canMatch) throw new AccessError(403, 'Matching access changed.');
     result.query = query;
@@ -319,7 +324,14 @@ export class SqlBusinessStore implements BusinessStore {
       throw new AccessError(409, 'Access changed during recovery. Reload before continuing.');
     return result;
   }
-  async notifications(actor: string) {
+  async notifications(actor: string, expectedRevision?: number) {
+    if (expectedRevision !== undefined)
+      return this.execute<{ id: string; at: string; title: string; body: string; href: string }[]>(
+        actor,
+        'dbo.BusinessAmendmentNotifications',
+        undefined,
+        request => request.input('expected_revision', sql.Int, expectedRevision),
+      );
     const before = await this.context(actor);
     const result = await this.execute<
       { id: string; at: string; title: string; body: string; href: string }[]

@@ -73,6 +73,7 @@ export interface AccessStore {
     includeAudit?: boolean;
     auditPersonId?: string;
   }): LocalAccessState | Promise<LocalAccessState>;
+  rosterSnapshot?(actorId: string): Promise<LocalAccessState>;
   // Internal relationship checks only. Never use a partial roster for administration.
   reviewSnapshot?(actorId: string, subjectId?: string): Promise<LocalAccessState>;
   actorSnapshot?(

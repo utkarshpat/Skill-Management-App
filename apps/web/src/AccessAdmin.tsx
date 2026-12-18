@@ -239,7 +239,13 @@ export function AccessAdmin({
     window.scrollTo({ top: 0 });
   }, [tab, personalPath]);
   const endpoint = isDemoSession() ? '/api/dev-access' : '/api/access';
-  const accessReadUrl = endpoint + (summaryRead ? '?summary=1' : '');
+  const accessReadUrl =
+    endpoint +
+    (summaryRead
+      ? '?summary=1'
+      : !isDemoSession() && ['overview', 'roles', 'assignments'].includes(tab)
+        ? '?roster=1'
+        : '');
   const accessRead = useRef<{ url: string; signal: AbortSignal }>(undefined);
   function createTemplate() {
     setSearch('');

@@ -362,15 +362,16 @@ test('fresh personal route skips /api/access while preserving Organization, Acti
         canManageUsers: true,
         canViewAudit: true,
         people: [],
-        roles: url.search
-          ? []
-          : [
-              {
-                id: '88888888-8888-4888-8888-000000000003',
-                name: 'Delivery Support',
-                permissions: [],
-              },
-            ],
+        roles:
+          url.searchParams.get('summary') === '1'
+            ? []
+            : [
+                {
+                  id: '88888888-8888-4888-8888-000000000003',
+                  name: 'Delivery Support',
+                  permissions: [],
+                },
+              ],
         audit: [],
         catalogue: [],
       },
@@ -401,5 +402,5 @@ test('fresh personal route skips /api/access while preserving Organization, Acti
   await expect(
     page.getByRole('button', { name: 'Edit template Delivery Support', exact: true }),
   ).toBeVisible();
-  expect(accessRequests).toContain('/api/access');
+  expect(accessRequests).toContain('/api/access?roster=1');
 });
