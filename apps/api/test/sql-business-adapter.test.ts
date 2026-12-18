@@ -22,7 +22,7 @@ test('person-scoped administration binds the requested person and fails closed o
   const reply = (proc: string, value: unknown) => f.reply(proc, [{ json: JSON.stringify(value) }]);
   try {
     reply('dbo.BusinessAdministration', { revision: 4, people: [{ id, name: 'Rohan Mehta' }] });
-    reply('dbo.BusinessContext', context);
+    reply('dbo.CheckBusinessReadAccess', { revision: 4 });
     const result = await store.administration(actor, id);
     assert.deepEqual(result.people, [{ id, name: 'Rohan Mehta' }]);
     assert.deepEqual(f.calls[0].inputs, { account_id: account, actor_id: actor, person_id: id });
@@ -30,7 +30,7 @@ test('person-scoped administration binds the requested person and fails closed o
     await assert.rejects(store.administration(actor, id), { status: 503 });
     assert.equal(f.calls.filter(call => call.procedure === 'dbo.BusinessAdministration').length, 2);
     reply('dbo.BusinessAdministration', { revision: 4, people: [{ id, name: 'Rohan Mehta' }] });
-    reply('dbo.BusinessContext', { ...context, canManage: false });
+    f.reject('dbo.CheckBusinessReadAccess', { number: 51003 });
     await assert.rejects(store.administration(actor, id), { status: 403 });
   } finally {
     await f.finish();
@@ -46,13 +46,13 @@ test('business adapter rechecks scope on dashboards, people matching, configurat
     ctx();
     assert.equal((await store.context(actor)).revision, 4);
     reply('dbo.BusinessAdministration', { revision: 4 });
-    ctx();
+    reply('dbo.CheckBusinessReadAccess', { revision: 4 });
     assert.deepEqual((await store.administration(actor)).historicalGrantsForReview, []);
     reply('dbo.BusinessAdministration', { revision: 4 });
-    ctx({ ...context, canManage: false });
+    f.reject('dbo.CheckBusinessReadAccess', { number: 51003 });
     await assert.rejects(store.administration(actor), { status: 403 });
     reply('dbo.BusinessAdministration', { revision: 3 });
-    ctx();
+    reply('dbo.CheckBusinessReadAccess', { revision: 4 });
     await assert.rejects(store.administration(actor), { status: 409 });
     const query = businessQuery({ dataset: 'skills' });
     reply('dbo.BusinessDashboard', { context });
@@ -69,12 +69,25 @@ test('business adapter rechecks scope on dashboards, people matching, configurat
     reply('dbo.BusinessPeopleSearch', { context });
     ctx({ ...context, canMatch: false });
     await assert.rejects(store.peopleSearch(actor, search, true), { status: 403 });
-    for (const operation of ['MASTERS', 'AMENDMENTS', 'AMENDMENT', 'DEMANDS', 'MATCHES']) {
+    const masters = { page: 1, includeInactive: true };
+    reply('dbo.CheckBusinessReadAccess', { revision: 4 });
+    reply('dbo.BusinessWorkflow', { revision: 4 });
+    reply('dbo.CheckBusinessReadAccess', { revision: 4 });
+    assert.deepEqual((await store.workflow(actor, 'MASTERS', masters)).skills, []);
+    assert.equal(f.calls.at(-1)?.inputs.include_inactive, true);
+    reply('dbo.CheckBusinessReadAccess', { revision: 4 });
+    reply('dbo.BusinessWorkflow', { revision: 4 });
+    f.reject('dbo.CheckBusinessReadAccess', { number: 51003 });
+    await assert.rejects(store.workflow(actor, 'MASTERS', masters), { status: 403 });
+    reply('dbo.CheckBusinessReadAccess', { revision: 4 });
+    reply('dbo.BusinessWorkflow', { revision: 5 });
+    reply('dbo.CheckBusinessReadAccess', { revision: 5 });
+    await assert.rejects(store.workflow(actor, 'MASTERS', masters), { status: 409 });
+    for (const operation of ['AMENDMENTS', 'AMENDMENT', 'DEMANDS', 'MATCHES']) {
       ctx();
       reply('dbo.BusinessWorkflow', {});
       ctx();
       const result = await store.workflow(actor, operation, { page: 1 });
-      if (operation === 'MASTERS') assert.deepEqual(result.skills, []);
       if (operation === 'AMENDMENTS') assert.deepEqual(result.rows, []);
     }
     ctx();
@@ -197,7 +210,7 @@ test('identical overlapping analytics reads share SQL but each caller rechecks c
     f.reply('dbo.BusinessAdministration', [
       { json: JSON.stringify({ revision: 4, directoryTotal: 100 }) },
     ]);
-    f.reply('dbo.BusinessContext', [{ json: JSON.stringify(context) }]);
+    f.reply('dbo.CheckBusinessReadAccess', [{ json: JSON.stringify({ revision: 4 }) }]);
     await store.administration(actor, undefined, { page: 2, search: 'Example' });
     assert.equal(f.calls.at(-2)?.inputs.directory_page, 2);
     assert.equal(f.calls.at(-2)?.inputs.directory_search, 'Example');

@@ -9,6 +9,7 @@ import { withRuntimeDatabase } from '../../shared/database.js';
 import { AccessError } from '../../shared/errors.js';
 import { organizationValidationMessage } from '../../shared/organization-terminology.js';
 import { PrivateFileStorage, type StorageOptions } from '../../shared/private-files.js';
+import type { TimedProcedure } from '../../shared/request-timing.js';
 import type { PeopleSearchQuery, PeopleSearchResult } from './people-search.js';
 import {
   identifier,
@@ -23,6 +24,14 @@ import {
   type BusinessQuery,
   type BusinessChange,
 } from './business.js';
+const timedProcedures: Partial<Record<string, TimedProcedure>> = {
+  'dbo.BusinessContext': 'BusinessContext',
+  'dbo.BusinessDashboard': 'BusinessDashboard',
+  'dbo.BusinessAmendmentNotifications': 'BusinessAmendmentNotifications',
+  'dbo.BusinessAdministration': 'BusinessAdministration',
+  'dbo.BusinessWorkflow': 'BusinessWorkflow',
+  'dbo.CheckBusinessReadAccess': 'CheckBusinessReadAccess',
+};
 export function assertBusinessScope(
   before: Pick<BusinessContext, 'revision' | 'scopes'>,
   after: BusinessContext,
@@ -121,28 +130,19 @@ export class SqlBusinessStore implements BusinessStore {
   ): Promise<T> {
     identifier(actor);
     try {
-      return await withRuntimeDatabase(
-        async pool => {
-          let request = pool
-            .request()
-            .input('account_id', sql.UniqueIdentifier, this.accountId)
-            .input('actor_id', sql.UniqueIdentifier, actor);
-          if (payload)
-            request = request.input('payload', sql.NVarChar(sql.MAX), JSON.stringify(payload));
-          if (extra) request = extra(request);
-          const result = await request.execute(procedure);
-          if (!result.recordset?.[0]?.json)
-            throw new AccessError(503, 'Business Operations storage is unavailable.');
-          return readSqlJson<T>(result.recordset[0].json);
-        },
-        procedure === 'dbo.BusinessContext'
-          ? 'BusinessContext'
-          : procedure === 'dbo.BusinessDashboard'
-            ? 'BusinessDashboard'
-            : procedure === 'dbo.BusinessAmendmentNotifications'
-              ? 'BusinessAmendmentNotifications'
-              : undefined,
-      );
+      return await withRuntimeDatabase(async pool => {
+        let request = pool
+          .request()
+          .input('account_id', sql.UniqueIdentifier, this.accountId)
+          .input('actor_id', sql.UniqueIdentifier, actor);
+        if (payload)
+          request = request.input('payload', sql.NVarChar(sql.MAX), JSON.stringify(payload));
+        if (extra) request = extra(request);
+        const result = await request.execute(procedure);
+        if (!result.recordset?.[0]?.json)
+          throw new AccessError(503, 'Business Operations storage is unavailable.');
+        return readSqlJson<T>(result.recordset[0].json);
+      }, timedProcedures[procedure]);
     } catch (error) {
       return this.failure(error);
     }
@@ -169,6 +169,21 @@ export class SqlBusinessStore implements BusinessStore {
       ['scopes', 'hierarchy'],
     );
   }
+  private checkReadAccess(
+    actor: string,
+    operation: 'ADMINISTRATION' | 'MASTERS',
+    includeInactive = false,
+  ) {
+    return this.execute<{ revision: number }>(
+      actor,
+      'dbo.CheckBusinessReadAccess',
+      undefined,
+      request =>
+        request
+          .input('operation', sql.VarChar(20), operation)
+          .input('include_inactive', sql.Bit, includeInactive),
+    );
+  }
   async administration(
     actor: string,
     personId?: string,
@@ -187,8 +202,7 @@ export class SqlBusinessStore implements BusinessStore {
                 .input('directory_search', sql.NVarChar(150), directory.search || null)
           : undefined,
     );
-    const fresh = await this.context(actor);
-    if (!fresh.canManage) throw new AccessError(403, 'Administration access changed.');
+    const fresh = await this.checkReadAccess(actor, 'ADMINISTRATION');
     if (result.revision !== fresh.revision)
       throw new AccessError(409, 'Configuration changed during retrieval.');
     return normalizeBusinessAdministration(result);
@@ -316,9 +330,21 @@ export class SqlBusinessStore implements BusinessStore {
     return result;
   }
   async workflow(actor: string, operation: string, payload: Record<string, unknown>) {
-    const reading = ['MASTERS', 'AMENDMENTS', 'AMENDMENT', 'DEMANDS', 'MATCHES'].includes(
-      operation,
-    );
+    if (operation === 'MASTERS') {
+      const includeInactive = payload.includeInactive === true;
+      const before = await this.checkReadAccess(actor, operation, includeInactive);
+      const result = await this.execute<Record<string, unknown>>(
+        actor,
+        'dbo.BusinessWorkflow',
+        payload,
+        request => request.input('operation', sql.VarChar(30), operation),
+      );
+      const after = await this.checkReadAccess(actor, operation, includeInactive);
+      if (before.revision !== result.revision || result.revision !== after.revision)
+        throw new AccessError(409, 'Access changed during retrieval. Reload before continuing.');
+      return normalizeBusinessCollections(result, ['providers', 'certifications', 'skills']);
+    }
+    const reading = ['AMENDMENTS', 'AMENDMENT', 'DEMANDS', 'MATCHES'].includes(operation);
     const before = reading ? await this.context(actor) : undefined;
     const result = await this.execute<Record<string, unknown>>(
       actor,
@@ -332,8 +358,6 @@ export class SqlBusinessStore implements BusinessStore {
         throw new AccessError(409, 'Access changed during retrieval. Reload before continuing.');
       if (['DEMANDS', 'MATCHES'].includes(operation)) assertBusinessScope(before, after);
     }
-    if (operation === 'MASTERS')
-      return normalizeBusinessCollections(result, ['providers', 'certifications', 'skills']);
     if (['AMENDMENTS', 'DEMANDS', 'MATCHES'].includes(operation))
       return normalizeBusinessCollections(result, ['rows']);
     return result;

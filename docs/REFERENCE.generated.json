@@ -1,6 +1,6 @@
 {
   "version": "2026-11-20",
-  "revision": "9f1e57d84412007c",
+  "revision": "89071569c005a09e",
   "basis": "Repository source and migrations; not live introspection",
   "schema": {
     "migrations": [
@@ -136,7 +136,8 @@
       "131_access_projection_performance.sql",
       "132_parallel_workspace_reads.sql",
       "133_analytics_read_performance.sql",
-      "134_incremental_analytics.sql"
+      "134_incremental_analytics.sql",
+      "135_business_read_admission.sql"
     ],
     "tables": {
       "SchemaMigration": {
@@ -9499,6 +9500,12 @@
       "kind": "VIEW",
       "signature": "WITH SCHEMABINDING",
       "source": "database/migrations/134_incremental_analytics.sql"
+    },
+    {
+      "name": "CheckBusinessReadAccess",
+      "kind": "PROCEDURE",
+      "signature": "@account_id uniqueidentifier,@actor_id uniqueidentifier,@operation varchar(20),\n @include_inactive bit=0",
+      "source": "database/migrations/135_business_read_admission.sql"
     }
   ],
   "groups": {

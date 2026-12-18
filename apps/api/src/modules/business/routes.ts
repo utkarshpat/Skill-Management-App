@@ -60,9 +60,9 @@ export function registerBusinessRoutes(
       if (
         deps.business instanceof SqlBusinessStore &&
         req.method === 'GET' &&
-        /^\/dashboard\/?$/i.test(req.path)
+        /^\/(dashboard|administration|workflow\/masters)\/?$/i.test(req.path)
       ) {
-        // SQL authorizes the dashboard read and the adapter rechecks its scope before delivery.
+        // These SQL reads perform their own authorization and check it again before delivery.
         next();
         return;
       }
@@ -300,13 +300,19 @@ export function registerBusinessRoutes(
         templateFeatureFallbackActive: templateFeatureFallbackActive(savedAdministration),
       };
       if (!deps?.leadAdministration) {
+        if (res.locals.requestServerTiming)
+          res.setHeader('Server-Timing', res.locals.requestServerTiming());
         res.json(administration);
         return;
       }
       try {
         const capabilityLead = await deps.leadAdministration(actor, personId);
+        if (res.locals.requestServerTiming)
+          res.setHeader('Server-Timing', res.locals.requestServerTiming());
         res.json({ ...administration, capabilityLead });
       } catch (error) {
+        if (res.locals.requestServerTiming)
+          res.setHeader('Server-Timing', res.locals.requestServerTiming());
         res.json({
           ...administration,
           capabilityLeadError:
@@ -392,13 +398,14 @@ export function registerBusinessRoutes(
       const command = businessWorkflow(req.params.operation.toUpperCase(), req.query);
       if (!['MASTERS', 'AMENDMENTS', 'AMENDMENT', 'DEMANDS', 'MATCHES'].includes(command.operation))
         throw new AccessError(400, 'Read operation required.');
-      res.json(
-        await deps!.business!.workflow(
-          res.locals.businessActor,
-          command.operation,
-          command.payload,
-        ),
+      const result = await deps!.business!.workflow(
+        res.locals.businessActor,
+        command.operation,
+        command.payload,
       );
+      if (command.operation === 'MASTERS' && res.locals.requestServerTiming)
+        res.setHeader('Server-Timing', res.locals.requestServerTiming());
+      res.json(result);
     } catch (error) {
       next(error);
     }

@@ -15,23 +15,26 @@ export class SqlCapabilityLeads {
 
   async run<T>(actor: string, operation: Operation, payload: object = {}): Promise<T> {
     try {
-      return await withRuntimeDatabase(async pool => {
-        const request = pool
-          .request()
-          .input('account_id', sql.UniqueIdentifier, this.account)
-          .input('actor_id', sql.UniqueIdentifier, actor);
-        const result =
-          operation === 'ANALYTICS'
-            ? await request.execute('dbo.ReadCapabilityLeadAnalytics')
-            : await request
-                .input('operation', sql.VarChar(10), operation)
-                .input('payload', sql.NVarChar(sql.MAX), JSON.stringify(payload))
-                .execute('dbo.CapabilityLeadAdministration');
-        const data = readSqlJson<{ schemaVersion?: number } & T>(result.recordset[0].json);
-        if (operation === 'LIST' && data.schemaVersion !== 109)
-          throw new AccessError(503, 'Issuer assignments require migration 109.');
-        return data as T;
-      });
+      return await withRuntimeDatabase(
+        async pool => {
+          const request = pool
+            .request()
+            .input('account_id', sql.UniqueIdentifier, this.account)
+            .input('actor_id', sql.UniqueIdentifier, actor);
+          const result =
+            operation === 'ANALYTICS'
+              ? await request.execute('dbo.ReadCapabilityLeadAnalytics')
+              : await request
+                  .input('operation', sql.VarChar(10), operation)
+                  .input('payload', sql.NVarChar(sql.MAX), JSON.stringify(payload))
+                  .execute('dbo.CapabilityLeadAdministration');
+          const data = readSqlJson<{ schemaVersion?: number } & T>(result.recordset[0].json);
+          if (operation === 'LIST' && data.schemaVersion !== 109)
+            throw new AccessError(503, 'Issuer assignments require migration 109.');
+          return data as T;
+        },
+        operation === 'LIST' ? 'CapabilityLeadAdministration' : undefined,
+      );
     } catch (error) {
       const number = (error as { number?: number }).number;
       if (number === 2812 || number === 208)

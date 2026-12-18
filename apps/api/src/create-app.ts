@@ -115,6 +115,7 @@ export function createApp(
       durationMs: number;
       databaseCalls: number;
       databaseMs: number;
+      databaseWallMs: number;
       databaseConnectionRetries: number;
       databasePhysicalConnections: number;
       databasePhases: ReturnType<ReturnType<typeof startRequestTiming>['result']>['databasePhases'];
@@ -157,6 +158,7 @@ export function createApp(
       apiRequest &&
       (options.onRequestTiming !== undefined || process.env.HTTP_TIMING_ENABLED !== 'false');
     const timing = timingEnabled ? startRequestTiming(res.locals.requestId) : undefined;
+    if (timing) res.locals.requestServerTiming = timing.serverTiming;
     res.once('finish', () => {
       // Successful hashed bundles/images are high-volume and have no API/DB timing value.
       if (assetRequest && res.statusCode < 400) return;

@@ -52,6 +52,26 @@ test('overlapping request contexts count only their own database work, including
   assert.ok(first.result().databaseMs >= 0);
   assert.ok(second.result().durationMs >= 0);
 });
+test('Server-Timing separates request elapsed time from overlapping database work', async () => {
+  const timing = startRequestTiming();
+  let finish!: () => void;
+  const pending = new Promise<void>(resolve => {
+    finish = resolve;
+  });
+  const reads = timing.run(() =>
+    Promise.all([measureDatabase(() => pending), measureDatabase(() => pending)]),
+  );
+  await new Promise<void>(resolve => setTimeout(resolve, 25));
+  finish();
+  await reads;
+  const result = timing.result();
+  const header = /^app;dur=([\d.]+), db;dur=([\d.]+)$/.exec(timing.serverTiming());
+  assert.ok(header);
+  assert.ok(result.databaseWallMs > 0);
+  assert.ok(result.databaseWallMs < result.databaseMs);
+  assert.ok(Number(header[1]) >= Number(header[2]));
+  assert.equal(Number(header[2]), result.databaseWallMs);
+});
 test('database phases preserve credential inputs, return values and failure identity', async () => {
   const timing = startRequestTiming();
   const scopes = ['https://database.windows.net/.default'];

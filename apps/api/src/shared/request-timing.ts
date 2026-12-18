@@ -10,11 +10,18 @@ export type TimedProcedure =
   | 'ReadProfileManager'
   | 'BusinessContext'
   | 'BusinessDashboard'
+  | 'BusinessAdministration'
+  | 'BusinessWorkflow'
+  | 'CheckBusinessReadAccess'
+  | 'CapabilityLeadAdministration'
   | 'BusinessAmendmentNotifications';
 type Timing = {
   requestId: string;
   databaseCalls: number;
   databaseMs: number;
+  databaseWallMs: number;
+  databaseInFlight: number;
+  databaseStarted: number;
   databaseConnectionRetries: number;
   databasePhysicalConnections: number;
   databasePhases: Record<DatabasePhase, { calls: number; ms: number }>;
@@ -74,6 +81,9 @@ export function startRequestTiming(requestId = '') {
     requestId,
     databaseCalls: 0,
     databaseMs: 0,
+    databaseWallMs: 0,
+    databaseInFlight: 0,
+    databaseStarted: 0,
     databaseConnectionRetries: 0,
     databasePhysicalConnections: 0,
     databaseProcedures: [],
@@ -87,11 +97,18 @@ export function startRequestTiming(requestId = '') {
   };
   return {
     run: <T>(action: () => T): T => context.run(timing, action),
+    serverTiming: () => {
+      const now = performance.now();
+      const database =
+        timing.databaseWallMs + (timing.databaseInFlight ? now - timing.databaseStarted : 0);
+      return `app;dur=${(now - started).toFixed(2)}, db;dur=${database.toFixed(2)}`;
+    },
     result: () => ({
       durationMs: Math.round((performance.now() - started) * 100) / 100,
       databaseCalls: timing.databaseCalls,
       // Concurrent database durations overlap; this is cumulative, not wall time.
       databaseMs: Math.round(timing.databaseMs * 100) / 100,
+      databaseWallMs: Math.round(timing.databaseWallMs * 100) / 100,
       databaseConnectionRetries: timing.databaseConnectionRetries,
       databasePhysicalConnections: timing.databasePhysicalConnections,
       // These spans overlap. Checkout can include new connection setup and validation.
@@ -160,9 +177,12 @@ export async function measureDatabase<T>(action: () => Promise<T>): Promise<T> {
   if (!timing) return action();
   const started = performance.now();
   timing.databaseCalls++;
+  if (timing.databaseInFlight++ === 0) timing.databaseStarted = started;
   try {
     return await action();
   } finally {
-    timing.databaseMs += performance.now() - started;
+    const finished = performance.now();
+    timing.databaseMs += finished - started;
+    if (--timing.databaseInFlight === 0) timing.databaseWallMs += finished - timing.databaseStarted;
   }
 }
