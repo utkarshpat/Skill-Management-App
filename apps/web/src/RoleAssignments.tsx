@@ -72,6 +72,9 @@ export function RoleAssignments({
     revisionChanged: boolean;
   }>();
   const [retry, setRetry] = useState(0);
+  useEffect(() => {
+    if (!canManage) setOpen(false);
+  }, [canManage]);
   const query = new URLSearchParams({
     page: String((open ? personPage : readPage) + 1),
     size: open ? '3' : '25',
@@ -336,7 +339,7 @@ export function RoleAssignments({
         )}
         {!waiting && !open && !total && <p>No matching people.</p>}
       </section>
-      {open && (
+      {open && canManage && (
         <FormDialog
           title="Role assignments"
           message={message}

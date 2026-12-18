@@ -1,5 +1,5 @@
 import { useSearchParams } from 'react-router';
-import { useRef, useEffect, useState } from 'react';
+import { useRef, useEffect, useMemo, useState } from 'react';
 import {
   BookOpen,
   CheckCircle2,
@@ -58,17 +58,57 @@ export function LearningHome({
   onArchive,
   onTab,
 }: Props) {
-  const today = dateInZone(new Date(), zone),
-    month = today.slice(0, 7),
-    summary = learningSummary(plans, month),
-    active = plans.filter(p => p.status === 'ACTIVE');
-  const pending = active
-      .flatMap(plan => plan.tasks.filter(task => !task.completedAt).map(task => ({ plan, task })))
-      .sort((a, b) => a.task.plannedDate.localeCompare(b.task.plannedDate)),
-    current = pending[0];
-  const recent = plans
-    .flatMap(plan => plan.tasks.filter(t => t.completedAt).map(task => ({ plan, task })))
-    .sort((a, b) => b.task.completedAt!.localeCompare(a.task.completedAt!));
+  const minute = Math.floor(Date.now() / 60_000);
+  const today = useMemo(() => dateInZone(new Date(minute * 60_000), zone), [minute, zone]);
+  const month = today.slice(0, 7);
+  const summary = useMemo(() => learningSummary(plans, month), [plans, month]);
+  const currentPlans = useMemo(() => plans.filter(p => p.status !== 'ARCHIVED'), [plans]);
+  const active = useMemo(() => currentPlans.filter(p => p.status === 'ACTIVE'), [currentPlans]);
+  const skillPlans = useMemo(() => currentPlans.filter(p => p.skillId), [currentPlans]);
+  const pending = useMemo(
+    () =>
+      active
+        .flatMap(plan => plan.tasks.filter(task => !task.completedAt).map(task => ({ plan, task })))
+        .sort((a, b) => a.task.plannedDate.localeCompare(b.task.plannedDate)),
+    [active],
+  );
+  const current = pending[0];
+  const recent = useMemo(
+    () =>
+      plans
+        .flatMap(plan =>
+          plan.tasks
+            .filter(t => t.completedAt)
+            .map(task => ({
+              plan,
+              task,
+              completedOn: dateInZone(new Date(task.completedAt!), plan.timezone),
+            })),
+        )
+        .sort((a, b) => b.task.completedAt!.localeCompare(a.task.completedAt!)),
+    [plans],
+  );
+  const planProgress = useMemo(
+    () =>
+      new Map(
+        plans.map(plan => {
+          const today = dateInZone(new Date(minute * 60_000), plan.timezone);
+          return [
+            plan.id,
+            {
+              percent: percent(plan),
+              done: plan.tasks.filter(task => task.completedAt).length,
+              hours: (
+                plan.tasks.reduce((total, task) => total + task.estimatedMinutes, 0) / 60
+              ).toFixed(1),
+              weeks: planWeeks(plan).slice(0, 4),
+              overdue: plan.tasks.some(task => !task.completedAt && task.plannedDate < today),
+            },
+          ];
+        }),
+      ),
+    [plans, minute],
+  );
   const [full, setFull] = useState<Plan>(),
     [weekIndex, setWeekIndex] = useState(0),
     [taskPage, setTaskPage] = useState(0),
@@ -96,6 +136,7 @@ export function LearningHome({
     const controller = new AbortController();
     aiController.current = controller;
     setAiBusy(true);
+    setAi(undefined);
     setAiError('');
     setAiMode('Recommendations');
     const prompt =
@@ -159,6 +200,7 @@ export function LearningHome({
   }, [planParams, plans]);
   const weeks = full ? planWeeks(full) : [],
     week = weeks[weekIndex];
+  const completion = (plan: Plan) => planProgress.get(plan.id)?.percent ?? 0;
   const goals = (
     <section className="ld-card">
       <div className="ld-card-title">
@@ -170,27 +212,25 @@ export function LearningHome({
         )}
       </div>
       {plans.some(p => p.status !== 'ARCHIVED') ? (
-        plans
-          .filter(p => p.status !== 'ARCHIVED')
-          .map(plan => (
-            <button className="ld-goal" key={plan.id} onClick={() => viewPlan(plan)}>
-              <span className="ld-icon">
-                <Target size={19} />
-              </span>
-              <span>
-                <strong>{plan.title}</strong>
-                <small>
-                  {plan.skillName ?? plan.focus ?? 'General'} · {plan.status.toLowerCase()}
-                </small>
-                <progress
-                  value={percent(plan)}
-                  max={100}
-                  aria-label={plan.title + ' learning progress'}
-                />
-              </span>
-              <b>{percent(plan)}%</b>
-            </button>
-          ))
+        currentPlans.map(plan => (
+          <button className="ld-goal" key={plan.id} onClick={() => viewPlan(plan)}>
+            <span className="ld-icon">
+              <Target size={19} />
+            </span>
+            <span>
+              <strong>{plan.title}</strong>
+              <small>
+                {plan.skillName ?? plan.focus ?? 'General'} · {plan.status.toLowerCase()}
+              </small>
+              <progress
+                value={completion(plan)}
+                max={100}
+                aria-label={plan.title + ' learning progress'}
+              />
+            </span>
+            <b>{completion(plan)}%</b>
+          </button>
+        ))
       ) : (
         <p className="workspace-muted">Add a goal to build your roadmap.</p>
       )}
@@ -262,27 +302,30 @@ export function LearningHome({
         )}
       </div>
       {plans.length ? (
-        plans.map(plan => (
-          <article className="ld-path" key={plan.id}>
-            <div className="ld-card-title">
-              <div>
-                <h3>{plan.title}</h3>
-                <p>
-                  {plan.skillName ?? plan.focus ?? 'General'} · {plan.status.toLowerCase()}
-                </p>
+        plans.map(plan => {
+          const progress = planProgress.get(plan.id)!;
+          return (
+            <article className="ld-path" key={plan.id}>
+              <div className="ld-card-title">
+                <div>
+                  <h3>{plan.title}</h3>
+                  <p>
+                    {plan.skillName ?? plan.focus ?? 'General'} · {plan.status.toLowerCase()}
+                  </p>
+                </div>
+                <b>{progress.percent}%</b>
               </div>
-              <b>{percent(plan)}%</b>
-            </div>
-            <progress value={percent(plan)} max={100} aria-label={plan.title + ' completion'} />
-            <p>
-              {plan.tasks.filter(t => t.completedAt).length}/{plan.tasks.length} tasks ·{' '}
-              {(plan.tasks.reduce((n, t) => n + t.estimatedMinutes, 0) / 60).toFixed(1)} estimated
-              hours · Target {plan.targetDate}
-            </p>
-            <div className="ld-week-preview">
-              {planWeeks(plan)
-                .slice(0, 4)
-                .map(w => (
+              <progress
+                value={progress.percent}
+                max={100}
+                aria-label={plan.title + ' completion'}
+              />
+              <p>
+                {progress.done}/{plan.tasks.length} tasks · {progress.hours} estimated hours ·
+                Target {plan.targetDate}
+              </p>
+              <div className="ld-week-preview">
+                {progress.weeks.map(w => (
                   <span key={w.week}>
                     <strong>Week {w.week}</strong>
                     <small>
@@ -290,23 +333,20 @@ export function LearningHome({
                     </small>
                   </span>
                 ))}
-            </div>
-            <button className="secondary-button" onClick={() => viewPlan(plan)}>
-              View full plan <ArrowRight size={15} />
-            </button>
-            {canManage && plan.status !== 'ARCHIVED' && (
-              <div className="learning-actions ld-plan-actions">
-                <button
-                  className="admin-text-button"
-                  disabled={busy}
-                  onClick={() => onStateChange(plan)}
-                >
-                  {plan.status === 'ACTIVE' ? 'Pause' : 'Resume'}
-                </button>
-                {plan.status === 'ACTIVE' &&
-                  plan.tasks.some(
-                    t => !t.completedAt && t.plannedDate < dateInZone(new Date(), plan.timezone),
-                  ) && (
+              </div>
+              <button className="secondary-button" onClick={() => viewPlan(plan)}>
+                View full plan <ArrowRight size={15} />
+              </button>
+              {canManage && plan.status !== 'ARCHIVED' && (
+                <div className="learning-actions ld-plan-actions">
+                  <button
+                    className="admin-text-button"
+                    disabled={busy}
+                    onClick={() => onStateChange(plan)}
+                  >
+                    {plan.status === 'ACTIVE' ? 'Pause' : 'Resume'}
+                  </button>
+                  {plan.status === 'ACTIVE' && progress.overdue && (
                     <button
                       className="admin-text-button"
                       disabled={busy}
@@ -315,17 +355,18 @@ export function LearningHome({
                       Recover plan
                     </button>
                   )}
-                <button
-                  className="admin-text-button"
-                  disabled={busy}
-                  onClick={() => onArchive(plan)}
-                >
-                  Archive
-                </button>
-              </div>
-            )}
-          </article>
-        ))
+                  <button
+                    className="admin-text-button"
+                    disabled={busy}
+                    onClick={() => onArchive(plan)}
+                  >
+                    Archive
+                  </button>
+                </div>
+              )}
+            </article>
+          );
+        })
       ) : (
         <div className="ld-empty">
           <BookOpen size={28} />
@@ -358,10 +399,10 @@ export function LearningHome({
                 {plan.skillName ?? plan.focus ?? 'General'} · {task.estimatedMinutes} min ·{' '}
                 {task.plannedDate}
               </p>
-              <progress value={percent(plan)} max={100} aria-label={plan.title + ' progress'} />
+              <progress value={completion(plan)} max={100} aria-label={plan.title + ' progress'} />
             </div>
             <button className="secondary-button" onClick={() => onContinue(plan, task)}>
-              {percent(plan) ? 'Continue' : 'Start'}
+              {completion(plan) ? 'Continue' : 'Start'}
             </button>
           </article>
         ))
@@ -447,11 +488,11 @@ export function LearningHome({
                       <p>{current.plan.title}</p>
                       <div className="ld-progress-row">
                         <progress
-                          value={percent(current.plan)}
+                          value={completion(current.plan)}
                           max={100}
                           aria-label="Current plan progress"
                         />
-                        <strong>{percent(current.plan)}%</strong>
+                        <strong>{completion(current.plan)}%</strong>
                       </div>
                       <dl>
                         <div>
@@ -491,13 +532,13 @@ export function LearningHome({
                           : current.plan.goal}
                       </p>
                       <progress
-                        value={percent(current.plan)}
+                        value={completion(current.plan)}
                         max={100}
                         aria-label="Goal learning progress"
                       />
                       <small>
-                        {current.plan.tasks.filter(t => t.completedAt).length} of{' '}
-                        {current.plan.tasks.length} tasks completed
+                        {planProgress.get(current.plan.id)?.done} of {current.plan.tasks.length}{' '}
+                        tasks completed
                       </small>
                       <button className="secondary-button" onClick={() => viewPlan(current.plan)}>
                         View goal <ArrowRight size={15} />
@@ -526,23 +567,28 @@ export function LearningHome({
                   <span>{recent.length} completed</span>
                 </div>
                 {recent.length ? (
-                  recent.slice(recentPage * 3, recentPage * 3 + 3).map(({ plan, task }) => (
-                    <article className="ld-queue-row" key={task.id}>
-                      <span className="ld-icon ld-success">
-                        <CheckCircle2 size={20} />
-                      </span>
-                      <div>
-                        <h3>{task.title}</h3>
-                        <p>
-                          {plan.skillName ?? plan.focus ?? 'General'} · {task.actualMinutes} min ·{' '}
-                          {dateInZone(new Date(task.completedAt!), plan.timezone)}
-                        </p>
-                      </div>
-                      <button className="admin-text-button" onClick={() => onContinue(plan, task)}>
-                        View log
-                      </button>
-                    </article>
-                  ))
+                  recent
+                    .slice(recentPage * 3, recentPage * 3 + 3)
+                    .map(({ plan, task, completedOn }) => (
+                      <article className="ld-queue-row" key={task.id}>
+                        <span className="ld-icon ld-success">
+                          <CheckCircle2 size={20} />
+                        </span>
+                        <div>
+                          <h3>{task.title}</h3>
+                          <p>
+                            {plan.skillName ?? plan.focus ?? 'General'} · {task.actualMinutes} min ·{' '}
+                            {completedOn}
+                          </p>
+                        </div>
+                        <button
+                          className="admin-text-button"
+                          onClick={() => onContinue(plan, task)}
+                        >
+                          View log
+                        </button>
+                      </article>
+                    ))
                 ) : (
                   <p className="workspace-muted">
                     Completed tasks and your learning notes will appear here.
@@ -624,20 +670,18 @@ export function LearningHome({
               {recommendations}
               <section className="ld-card">
                 <h2>Skill development</h2>
-                {plans.filter(p => p.skillId && p.status !== 'ARCHIVED').length ? (
-                  plans
-                    .filter(p => p.skillId && p.status !== 'ARCHIVED')
-                    .map(plan => (
-                      <div className="ld-skill-progress" key={plan.id}>
-                        <strong>{plan.skillName}</strong>
-                        <progress
-                          value={percent(plan)}
-                          max={100}
-                          aria-label={plan.skillName + ' learning completion'}
-                        />
-                        <small>{percent(plan)}% learning completion</small>
-                      </div>
-                    ))
+                {skillPlans.length ? (
+                  skillPlans.map(plan => (
+                    <div className="ld-skill-progress" key={plan.id}>
+                      <strong>{plan.skillName}</strong>
+                      <progress
+                        value={completion(plan)}
+                        max={100}
+                        aria-label={plan.skillName + ' learning completion'}
+                      />
+                      <small>{completion(plan)}% learning completion</small>
+                    </div>
+                  ))
                 ) : (
                   <p>
                     Link a published skill when creating your next goal to track its learning

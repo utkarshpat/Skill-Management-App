@@ -2,7 +2,7 @@ import { AccessAudit } from './AccessAudit';
 import type { Decision } from './EffectiveAccess';
 import type { Employment } from './EmploymentDetails';
 import { SidebarNavigation } from './SidebarNavigation';
-import { TemplateCards } from './TemplateCards';
+import { builtInTemplateCount, TemplateCards } from './TemplateCards';
 import type { FeatureTemplate } from './business/BusinessAdministration';
 import { TemplatePermissionBundles } from './TemplatePermissionBundles';
 import './template-cards.css';
@@ -243,6 +243,8 @@ export function AccessAdmin({
     }[];
   }>();
   const [uncertainSave, setUncertainSave] = useState(false);
+  const [recoveryDismissed, setRecoveryDismissed] = useState(false);
+  const showBulkReview = tab === 'assignments' && state?.canManageUsers && !recoveryDismissed;
   const receiptActor = workspaceContext?.person.id ?? state?.currentPerson?.id;
   const receiptKey = receiptActor && `assignment-recovery:${receiptActor}`;
   const receiptOwner = useRef(receiptActor);
@@ -250,6 +252,7 @@ export function AccessAdmin({
     if (receiptOwner.current && receiptOwner.current !== receiptActor) {
       setBulkReview(undefined);
       setUncertainSave(false);
+      setRecoveryDismissed(false);
       setAssignmentDraft({});
     }
     receiptOwner.current = receiptActor;
@@ -462,7 +465,7 @@ export function AccessAdmin({
     }
   }
   async function previewAssignments() {
-    if (!state || busy) return;
+    if (!state || busy || uncertainSave) return;
     if (assignmentSelection.revision !== state.revision) {
       setError(
         'Access changed. Discard selections and select roles again using the current roster.',
@@ -511,6 +514,7 @@ export function AccessAdmin({
         unsupportedAssignments: person.unsupportedAssignments,
       }));
       setUncertainSave(false);
+      setRecoveryDismissed(false);
       setBulkReview({ body, receipt: preview.receipt, people });
     } catch (err) {
       await load().catch(() => {});
@@ -871,7 +875,7 @@ export function AccessAdmin({
                       },
                       {
                         label: 'Templates',
-                        value: state.roles.length,
+                        value: state.roles.length + builtInTemplateCount,
                         detail: 'Manage permissions',
                         icon: ShieldCheck,
                         target: 'roles',
@@ -1006,13 +1010,14 @@ export function AccessAdmin({
                   )}
                 </>
               )}
-              {bulkReview && (
+              {bulkReview && showBulkReview && (
                 <FormDialog
                   title="Preview template assignments"
                   message={error && <p role="alert">{error}</p>}
                   busy={busy}
                   onClose={() => {
-                    if (!uncertainSave) setBulkReview(undefined);
+                    if (uncertainSave) setRecoveryDismissed(true);
+                    else setBulkReview(undefined);
                   }}
                   footer={
                     <>
@@ -1023,6 +1028,16 @@ export function AccessAdmin({
                       >
                         Back to edit
                       </button>
+                      {uncertainSave && (
+                        <button
+                          type="button"
+                          className="secondary-button"
+                          disabled={busy}
+                          onClick={() => setRecoveryDismissed(true)}
+                        >
+                          Check later
+                        </button>
+                      )}
                       <button
                         className="microsoft-button"
                         disabled={
@@ -1223,6 +1238,19 @@ export function AccessAdmin({
                   </section>
                 </FormDialog>
               )}
+              {!personalTitle && tab === 'assignments' && state.canManageUsers && uncertainSave && (
+                <p role="status">
+                  An assignment save is awaiting confirmation.{' '}
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    disabled={busy || !bulkReview}
+                    onClick={() => setRecoveryDismissed(false)}
+                  >
+                    Review pending save
+                  </button>
+                </p>
+              )}
               {!personalTitle && tab === 'assignments' && (
                 <RoleAssignments
                   people={state.people}
@@ -1242,7 +1270,7 @@ export function AccessAdmin({
                   draft={assignmentDraft}
                   setDraft={setAssignmentDraft}
                   busy={busy}
-                  canManage={state.canManageUsers}
+                  canManage={state.canManageUsers && !uncertainSave}
                   onSave={() => void previewAssignments()}
                   message={
                     error ? (

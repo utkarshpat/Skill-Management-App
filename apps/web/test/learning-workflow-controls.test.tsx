@@ -252,6 +252,17 @@ test('manual plan requires review and schedules exact tasks without changing ski
   await click('Next', document.querySelector('.form-dialog-footer')!);
   await click('More tasks');
   assert.match(document.querySelector('.form-dialog')!.textContent!, /Review query plans/);
+  await click('Back', document.querySelector('.form-dialog-footer')!);
+  await fill('Tasks', 'Practice filters\nPractice joins');
+  await click('Next', document.querySelector('.form-dialog-footer')!);
+  assert.match(
+    document.querySelector('.form-dialog [data-form-page]:not([hidden]) ol')!.textContent!,
+    /Practice filters.*Practice joins/,
+  );
+  await click('Back', document.querySelector('.form-dialog-footer')!);
+  await fill('Tasks', 'Practice filters\nPractice joins\nGroup client totals\nReview query plans');
+  await click('Next', document.querySelector('.form-dialog-footer')!);
+  await click('More tasks');
   await click('Previous tasks');
   assert.equal(writes.length, 0);
   await click('Create plan & add to calendar');

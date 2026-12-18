@@ -33,6 +33,7 @@ export function RequestActionDialog({
     [recipient, setRecipient] = useState<RequestOptions['recipients'][number]>(),
     [page, setPage] = useState(0),
     [searching, setSearching] = useState(false);
+  const [recipientError, setRecipientError] = useState('');
   const [handoffStep, setHandoffStep] = useState(0);
   const [ai, setAi] = useState(false),
     [notes, setNotes] = useState(''),
@@ -44,6 +45,7 @@ export function RequestActionDialog({
     if (action !== 'REASSIGN') return;
     const c = new AbortController();
     setSearching(true);
+    setRecipientError('');
     const timer = setTimeout(() => {
       authenticatedFetch(
         '/api/workflows/' + record.id + '/recipients?q=' + encodeURIComponent(query),
@@ -59,7 +61,7 @@ export function RequestActionDialog({
         .catch(e => {
           if (!c.signal.aborted) {
             setMatches([]);
-            setError(e.message);
+            setRecipientError(e.message);
             setSearching(false);
           }
         });
@@ -138,13 +140,15 @@ export function RequestActionDialog({
       busy={busy}
       onClose={onClose}
       message={
-        error && (
+        error ? (
           <p role="alert">
             {error}{' '}
             <button className="admin-text-button" disabled={busy} onClick={onReload}>
               Reload record
             </button>
           </p>
+        ) : (
+          recipientError && <p role="alert">{recipientError}</p>
         )
       }
       footer={
@@ -272,6 +276,7 @@ export function RequestActionDialog({
                     setQuery(e.target.value);
                     setPage(0);
                     setSearching(true);
+                    setRecipientError('');
                   }}
                 />
               </label>

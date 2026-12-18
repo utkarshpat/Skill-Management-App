@@ -124,6 +124,13 @@ async function notify(name: string) {
 test('request detail keeps timeline position until an explicit remote refresh and resets to the newest entries', async () => {
   await mount('/requests');
   const previousList = listReads;
+  await act(async () =>
+    window.dispatchEvent(
+      new CustomEvent('notifications-remote-updated', { detail: { kinds: ['Announcements'] } }),
+    ),
+  );
+  await settle();
+  assert.equal(listReads, previousList);
   await notify('notifications-remote-updated');
   assert.ok(listReads > previousList);
   await click('Open REQ-1042');

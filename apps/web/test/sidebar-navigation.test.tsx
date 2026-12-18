@@ -164,7 +164,7 @@ test('preferences are actor-specific, bounded and resilient to corrupt or blocke
   };
   assert.equal(saveSidebarOrder(storage, 'employee', ['profile']), true);
   assert.equal(readSidebarOrder(storage, 'employee').at(-1), 'profile');
-  assert.equal(readSidebarOrder(storage, 'manager')[0], 'dashboard');
+  assert.deepEqual(readSidebarOrder(storage, 'manager'), [...DEFAULT_SIDEBAR_ORDER]);
   assert.equal(saveSidebarOrder(storage, '', []), false);
   assert.equal(saveSidebarOrder(undefined, 'employee', []), false);
   const blocked = {
@@ -211,4 +211,19 @@ test('navigation separates actual destinations from focusable drag handles witho
   assert.match(html, /aria-label="Reset sidebar order"/);
   assert.match(html, /aria-current="page"/);
   assert.equal(calls, 0);
+});
+
+test('Analytics can move in both directions, including from a legacy preference', () => {
+  const visible = ['business', 'dashboard', 'my-skills'];
+  const previous = ['dashboard', 'my-skills'];
+  const after = moveSidebarItem(previous, visible, 'business', 'my-skills');
+  assert.deepEqual(
+    after.filter(id => visible.includes(id)),
+    ['dashboard', 'my-skills', 'business'],
+  );
+  const restored = moveSidebarItem(after, visible, 'business', 'dashboard');
+  assert.deepEqual(
+    restored.filter(id => visible.includes(id)),
+    visible,
+  );
 });

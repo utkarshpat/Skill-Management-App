@@ -2232,8 +2232,8 @@ export function CapabilityComposer({
                         ) {
                           setCerts([]);
                           setHasCertificate(false);
-                          setError('');
                         }
+                        setError('');
                         setPage(p => p + 1);
                       }}
                     >

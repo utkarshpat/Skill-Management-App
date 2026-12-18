@@ -1,14 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useSearchParams } from 'react-router';
-import {
-  RefreshCw,
-  Plus,
-  MessageSquare,
-  ArrowLeft,
-  CheckCircle2,
-  XCircle,
-} from 'lucide-react';
+import { RefreshCw, Plus, MessageSquare, ArrowLeft, CheckCircle2, XCircle } from 'lucide-react';
 import { authenticatedFetch } from './auth';
 import { RequestActionDialog, type RequestAction } from './RequestActionDialog';
 import { RequestList } from './RequestList';
@@ -20,6 +13,7 @@ import {
   type RequestOptions,
   type RequestRecord,
 } from './request-model';
+import { notificationUpdateMatches } from './notification-model';
 import { toast } from './toast';
 import './requests.css';
 interface Detail {
@@ -38,16 +32,30 @@ const when = (s: string) =>
 export function Requests({ actionsContainer }: { actionsContainer?: HTMLElement | null }) {
   const [params, setParams] = useSearchParams(),
     selected = params.get('record');
+  const activeRecord = useRef(selected);
+  activeRecord.current = selected;
   const [options, setOptions] = useState<RequestOptions>(),
     [detail, setDetail] = useState<Detail>(),
     [attempt, setAttempt] = useState(0),
     [error, setError] = useState(''),
     [creating, setCreating] = useState(false);
-  const [operation, setOperation] = useState<RequestAction>(),
+  const [pendingAction, setPendingAction] = useState<{ id: string; action: RequestAction }>(),
     [timelinePage, setTimelinePage] = useState(0);
+  const operation = selected && selected === pendingAction?.id ? pendingAction.action : undefined;
+  const setOperation = (action?: RequestAction) =>
+    setPendingAction(action && selected ? { id: selected, action } : undefined);
+  const selectRecord = (id?: string) =>
+    setParams(previous => {
+      const next = new URLSearchParams(previous);
+      if (id) next.set('record', id);
+      else next.delete('record');
+      return next;
+    });
+  useEffect(() => setPendingAction(undefined), [selected]);
   const [remotePending, setRemotePending] = useState(false);
   useEffect(() => {
-    const update = () => {
+    const update = (event: Event) => {
+      if (!notificationUpdateMatches(event, ['Requests', 'Profile & access'])) return;
       if (selected || creating || operation) setRemotePending(true);
       else setAttempt(n => n + 1);
     };
@@ -114,7 +122,7 @@ export function Requests({ actionsContainer }: { actionsContainer?: HTMLElement 
           New request
         </button>
       ) : null,
-    current = detail?.record;
+    current = detail?.record.id === selected ? detail.record : undefined;
   return (
     <div className="requests-page">
       {actionsContainer ? createPortal(action, actionsContainer) : action}
@@ -141,10 +149,10 @@ export function Requests({ actionsContainer }: { actionsContainer?: HTMLElement 
           </button>
         </p>
       )}
-      <RequestList active={!selected} refresh={attempt} onOpen={id => setParams({ record: id })} />
+      <RequestList active={!selected} refresh={attempt} onOpen={selectRecord} />
       {selected && (
         <>
-          <button className="admin-text-button request-back" onClick={() => setParams({})}>
+          <button className="admin-text-button request-back" onClick={() => selectRecord()}>
             <ArrowLeft size={17} />
             Back to requests
           </button>
@@ -286,13 +294,14 @@ export function Requests({ actionsContainer }: { actionsContainer?: HTMLElement 
           onClose={() => setCreating(false)}
           onSaved={id => {
             setCreating(false);
-            setParams({ record: id });
+            selectRecord(id);
             saved('Submitted. Your recipient has been notified.');
           }}
         />
       )}
       {operation && current && (
         <RequestActionDialog
+          key={current.id}
           record={current}
           action={operation}
           onClose={() => setOperation(undefined)}
@@ -301,8 +310,12 @@ export function Requests({ actionsContainer }: { actionsContainer?: HTMLElement 
             setAttempt(n => n + 1);
           }}
           onSaved={() => {
+            if (activeRecord.current !== current.id) {
+              window.dispatchEvent(new Event('notifications-updated'));
+              return;
+            }
             setOperation(undefined);
-            if (operation === 'REASSIGN') setParams({});
+            if (operation === 'REASSIGN') selectRecord();
             saved(
               {
                 COMMENT: 'Comment posted.',

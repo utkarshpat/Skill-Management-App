@@ -1,5 +1,6 @@
 // A display preference only. It never supplies links or grants access.
 export const DEFAULT_SIDEBAR_ORDER = [
+  'business',
   'dashboard',
   'learning',
   'my-skills',
@@ -22,7 +23,8 @@ export function normalizeSidebarOrder(value: unknown): string[] {
     Array.isArray(value) && value.length <= 30
       ? value.filter((id): id is string => typeof id === 'string' && known.has(id))
       : [];
-  return [...new Set([...saved, ...DEFAULT_SIDEBAR_ORDER])]
+  const order = saved.includes('business') ? saved : ['business', ...saved];
+  return [...new Set([...order, ...DEFAULT_SIDEBAR_ORDER])]
     .filter(id => id !== 'profile')
     .concat('profile');
 }

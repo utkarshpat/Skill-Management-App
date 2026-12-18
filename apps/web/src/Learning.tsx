@@ -3,7 +3,7 @@ import { LearningPlanCreateAttempt } from './learning-plan-create';
 import { indexLearningTasks } from './learning-task-index';
 import { PublishedSkillPicker, type SkillOption } from './PublishedSkillPicker';
 import { createPortal } from 'react-dom';
-import { lazy, Suspense, useEffect, useState, useRef, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState, useRef, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
 import { learningView, learningTabSearch } from './learning-navigation';
 import { CalendarDays, Clock3, Plus, Check, ArrowLeft, ArrowRight, Sparkles } from 'lucide-react';
@@ -150,26 +150,39 @@ export function Learning({ actionsContainer }: { actionsContainer?: HTMLElement 
       setBusy(false);
     }
   }
-  const plans = state?.plans ?? [],
-    taskIndex = indexLearningTasks(plans, now),
+  const plans = useMemo(() => state?.plans ?? [], [state?.plans]);
+  const minute = Math.floor(now.getTime() / 60_000);
+  const taskIndex = useMemo(
+      () => indexLearningTasks(plans, new Date(minute * 60_000)),
+      [plans, minute],
+    ),
     { backlog, completed } = taskIndex;
-  const streak = currentStreak(
-    completed.map(x => dateInZone(new Date(x.task.completedAt!), zone)),
-    today,
+  const streak = useMemo(
+    () =>
+      currentStreak(
+        completed.map(x => dateInZone(new Date(x.task.completedAt!), zone)),
+        today,
+      ),
+    [completed, zone, today],
   );
-  const rows = [
-    ...(tab === 'Backlog'
-      ? backlog
-      : tab === 'Calendar'
-        ? (taskIndex.tasksByDay.get(selectedDay) ?? [])
-        : taskIndex.todayTasks()),
-  ].sort((a, b) => a.task.plannedDate.localeCompare(b.task.plannedDate));
+  const rows = useMemo(
+    () =>
+      [
+        ...(tab === 'Backlog'
+          ? backlog
+          : tab === 'Calendar'
+            ? (taskIndex.tasksByDay.get(selectedDay) ?? [])
+            : taskIndex.todayTasks()),
+      ].sort((a, b) => a.task.plannedDate.localeCompare(b.task.plannedDate)),
+    [tab, backlog, taskIndex, selectedDay],
+  );
   const names = taskText
       .split('\n')
       .map(x => x.trim())
       .filter(Boolean),
     target = shiftDay(start || today, Math.max(0, names.length - 1));
   const schedule = learningPlanSchedule(start || today, names);
+  const currentReviewPage = Math.min(reviewPage, Math.max(0, Math.ceil(schedule.length / 3) - 1));
   const manualCreate = useRef<LearningPlanCreateAttempt | null>(null);
   async function createPlan(payload: Parameters<LearningPlanCreateAttempt['savePayload']>[0]) {
     if (busy) return { ok: false };
@@ -813,7 +826,10 @@ export function Learning({ actionsContainer }: { actionsContainer?: HTMLElement 
                       rows={7}
                       value={taskText}
                       maxLength={9660}
-                      onChange={e => setTaskText(e.target.value)}
+                      onChange={e => {
+                        setTaskText(e.target.value);
+                        setReviewPage(0);
+                      }}
                       placeholder={
                         'Understand components\nPractice props and state\nBuild a small project'
                       }
@@ -846,8 +862,8 @@ export function Learning({ actionsContainer }: { actionsContainer?: HTMLElement 
                     </div>
                     <span className="claim-status">Scheduled on create</span>
                   </div>
-                  <ol start={reviewPage * 3 + 1}>
-                    {schedule.slice(reviewPage * 3, reviewPage * 3 + 3).map(item => (
+                  <ol start={currentReviewPage * 3 + 1}>
+                    {schedule.slice(currentReviewPage * 3, currentReviewPage * 3 + 3).map(item => (
                       <li key={item.day}>
                         {item.task} · {item.date}
                       </li>
@@ -857,18 +873,18 @@ export function Learning({ actionsContainer }: { actionsContainer?: HTMLElement 
                     <div className="learning-actions">
                       <button
                         className="secondary-button"
-                        disabled={reviewPage === 0}
-                        onClick={() => setReviewPage(n => n - 1)}
+                        disabled={currentReviewPage === 0}
+                        onClick={() => setReviewPage(currentReviewPage - 1)}
                       >
                         Previous tasks
                       </button>
                       <span>
-                        {reviewPage + 1}/{Math.ceil(schedule.length / 3)}
+                        {currentReviewPage + 1}/{Math.ceil(schedule.length / 3)}
                       </span>
                       <button
                         className="secondary-button"
-                        disabled={(reviewPage + 1) * 3 >= schedule.length}
-                        onClick={() => setReviewPage(n => n + 1)}
+                        disabled={(currentReviewPage + 1) * 3 >= schedule.length}
+                        onClick={() => setReviewPage(currentReviewPage + 1)}
                       >
                         More tasks
                       </button>

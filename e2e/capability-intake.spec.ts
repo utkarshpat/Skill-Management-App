@@ -687,3 +687,53 @@ test('personal portfolios fetch only the requested server page and preserve glob
     renewalSummary.getByRole('button', { name: 'Portfolio certificate 11 Approved', exact: true }),
   ).toBeVisible();
 });
+
+test('skill-only preview clears an earlier empty-selection error and submits without a certificate', async ({
+  page,
+}) => {
+  await mockIntake(page);
+  await page.route('**/api/capability-submissions?view=mine', route =>
+    route.fulfill({ json: { records: [] } }),
+  );
+  let submitted = false;
+  await page.route('**/api/capability-submissions', route => {
+    const body = route.request().postDataJSON();
+    expect(body.skills).toHaveLength(1);
+    expect(body.certifications).toEqual([]);
+    return route.fulfill({
+      json: {
+        id: body.id,
+        revision: 1,
+        status: 'DRAFT',
+        skills: [{ id: body.skills[0].id, revision: 1 }],
+        certifications: [],
+      },
+    });
+  });
+  await page.route('**/api/capability-submissions/submit', route => {
+    const body = route.request().postDataJSON();
+    expect(body.skills).toHaveLength(1);
+    expect(body.certifications).toEqual([]);
+    submitted = true;
+    return route.fulfill({
+      json: { id: body.id, revision: 2, status: 'SUBMITTED', skills: [], certifications: [] },
+    });
+  });
+  await page.goto('/my-skills');
+  await page.getByRole('button', { name: 'Add skill', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Add skill', exact: true });
+  await dialog.getByRole('button', { name: 'Preview', exact: true }).click();
+  await expect(dialog.locator('.form-dialog-message')).toHaveText(
+    'Add at least one skill or certification.',
+  );
+  await dialog.locator('.cap-skill-results').getByRole('button', { name: 'SQL Databases' }).click();
+  const skill = page.getByRole('dialog', { name: 'SQL', exact: true });
+  await skill.getByRole('radio', { name: 'Autonomous', exact: true }).check();
+  await skill.getByRole('button', { name: 'Done', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Preview', exact: true }).click();
+  await expect(dialog.getByText('Preview your linked capabilities')).toBeVisible();
+  await expect(dialog.getByText('Add at least one skill or certification.')).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Submit for approval', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  expect(submitted).toBe(true);
+});

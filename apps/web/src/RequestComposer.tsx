@@ -59,6 +59,11 @@ export function RequestComposer({
     [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
     [id] = useState(() => crypto.randomUUID());
+  const [discard, setDiscard] = useState(false);
+  function close() {
+    if (title || description || recipient || category || priority !== 'NORMAL') setDiscard(true);
+    else onClose();
+  }
   const [available, setAvailable] = useState(options);
   useEffect(() => {
     if (page !== 2 || !category) return;
@@ -145,13 +150,13 @@ export function RequestComposer({
       setBusy(false);
     }
   }
-  return (
+  const composer = (
     <FormDialog
       className="request-composer"
       title={kind === 'INCIDENT' ? 'New incident' : 'New request'}
       subtitle="Tell us what you need, choose a recipient and check before sending."
       busy={busy}
-      onClose={onClose}
+      onClose={close}
       page={page}
       onPageChange={next => {
         if (next <= page || validate(next)) setPage(next);
@@ -444,7 +449,7 @@ export function RequestComposer({
                   <dd>{description.length} characters</dd>
                 </div>
               </dl>
-              <p>{description.length > 280 ? description.slice(0, 280) + '…' : description}</p>
+              <p className="request-description">{description}</p>
               <div className="request-review-edit">
                 <button className="admin-text-button" onClick={() => setPage(1)}>
                   Edit details
@@ -466,7 +471,7 @@ export function RequestComposer({
           <button
             className="secondary-button"
             disabled={busy}
-            onClick={() => (page ? setPage(page - 1) : onClose())}
+            onClick={() => (page ? setPage(page - 1) : close())}
           >
             {page ? (
               <>
@@ -503,5 +508,28 @@ export function RequestComposer({
         </>
       }
     />
+  );
+  return (
+    <>
+      {composer}
+      {discard && (
+        <FormDialog
+          title="Discard request draft?"
+          onClose={() => setDiscard(false)}
+          footer={
+            <>
+              <button type="button" className="secondary-button" onClick={() => setDiscard(false)}>
+                Keep editing
+              </button>
+              <button type="button" className="admin-primary" onClick={onClose}>
+                Discard draft
+              </button>
+            </>
+          }
+        >
+          <p>Your unsent request details will be cleared.</p>
+        </FormDialog>
+      )}
+    </>
   );
 }

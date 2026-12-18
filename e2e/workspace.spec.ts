@@ -194,6 +194,10 @@ for (const committed of [false, true]) {
     await preview.getByRole('button', { name: 'Confirm assignments' }).click();
     await expect(preview.getByRole('button', { name: 'Retry or check save status' })).toBeEnabled();
     await expect(preview.getByRole('button', { name: 'Back to edit' })).toBeDisabled();
+    await preview.getByRole('button', { name: 'Check later' }).click();
+    await expect(preview).toBeHidden();
+    await page.getByRole('button', { name: 'Review pending save' }).click();
+    await expect(preview).toBeVisible();
     await page.reload();
     await expect(
       preview.getByText('A previous save of 1 assignments was interrupted.', { exact: false }),
@@ -829,4 +833,104 @@ test('admin home opens the dashboard, catalogue marks the active destination, an
   await page.getByRole('link', { name: 'Sopra Steria' }).click();
   await expect(page.getByRole('heading', { name: 'Dashboard', exact: true })).toBeVisible();
   if (mobile) await expect(page.getByRole('dialog', { name: 'Workspace navigation' })).toBeHidden();
+});
+
+test('admin dashboard counts the built-in templates and displays readable domain activity', async ({
+  page,
+}) => {
+  await fixture(page, { role: 'admin' });
+  await page.route('**/api/access/audit?**', route =>
+    route.fulfill({
+      json: {
+        items: [
+          {
+            revision: 1,
+            action: 'domain-experience.submitted',
+            at: '2026-12-18T12:00:00Z',
+            actorId: ids.person,
+            targetId: 'experience',
+            actorName: 'Aditi Menon',
+            targetName: 'Healthcare · Aditi Menon',
+          },
+        ],
+        nextCursor: null,
+        hasMore: false,
+      },
+    }),
+  );
+  await page.goto('/access?view=overview');
+  const metric = page.locator('.metric-card').filter({ hasText: 'Templates' });
+  await expect(metric.locator('strong')).toHaveText('3');
+  await expect(
+    page.getByText('Domain experience sent for approval', { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText('Healthcare · Aditi Menon', { exact: true })).toBeVisible();
+  await metric.click();
+  await expect(page.getByRole('heading', { name: '3 templates', exact: true })).toBeVisible();
+});
+
+test('request history closes record actions and preserves the filtered inbox page', async ({
+  page,
+}) => {
+  await fixture(page, { role: 'employee', realistic: true });
+  const a = { ...workforceRequest, reference: 'INC-1', kind: 'INCIDENT', title: 'First incident' };
+  const b = {
+    ...a,
+    id: '44444444-4444-4444-8444-000000000002',
+    reference: 'INC-2',
+    title: 'Second incident',
+  };
+  const rows = [a, b];
+  await page.route('**/api/workflows?**', route => {
+    const query = new URL(route.request().url()).searchParams;
+    const current = Number(query.get('page'));
+    return route.fulfill({
+      json: {
+        items: [rows[current - 1]],
+        total: 2,
+        page: current,
+        pageSize: 1,
+        summary: { total: 2, submitted: 2, myTotal: 2, assignedTotal: 2 },
+      },
+    });
+  });
+  for (const record of rows) {
+    await page.route('**/api/workflows/' + record.id, route =>
+      route.fulfill({ json: { record, events: [] } }),
+    );
+  }
+  await page.goto('/requests?inbox=true&kind=INCIDENT&status=SUBMITTED');
+  await page.getByRole('button', { name: 'Next request page' }).click();
+  await page.getByRole('button', { name: 'Open INC-2' }).click();
+  await page.getByRole('button', { name: 'Cancel incident', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'Cancel record' })).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole('button', { name: 'Open INC-2' })).toBeVisible();
+  await expect(page.getByLabel('Type filter')).toHaveValue('INCIDENT');
+  await expect(page.getByLabel('Status filter')).toHaveValue('SUBMITTED');
+  await page.getByRole('button', { name: 'Previous request page' }).click();
+  await page.getByRole('button', { name: 'Open INC-1' }).click();
+  await expect(page.getByRole('heading', { name: 'First incident' })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Cancel record' })).toHaveCount(0);
+});
+
+test('closing a request draft asks before discarding and Escape preserves the entered details', async ({
+  page,
+}) => {
+  await fixture(page, { role: 'employee', realistic: true });
+  await page.goto('/requests');
+  await page.getByRole('button', { name: 'New request', exact: true }).click();
+  const draft = page.getByRole('dialog', { name: 'New request', exact: true });
+  await draft.locator('.request-category-choice').first().click();
+  await draft.getByRole('button', { name: 'Next', exact: true }).click();
+  await draft.getByLabel('Subject').fill('Pending request');
+  await draft.getByLabel('Description').fill('Keep this description.');
+  await page.keyboard.press('Escape');
+  const confirm = page.getByRole('dialog', { name: 'Discard request draft?' });
+  await confirm.getByRole('button', { name: 'Keep editing' }).click();
+  await expect(draft.getByLabel('Subject')).toHaveValue('Pending request');
+  await expect(draft.getByLabel('Description')).toHaveValue('Keep this description.');
+  await draft.getByRole('button', { name: 'Close New request' }).click();
+  await confirm.getByRole('button', { name: 'Discard draft', exact: true }).click();
+  await expect(draft).toHaveCount(0);
 });

@@ -46,7 +46,10 @@ export function RequestList({
   onOpen: (id: string) => void;
 }) {
   const [params] = useSearchParams();
-  const [list, setList] = useState<List>(),
+  const urlStatus = params.get('status') ?? '',
+    urlKind = params.get('kind') ?? '',
+    urlInbox = params.get('inbox');
+  const [result, setResult] = useState<{ key: string; list: List }>(),
     [inbox, setInbox] = useState(false),
     [page, setPage] = useState(1),
     [query, setQuery] = useState(''),
@@ -59,20 +62,25 @@ export function RequestList({
     [error, setError] = useState(''),
     [attempt, setAttempt] = useState(0);
   useEffect(() => {
-    const value = params.get('status') ?? '',
-      type = params.get('kind') ?? '';
+    const value = urlStatus,
+      type = urlKind;
     setStatus(['SUBMITTED', 'IN_PROGRESS', 'RESOLVED', 'CANCELLED'].includes(value) ? value : '');
     setKind(['REQUEST', 'INCIDENT'].includes(type) ? type : '');
-    setInbox(params.get('inbox') === 'true');
+    setInbox(urlInbox === 'true');
     setPage(1);
-  }, [params]);
+  }, [urlStatus, urlKind, urlInbox]);
   useEffect(() => {
+    const value = search.trim();
+    if (value === query) return;
     const timer = setTimeout(() => {
-      setQuery(search.trim());
+      setQuery(value);
       setPage(1);
     }, 300);
     return () => clearTimeout(timer);
-  }, [search]);
+  }, [search, query]);
+  const key = JSON.stringify([page, inbox, query, kind, status, priority, category]);
+  const searchPending = search.trim() !== query;
+  const list = !searchPending && key === result?.key ? result.list : undefined;
   useEffect(() => {
     if (!active) return;
     const c = new AbortController();
@@ -91,19 +99,19 @@ export function RequestList({
       .then(requestRead<List>)
       .then(l => {
         if (!c.signal.aborted) {
-          setList(l);
+          setResult({ key, list: l });
           setBusy(false);
         }
       })
       .catch(e => {
         if (!c.signal.aborted) {
-          if ([401, 403].includes(e.status)) setList(undefined);
+          setResult(undefined);
           setError(e.message);
           setBusy(false);
         }
       });
     return () => c.abort();
-  }, [active, refresh, page, inbox, query, kind, status, priority, category, attempt]);
+  }, [active, refresh, page, inbox, query, kind, status, priority, category, attempt, key]);
   function clear() {
     setSearch('');
     setQuery('');
@@ -122,7 +130,7 @@ export function RequestList({
   function view(value: boolean) {
     if (value !== inbox) {
       setInbox(value);
-      setList(undefined);
+      setResult(undefined);
     }
     clear();
   }
@@ -192,7 +200,7 @@ export function RequestList({
       <section
         className="request-list profile-panel"
         aria-label={inbox ? 'Assigned requests' : 'Your requests'}
-        aria-busy={busy}
+        aria-busy={busy || searchPending}
       >
         <div className="request-filters">
           <label className="request-search">
@@ -283,7 +291,7 @@ export function RequestList({
             </button>
           </p>
         )}
-        {busy && (
+        {(busy || searchPending) && (
           <p className="request-loading" role="status">
             Updating requests…
           </p>
@@ -396,6 +404,7 @@ export function RequestList({
             </footer>
           </>
         ) : (
+          list &&
           !busy &&
           !error && (
             <div className="request-empty">

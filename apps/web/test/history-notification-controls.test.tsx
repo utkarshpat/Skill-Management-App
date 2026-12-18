@@ -57,6 +57,11 @@ beforeEach(async () => {
       (url === '/api/notifications' || url === '/api/notifications?reminderPage=2')
     ) {
       const first = url === '/api/notifications';
+      if (!first && failure)
+        return Response.json(
+          { error: { message: 'Reminder page unavailable' } },
+          { status: failure },
+        );
       return Response.json({
         personId: 'aditi',
         hasMoreReminders: first,
@@ -212,7 +217,13 @@ test('manager expiry reminder opens the employee and the drawer reaches reminder
   ];
   assert.ok(reviewLinks.some(link => link.textContent?.includes('View employee')));
   assert.ok(document.querySelector('[aria-label="Notifications, 30 unread"]'));
+  failure = 503;
   await click('More reminders');
+  await settle();
+  assert.match(document.body.textContent!, /Reminder page unavailable/);
+  assert.equal(document.querySelectorAll('.notification-list li').length, 0);
+  failure = 0;
+  await click('Retry');
   await settle();
   // The badge keeps first-page unread updates while a later page is shown.
   assert.ok(document.querySelector('[aria-label="Notifications, 30 unread"]'));

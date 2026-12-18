@@ -195,6 +195,10 @@ test('AI recommendation stat switches context on demand, retries explicitly and 
   const before = aiCalls;
   await click('AI recommendations: Ready, click to view');
   assert.equal(aiCalls, before);
+  fail = true;
+  await click('Get recommendations');
+  assert.match(document.querySelector('[role="alert"]')!.textContent!, /Suggestions unavailable/);
+  assert.doesNotMatch(document.body.textContent!, /Review draft before adding/);
 });
 
 test('learning plan deep link opens only the supplied plan and empty dashboard offers explicit creation', async () => {

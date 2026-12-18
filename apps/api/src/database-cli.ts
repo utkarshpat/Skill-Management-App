@@ -174,6 +174,7 @@ if (command !== 'check' && command !== 'migrate') {
           [139, '139_assignment_and_response_recovery.sql'],
           [140, '140_optional_certificate_skill_links.sql'],
           [141, '141_personal_portfolio_paging.sql'],
+          [142, '142_domain_activity_labels.sql'],
         ] as const) {
           const transaction = new sql.Transaction(pool);
           await transaction.begin();

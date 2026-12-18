@@ -342,3 +342,5 @@ In Dev on 18 December 2026, 136 and 137 were fully present with missing ledger e
 Apply `53_140_optional_certificate_skill_links.sql` from the matching migration package after 139. Confirm version 140 in `dbo.SchemaMigration` before deploying the matching API and web release. In Dev, submit a certificate with evidence and no selected skills. Confirm it reaches the current authorized reviewer and that a mixed skill and certificate request still retains its selected links.
 
 Apply `54_141_personal_portfolio_paging.sql` after 140. Confirm version 141 in the ledger before deploying the matching application. Verify personal Skills and Certifications page navigation, search, status and category filters, renewal history and exact totals against a multi-page portfolio.
+
+Apply `55_142_domain_activity_labels.sql` after 141. Verify that historical and newly submitted domain experience activity displays the domain and employee names and that catalogue requests display the requested term. Existing audit permissions and stored events are preserved.

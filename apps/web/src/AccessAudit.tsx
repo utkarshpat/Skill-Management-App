@@ -41,6 +41,14 @@ const actionLabels: Record<string, string> = {
   'certification.approved': 'Certificate approved',
   'certification.rejected': 'Certificate rejected',
   'certification.changes_requested': 'Changes requested for certificate',
+  'domain-experience.submitted': 'Domain experience sent for approval',
+  'domain-experience.approved': 'Domain experience approved',
+  'domain-experience.rejected': 'Domain experience rejected',
+  'domain-experience.changes_requested': 'Changes requested for domain experience',
+  'domain-catalogue.requested': 'Domain catalogue amendment requested',
+  'domain-catalogue.created': 'Domain catalogue term added',
+  'domain-catalogue.approved': 'Domain catalogue amendment approved',
+  'domain-catalogue.rejected': 'Domain catalogue amendment rejected',
 };
 
 function actionName(item: Entry) {
@@ -52,6 +60,8 @@ function recordName(item: Entry) {
   if (item.action.startsWith('capability.')) return 'Capability submission';
   if (item.action.startsWith('claim.')) return 'Skill claim';
   if (item.action.startsWith('certification.')) return 'Certificate record';
+  if (item.action.startsWith('domain-experience.')) return 'Domain experience claim';
+  if (item.action.startsWith('domain-catalogue.')) return 'Domain catalogue entry';
   return 'Record name unavailable';
 }
 

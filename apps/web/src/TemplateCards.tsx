@@ -16,6 +16,7 @@ interface Person {
   id: string;
   roleIds: string[];
 }
+export const builtInTemplateCount = 3;
 export function TemplateCards({
   roles,
   people,
@@ -66,7 +67,7 @@ export function TemplateCards({
   return (
     <section className="template-workspace" aria-label="Access templates">
       <div className="template-toolbar">
-        <h2>{roles.length + 3} templates</h2>
+        <h2>{roles.length + builtInTemplateCount} templates</h2>
         <label className="list-search">
           <input
             type="search"

@@ -38,7 +38,7 @@ function readIds(personId: string): string[] {
   }
 }
 export function Notifications({ id }: { id: string }) {
-  const [feed, setFeed] = useState<Feed>(),
+  const [pageFeed, setPageFeed] = useState<{ key: string; value: Feed }>(),
     [read, setRead] = useState<string[]>([]),
     [error, setError] = useState(''),
     [attempt, setAttempt] = useState(0),
@@ -49,6 +49,8 @@ export function Notifications({ id }: { id: string }) {
   const [open, setOpen] = useState(false);
   const [reminderPage, setReminderPage] = useState(1);
   const [announcementPage, setAnnouncementPage] = useState(1);
+  const pageKey = reminderPage + ':' + announcementPage;
+  const feed = pageFeed?.key === pageKey ? pageFeed.value : undefined;
   // The navbar badge reflects the first page, which the drawer reopens to.
   const [firstPage, setFirstPage] = useState<Feed>();
   useEffect(() => {
@@ -86,7 +88,7 @@ export function Notifications({ id }: { id: string }) {
         }
         if (!response.ok) {
           if (!controller.signal.aborted && [401, 403].includes(response.status)) {
-            setFeed(undefined);
+            setPageFeed(undefined);
             setFirstPage(undefined);
           }
           const body = await response.json().catch(() => undefined);
@@ -97,7 +99,7 @@ export function Notifications({ id }: { id: string }) {
           'Notifications could not be loaded. Try again.',
         );
         if (!controller.signal.aborted) {
-          setFeed(body);
+          setPageFeed({ key: pageKey, value: body });
           if (reminderPage === 1 && announcementPage === 1) setFirstPage(body);
           setRead(unsavedReadIds.current.get(body.personId) ?? readIds(body.personId));
           setError('');
@@ -162,7 +164,7 @@ export function Notifications({ id }: { id: string }) {
     );
     const refreshAccess = () => {
       controller.abort();
-      setFeed(undefined);
+      setPageFeed(undefined);
       setFirstPage(undefined);
       setAttempt(n => n + 1);
     };
@@ -172,7 +174,7 @@ export function Notifications({ id }: { id: string }) {
       stop();
       controller.abort();
     };
-  }, [attempt, reminderPage, announcementPage]);
+  }, [attempt, reminderPage, announcementPage, pageKey]);
   useEffect(() => {
     const changed = (event: StorageEvent) => {
       if (feed && event.key === key(feed.personId) && !unsavedReadIds.current.has(feed.personId))
@@ -203,7 +205,7 @@ export function Notifications({ id }: { id: string }) {
   }
   const readSet = useMemo(() => new Set(read), [read]);
   const unread = feed?.items.filter(item => !readSet.has(item.id)).length ?? 0;
-  const badgeFeed = firstPage?.personId === feed?.personId ? firstPage : feed;
+  const badgeFeed = !feed || firstPage?.personId === feed.personId ? firstPage : feed;
   const badgeUnread = badgeFeed?.items.filter(item => !readSet.has(item.id)).length ?? 0;
   const paged =
     reminderPage > 1 ||
@@ -230,7 +232,10 @@ export function Notifications({ id }: { id: string }) {
   );
   const categories = [
     'All updates',
-    ...new Set(entries.map(({ destination }) => destination?.kind ?? 'Workspace update')),
+    ...new Set([
+      ...entries.map(({ destination }) => destination?.kind ?? 'Workspace update'),
+      ...(category === 'All updates' ? [] : [category]),
+    ]),
   ];
   return (
     <>
@@ -309,6 +314,19 @@ export function Notifications({ id }: { id: string }) {
             >
               Retry
             </button>
+            {!feed && (reminderPage > 1 || announcementPage > 1) && (
+              <button
+                type="button"
+                className="admin-text-button"
+                onClick={() => {
+                  setError('');
+                  setReminderPage(1);
+                  setAnnouncementPage(1);
+                }}
+              >
+                Back to latest updates
+              </button>
+            )}
           </div>
         )}
         {!feed && !error ? (
@@ -511,7 +529,10 @@ export function Notifications({ id }: { id: string }) {
                   <button
                     type="button"
                     disabled={loading || reminderPage === 1}
-                    onClick={() => setReminderPage(page => page - 1)}
+                    onClick={() => {
+                      setError('');
+                      setReminderPage(page => page - 1);
+                    }}
                   >
                     Previous reminders
                   </button>
@@ -519,7 +540,10 @@ export function Notifications({ id }: { id: string }) {
                   <button
                     type="button"
                     disabled={loading || !feed.hasMoreReminders}
-                    onClick={() => setReminderPage(page => page + 1)}
+                    onClick={() => {
+                      setError('');
+                      setReminderPage(page => page + 1);
+                    }}
                   >
                     More reminders
                   </button>
@@ -530,7 +554,10 @@ export function Notifications({ id }: { id: string }) {
                   <button
                     type="button"
                     disabled={loading || announcementPage === 1}
-                    onClick={() => setAnnouncementPage(page => page - 1)}
+                    onClick={() => {
+                      setError('');
+                      setAnnouncementPage(page => page - 1);
+                    }}
                   >
                     Previous announcements
                   </button>
@@ -538,7 +565,10 @@ export function Notifications({ id }: { id: string }) {
                   <button
                     type="button"
                     disabled={loading || !feed.hasMoreAnnouncements}
-                    onClick={() => setAnnouncementPage(page => page + 1)}
+                    onClick={() => {
+                      setError('');
+                      setAnnouncementPage(page => page + 1);
+                    }}
                   >
                     More announcements
                   </button>

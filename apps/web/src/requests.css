@@ -688,10 +688,15 @@
 }
 @media (max-width: 650px) {
   .request-tabs {
-    gap: 18px;
+    gap: 4px;
   }
   .request-tabs button {
     font-size: 14px;
+    min-width: 0;
+    padding: 10px 6px;
+    gap: 4px;
+    white-space: normal;
+    flex-wrap: wrap;
   }
   .request-filters {
     padding: 12px;

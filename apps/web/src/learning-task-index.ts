@@ -2,8 +2,7 @@ import type { Plan, Task } from './Learning';
 import { dateInZone } from './learning-calendar';
 
 type PlanTask = { plan: Plan; task: Task };
-// Rebuild from current plans/time on each render. No personal data or dates
-// survive a render, and calendar cells use counts instead of rescanning tasks.
+// Index current plans and dates so calendar cells can use counts without rescanning tasks.
 export function indexLearningTasks(plans: Plan[], at: Date) {
   const active: PlanTask[] = [],
     completed: PlanTask[] = [],

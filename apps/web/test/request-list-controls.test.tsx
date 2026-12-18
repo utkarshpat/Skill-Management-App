@@ -212,3 +212,16 @@ test('hidden request list defers reads and an aborted outbox response cannot rep
   assert.match(rows(), /Dashboard access interrupted/);
   assert.doesNotMatch(rows(), /Confirm reporting assignment/);
 });
+
+test('request list clears rows from the previous filters when a narrowed read fails', async () => {
+  await mount();
+  assert.match(rows(), /Confirm reporting assignment/);
+  failure = 503;
+  await fill('Type filter', 'INCIDENT');
+  assert.equal(rows(), '');
+  assert.match(document.body.textContent!, /Request list unavailable/);
+  failure = 0;
+  await click('Retry');
+  assert.equal(current().get('kind'), 'INCIDENT');
+  assert.match(document.body.textContent!, /No matching records/);
+});
