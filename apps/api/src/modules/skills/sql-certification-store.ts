@@ -95,6 +95,32 @@ export class SqlCertificationStore implements CertificationStore {
     })) as Certification[];
   }
   async read(actor: string, query: CertificationQuery) {
+    if (query.portfolio) {
+      return this.database(async pool => {
+        const result = await pool
+          .request()
+          .input('account_id', sql.UniqueIdentifier, this.account)
+          .input('actor_id', sql.UniqueIdentifier, actor)
+          .input('kind', sql.VarChar(15), 'CERTIFICATION')
+          .input('payload', sql.NVarChar(sql.MAX), JSON.stringify(query.portfolio))
+          .execute('dbo.ReadPersonalPortfolioPage');
+        const sets = result.recordsets as unknown as sql.IRecordSet<Record<string, unknown>>[];
+        const summary = sets[0][0];
+        return {
+          total: Number(summary.total),
+          page: Number(summary.page),
+          pageSize: Number(summary.pageSize),
+          portfolioSummary: JSON.parse(String(summary.portfolioSummary)),
+          records: this.records(sets[1]),
+        };
+      }).catch(e => {
+        if ((e as { number?: number }).number === 51003)
+          throw new AccessError(403, 'Certification access is no longer available.');
+        if ((e as { number?: number }).number === 51000)
+          throw new AccessError(400, 'Invalid portfolio filters.');
+        throw e;
+      });
+    }
     const sets = await this.run(actor, 'LIST', query);
     return { total: Number(sets[0][0].total), records: this.records(sets[1]) };
   }

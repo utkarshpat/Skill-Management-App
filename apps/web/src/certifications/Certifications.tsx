@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useSearchParams } from 'react-router';
 import { Plus } from 'lucide-react';
@@ -24,7 +24,15 @@ import {
 import type { CertificationFields, CertificationPage, CertificationRecord } from './types';
 import { CertificationProfileView } from './CertificationProfileView';
 import { CertificationRecommendations } from './CertificationRecommendations';
-import { loadCertificationPortfolio } from './certification-portfolio';
+import { readCertificationPortfolioPage } from './certification-portfolio';
+import {
+  initialPortfolioQuery,
+  portfolioStatus,
+  portfolioQueryString,
+  type PortfolioQuery,
+} from '../portfolio-page';
+import { UnifiedPortfolioView } from '../UnifiedPortfolioView';
+import { PagedRenewalSummary } from '../capabilities/SkillCertificates';
 import './certifications.css';
 import '../skills-profile.css';
 import { ExcelBulkActions } from '../ExcelBulkActions';
@@ -48,6 +56,18 @@ export function Certifications({
     [error, setError] = useState(''),
     [loading, setLoading] = useState(true);
   const [attempt, setAttempt] = useState(0);
+  const [query, setQuery] = useState<PortfolioQuery>({
+    ...initialPortfolioQuery,
+    status: portfolioStatus(params.get('status')),
+  });
+  const appliedQuery = useRef(query);
+  const onQuery = useCallback(
+    (next: PortfolioQuery) =>
+      setQuery(previous =>
+        portfolioQueryString(previous) === portfolioQueryString(next) ? previous : next,
+      ),
+    [],
+  );
   const [combined, setCombined] = useState(false);
   const [combinedId, setCombinedId] = useState<string>();
   const [initialCredential, setInitialCredential] = useState<CertificationRecord>();
@@ -82,15 +102,12 @@ export function Certifications({
     const c = new AbortController();
     setLoading(true);
     setError('');
-    loadCertificationPortfolio(async page => {
-      const q = new URLSearchParams({ view: 'mine', page: String(page), search: '' });
-      return readApiResponse<CertificationPage>(
-        await authenticatedFetch('/api/certifications?' + q, { signal: c.signal }),
-        'Certifications could not be loaded.',
-      );
-    }, c.signal)
+    readCertificationPortfolioPage(authenticatedFetch, query, c.signal)
       .then(result => {
-        if (!c.signal.aborted) setData(result);
+        if (!c.signal.aborted) {
+          appliedQuery.current = query;
+          setData(result);
+        }
       })
       .catch(e => {
         if (!c.signal.aborted) {
@@ -106,7 +123,7 @@ export function Certifications({
         if (!c.signal.aborted) setLoading(false);
       });
     return () => c.abort();
-  }, [attempt]);
+  }, [attempt, query]);
   const renewalId = certificationRenewalId(params.get('renew'));
   const editRecordId = certificationRenewalId(params.get('editRecord'));
   const recordId =
@@ -263,7 +280,48 @@ export function Certifications({
           sentOnly={Boolean(data.canRecommend && !data.canViewRecommendations)}
         />
       )}
-      {data && !recommendationsTab && (
+      {data && !recommendationsTab && data.portfolioSummary && (
+        <UnifiedPortfolioView
+          claims={[]}
+          certificates={data.records}
+          certificatesToday={today}
+          canClaim={false}
+          canManageCertificates={data.canManage}
+          canRenewCertificates={Boolean(data.canManage && data.canUploadImage)}
+          loading={loading}
+          initialType="cert"
+          initialStatus={params.get('status') ?? ''}
+          extraInsights={
+            <PagedRenewalSummary
+              summary={data.portfolioSummary}
+              today={today}
+              loading={loading}
+              open={id =>
+                setParams(current => {
+                  const next = new URLSearchParams(current);
+                  next.set('record', id);
+                  return next;
+                })
+              }
+            />
+          }
+          serverPage={{
+            total: data.total,
+            page: data.page,
+            pageSize: data.pageSize,
+            summary: data.portfolioSummary,
+            query: appliedQuery.current,
+            onQuery,
+          }}
+          onView={() => {}}
+          onEdit={() => {}}
+          onSubmit={() => {}}
+          onCertificate={id => setViewing(data.records.find(record => record.id === id))}
+          onEditCertificate={editCredential}
+          onRenewCertificate={startRenewal}
+        />
+      )}
+      {data && !recommendationsTab && !data.portfolioSummary && (
         <CertificationProfileView
           loading={loading}
           records={data.records}

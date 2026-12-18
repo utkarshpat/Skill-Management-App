@@ -1,6 +1,6 @@
 {
   "version": "2026-12-18",
-  "revision": "f117242bedb7201f",
+  "revision": "99dc70b437eb23d3",
   "basis": "Repository source and migrations; not live introspection",
   "schema": {
     "migrations": [
@@ -142,7 +142,8 @@
       "137_bulk_role_assignment_reads.sql",
       "138_assignment_paging_and_receipts.sql",
       "139_assignment_and_response_recovery.sql",
-      "140_optional_certificate_skill_links.sql"
+      "140_optional_certificate_skill_links.sql",
+      "141_personal_portfolio_paging.sql"
     ],
     "tables": {
       "SchemaMigration": {
@@ -9658,6 +9659,12 @@
       "kind": "PROCEDURE",
       "signature": "@account_id uniqueidentifier,@actor_id uniqueidentifier,@receipt char(64)",
       "source": "database/migrations/138_assignment_paging_and_receipts.sql"
+    },
+    {
+      "name": "ReadPersonalPortfolioPage",
+      "kind": "PROCEDURE",
+      "signature": "@account_id uniqueidentifier,@actor_id uniqueidentifier,@kind varchar(15),@payload nvarchar(max)",
+      "source": "database/migrations/141_personal_portfolio_paging.sql"
     }
   ],
   "groups": {

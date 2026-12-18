@@ -14,6 +14,7 @@ import {
 } from '../access/index.js';
 
 import { AccessError } from '../../shared/errors.js';
+import { personalPortfolioQuery } from './personal-portfolio.js';
 import { skillType } from './skill-catalogue.js';
 import { registerDomainExperienceRoutes, type SqlDomainExperience } from './domain-experience.js';
 import {
@@ -223,7 +224,14 @@ export function registerClaimsRoutes(
   app.get('/api/my-skills', async (req, res) => {
     try {
       if (!dependencies?.claims) throw new AccessError(503, 'My Skills is not configured.');
-      res.json(await dependencies.claims.read(res.locals.claimActor, claimPage(req.query.page)));
+      const page = claimPage(req.query.page);
+      res.json(
+        await dependencies.claims.read(
+          res.locals.claimActor,
+          page,
+          req.query.portfolio === '1' ? personalPortfolioQuery(req.query) : undefined,
+        ),
+      );
     } catch (error) {
       if (error instanceof AccessError) {
         res.status(error.status).json({

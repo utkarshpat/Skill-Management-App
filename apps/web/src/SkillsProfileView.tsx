@@ -24,6 +24,7 @@ import {
   Monitor,
   Target,
   AlertCircle,
+  Award,
 } from 'lucide-react';
 import { PortfolioSearch } from './PortfolioSearch';
 import {
@@ -32,6 +33,7 @@ import {
 } from './capabilities/SupportingCertificates';
 import type { CertificationRecord } from './certifications/types';
 import type { Claim } from './MySkills';
+import type { ServerPortfolioPage } from './portfolio-page';
 
 const statuses: Record<Claim['status'], string> = {
   DRAFT: 'Self-assessed',
@@ -76,6 +78,7 @@ export function SkillsProfileView({
   canRenewCertificates = false,
   onEditCertificate,
   onRenewCertificate,
+  serverPage,
 }: {
   claims: Claim[];
   certificates?: CertificationRecord[];
@@ -94,6 +97,7 @@ export function SkillsProfileView({
   canRenewCertificates?: boolean;
   onEditCertificate?: (record: CertificationRecord) => void;
   onRenewCertificate?: (record: CertificationRecord) => void;
+  serverPage?: ServerPortfolioPage;
 }) {
   if (unified) {
     return (
@@ -114,6 +118,7 @@ export function SkillsProfileView({
         onCertificate={onCertificate}
         onEditCertificate={onEditCertificate}
         onRenewCertificate={onRenewCertificate}
+        serverPage={serverPage}
       />
     );
   }
@@ -418,6 +423,16 @@ export function SkillsProfileView({
                         disabled={loading}
                         onOpen={onCertificate}
                       />
+                    )}
+                    {!onCertificate && Boolean(claim.linkedCertifications) && (
+                      <button
+                        type="button"
+                        className="secondary-button skills-linked-certificate"
+                        onClick={() => onView(claim)}
+                        aria-label={`View supporting certificates for ${claim.skillName}`}
+                      >
+                        <Award size={14} aria-hidden="true" /> Supporting certificates
+                      </button>
                     )}
                   </article>
                 ))}

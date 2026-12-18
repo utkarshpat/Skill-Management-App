@@ -61,6 +61,7 @@ const migrations = [
   [138, '138_assignment_paging_and_receipts.sql'],
   [139, '139_assignment_and_response_recovery.sql'],
   [140, '140_optional_certificate_skill_links.sql'],
+  [141, '141_personal_portfolio_paging.sql'],
 ];
 const literal = value => "N'" + value.replaceAll("'", "''") + "'";
 export function transactionMigration(
@@ -191,7 +192,8 @@ complete, run 04_091_search_people_administration.sql first.
 51. Apply 51_138_assignment_paging_and_receipts.sql after 137 for paged role assignments, save receipts and response cursors.
 52. Apply 52_139_assignment_and_response_recovery.sql after 138 for stable response cursors, bounded receipt retention and direct assignment paging.
 53. Apply 53_140_optional_certificate_skill_links.sql after 139 before allowing certificate-only requests.
-54. Deploy the matching application ZIP, restore traffic and verify SSO, scoped totals/export,
+54. Apply 54_141_personal_portfolio_paging.sql after 140 for filtered personal portfolio pages and aggregate counts.
+55. Deploy the matching application ZIP, restore traffic and verify SSO, scoped totals/export,
    module audiences, request topic/recipient discovery, assigned-manager review and People & Access search.
 
 Publishing follows existing effective Business Analytics or Admin assignments. Select an eligible concrete audience when publishing.

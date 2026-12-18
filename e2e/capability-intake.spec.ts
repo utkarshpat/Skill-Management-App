@@ -572,3 +572,118 @@ test('late skill options keep inherited links on the original certificate only',
     release();
   }
 });
+
+test('personal portfolios fetch only the requested server page and preserve global facets', async ({
+  page,
+}) => {
+  await fixture(page, { role: 'employee', realistic: true });
+  const requested: { kind: string; page: number; search: string }[] = [];
+  const skills = Array.from({ length: 31 }, (_, i) => ({
+    ...claims[0],
+    id: `9e105227-8a6c-47aa-b25f-${String(i + 1).padStart(12, '0')}`,
+    skillId: `11111111-1111-4111-8111-${String(i + 1).padStart(12, '0')}`,
+    skillName: `Portfolio skill ${i + 1}`,
+    category: i === 30 ? 'Last category' : 'Databases',
+    linkedCertifications: i === 0 ? 1 : 0,
+  }));
+  const credentials = Array.from({ length: 31 }, (_, i) => ({
+    ...certificates(ids.person)[0],
+    id: `9e105227-8a6c-47aa-b25f-${String(i + 1).padStart(12, '0')}`,
+    certificationName: `Portfolio certificate ${i + 1}`,
+    category: i === 30 ? 'Last category' : 'Databases',
+  }));
+  const summary = {
+    total: 31,
+    approved: 31,
+    pending: 0,
+    drafts: 0,
+    attention: 0,
+    expired: 0,
+    soon: 0,
+    unlinked: 31,
+    history: 0,
+    categories: [
+      { name: 'Databases', count: 30 },
+      { name: 'Last category', count: 1 },
+    ],
+    levels: [{ rank: 3 }],
+  };
+  for (const kind of ['skills', 'certifications']) {
+    await page.route(
+      kind === 'skills' ? '**/api/my-skills?**' : '**/api/certifications?**',
+      route => {
+        const params = new URL(route.request().url()).searchParams;
+        expect(params.get('portfolio')).toBe('1');
+        const pageNumber = Number(params.get('page')),
+          size = Number(params.get('size')),
+          search = params.get('search') ?? '';
+        requested.push({ kind, page: pageNumber, search });
+        const records = kind === 'skills' ? skills : credentials;
+        const filtered = records.filter(
+          record =>
+            ('skillName' in record ? record.skillName : record.certificationName)
+              .toLowerCase()
+              .includes(search.toLowerCase()) &&
+            (!params.get('id') || params.get('id') === record.id),
+        );
+        const rows = filtered.slice((pageNumber - 1) * size, pageNumber * size);
+        return route.fulfill({
+          json: {
+            total: filtered.length,
+            page: pageNumber,
+            pageSize: size,
+            portfolioSummary: summary,
+            ...(kind === 'skills'
+              ? { claims: rows, canClaim: true }
+              : {
+                  records: rows,
+                  snapshotRevision: 1,
+                  canManage: true,
+                  canUploadImage: true,
+                  canReview: false,
+                  canSubmitNew: true,
+                }),
+          },
+        });
+      },
+    );
+  }
+  await page.goto('/my-skills');
+  await expect(page.getByRole('button', { name: 'Skills: 31. Show skills' })).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: 'View supporting certificates for Portfolio skill 1' }),
+  ).toBeVisible();
+  await expect(page.getByText('Showing 1–10 of 31 skills')).toBeVisible();
+  expect(requested.filter(item => item.kind === 'skills').map(item => item.page)).toEqual([1]);
+  await page.getByRole('button', { name: 'Next portfolio page' }).click();
+  await expect(page.getByText('Showing 11–20 of 31 skills')).toBeVisible();
+  await page.getByRole('searchbox', { name: 'Search skills' }).fill('Portfolio skill 31');
+  await expect(page.getByRole('button', { name: 'Portfolio skill 31', exact: true })).toBeVisible();
+  await expect(page.getByText('Showing 1–1 of 1 skill')).toBeVisible();
+  await page.goto('/my-skills?claim=' + skills[30].id);
+  await expect(page.getByRole('dialog', { name: 'Portfolio skill 31' })).toBeVisible();
+  await expect(page.getByText('Showing 1–10 of 31 skills')).toBeVisible();
+  await page.goto('/certifications');
+  await expect(
+    page.getByRole('button', { name: 'Certifications: 31. Show certifications' }),
+  ).toBeVisible();
+  expect(requested.filter(item => item.kind === 'certifications').map(item => item.page)).toEqual([
+    1,
+  ]);
+  await page.getByRole('button', { name: 'Next portfolio page' }).click();
+  await expect(page.getByText('Showing 11–20 of 31 certifications')).toBeVisible();
+  await page
+    .getByRole('searchbox', { name: 'Search certifications' })
+    .fill('Portfolio certificate 31');
+  await expect(page.getByRole('listitem', { name: 'Portfolio certificate 31' })).toBeVisible();
+  await expect(page.getByText('Showing 1–1 of 1 certification')).toBeVisible();
+  await page.getByText('Without linked skills (31)', { exact: true }).click();
+  const renewalSummary = page.locator('.cap-renewal-summary');
+  await expect(
+    renewalSummary.getByRole('button', { name: 'Portfolio certificate 1 Approved', exact: true }),
+  ).toBeVisible();
+  await renewalSummary.getByRole('button', { name: 'Next', exact: true }).click();
+  await expect(
+    renewalSummary.getByRole('button', { name: 'Portfolio certificate 11 Approved', exact: true }),
+  ).toBeVisible();
+});

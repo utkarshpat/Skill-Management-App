@@ -107,88 +107,104 @@ test('employee can safely retry a dated domain experience submission', async ({ 
   ).toHaveText(['Quality engineering', 'Business Analysis · Healthcare', 'Project delivery']);
 });
 
-test('an unconfirmed bulk assignment retries the same reviewed request after an absent receipt', async ({
-  page,
-}) => {
-  await fixture(page, { role: 'admin' });
-  const person = {
-    id: ids.person,
-    displayName: 'Aditi Menon',
-    employeeCode: '710902',
-    active: true,
-    roleIds: [] as string[],
-  };
-  const role = { id: 'template-1', name: 'Delivery Support' };
-  let revision = 1,
-    receiptReads = 0;
-  const writes: unknown[] = [];
-  await page.route('**/api/access?summary=1', route =>
-    route.fulfill({
-      json: {
-        revision,
-        currentPerson: person,
-        authentication: 'microsoft',
-        people: [],
-        roles: [],
-        audit: [],
-        catalogue: [],
-        presets: [],
-        canManageUsers: true,
-        canViewSkills: true,
-        canViewAudit: true,
-      },
-    }),
-  );
-  await page.route('**/api/access/assignments?**', route =>
-    route.fulfill({
-      json: { revision, people: [person], roles: [role], total: 1, departments: [] },
-    }),
-  );
-  await page.route('**/api/access/assignments/preview', route =>
-    route.fulfill({
-      json: {
-        receipt: 'reviewed-receipt',
-        roles: [role],
-        impacts: [
-          {
-            personId: person.id,
-            displayName: person.displayName,
-            employeeCode: person.employeeCode,
-            beforeRoleIds: [],
-            afterRoleIds: [role.id],
-            changes: [],
-            unsupportedAssignments: [],
-          },
-        ],
-      },
-    }),
-  );
-  await page.route('**/api/access/assignments/receipt?**', route => {
-    receiptReads++;
-    return route.fulfill({ json: { committed: false } });
+for (const committed of [false, true]) {
+  test(`an unconfirmed bulk assignment recovers after reload when the receipt is ${committed ? 'committed' : 'absent'}`, async ({
+    page,
+  }) => {
+    await fixture(page, { role: 'admin' });
+    const person = {
+      id: ids.person,
+      displayName: 'Aditi Menon',
+      employeeCode: '710902',
+      active: true,
+      roleIds: [] as string[],
+    };
+    const role = { id: 'template-1', name: 'Delivery Support' };
+    let revision = 1,
+      receiptReads = 0;
+    const writes: unknown[] = [];
+    await page.route('**/api/access?summary=1', route =>
+      route.fulfill({
+        json: {
+          revision,
+          currentPerson: person,
+          authentication: 'microsoft',
+          people: [],
+          roles: [],
+          audit: [],
+          catalogue: [],
+          presets: [],
+          canManageUsers: true,
+          canViewSkills: true,
+          canViewAudit: true,
+        },
+      }),
+    );
+    await page.route('**/api/access/assignments?**', route =>
+      route.fulfill({
+        json: { revision, people: [person], roles: [role], total: 1, departments: [] },
+      }),
+    );
+    await page.route('**/api/access/assignments/preview', route =>
+      route.fulfill({
+        json: {
+          receipt: 'reviewed-receipt',
+          roles: [role],
+          impacts: [
+            {
+              personId: person.id,
+              displayName: person.displayName,
+              employeeCode: person.employeeCode,
+              beforeRoleIds: [],
+              afterRoleIds: [role.id],
+              changes: [],
+              unsupportedAssignments: [],
+            },
+          ],
+        },
+      }),
+    );
+    await page.route('**/api/access/assignments/receipt?**', route => {
+      receiptReads++;
+      if (committed && receiptReads === 1)
+        return route.fulfill({ status: 503, json: { error: { message: 'Status unavailable' } } });
+      return route.fulfill({ json: { committed, ...(committed ? { savedCount: 1 } : {}) } });
+    });
+    await page.route('**/api/access/assignments', route => {
+      writes.push(route.request().postDataJSON());
+      if (writes.length === 1) {
+        if (committed) {
+          person.roleIds = [role.id];
+          revision++;
+        }
+        return route.fulfill({
+          status: 503,
+          json: { error: { message: 'Connection interrupted' } },
+        });
+      }
+      person.roleIds = [role.id];
+      revision++;
+      return route.fulfill({ json: { savedCount: 1 } });
+    });
+    await page.goto('/access?view=assignments');
+    await page.getByRole('button', { name: 'Edit assignments', exact: true }).click();
+    await page.getByRole('checkbox', { name: 'Assign Delivery Support to Aditi Menon' }).check();
+    await page.getByRole('button', { name: 'Save assignments', exact: true }).click();
+    const preview = page.getByRole('dialog', { name: 'Preview template assignments' });
+    await preview.getByRole('button', { name: 'Confirm assignments' }).click();
+    await expect(preview.getByRole('button', { name: 'Retry or check save status' })).toBeEnabled();
+    await expect(preview.getByRole('button', { name: 'Back to edit' })).toBeDisabled();
+    await page.reload();
+    await expect(
+      preview.getByText('A previous save of 1 assignments was interrupted.', { exact: false }),
+    ).toBeVisible();
+    await preview.getByRole('button', { name: 'Retry or check save status' }).click();
+    await expect(preview).toBeHidden();
+    expect(receiptReads).toBe(2);
+    expect(writes).toHaveLength(committed ? 1 : 2);
+    if (!committed) expect(writes[0]).toEqual(writes[1]);
   });
-  await page.route('**/api/access/assignments', route => {
-    writes.push(route.request().postDataJSON());
-    if (writes.length === 1)
-      return route.fulfill({ status: 503, json: { error: { message: 'Connection interrupted' } } });
-    person.roleIds = [role.id];
-    revision++;
-    return route.fulfill({ json: { savedCount: 1 } });
-  });
-  await page.goto('/access?view=assignments');
-  await page.getByRole('button', { name: 'Edit assignments', exact: true }).click();
-  await page.getByRole('checkbox', { name: 'Assign Delivery Support to Aditi Menon' }).check();
-  await page.getByRole('button', { name: 'Save assignments', exact: true }).click();
-  const preview = page.getByRole('dialog', { name: 'Preview template assignments' });
-  await preview.getByRole('button', { name: 'Confirm assignments' }).click();
-  await expect(preview.getByRole('button', { name: 'Retry or check save status' })).toBeEnabled();
-  await expect(preview.getByRole('button', { name: 'Back to edit' })).toBeDisabled();
-  await preview.getByRole('button', { name: 'Retry or check save status' }).click();
-  await expect(preview).toBeHidden();
-  expect(receiptReads).toBe(2);
-  expect(writes).toHaveLength(2);
-  expect(writes[0]).toEqual(writes[1]);
-});
+}
 
 for (const role of ['employee', 'manager', 'admin'] as const) {
   test(`${role}: own profile, navigation and keyboard account menu`, async ({ page }) => {

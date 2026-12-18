@@ -1,4 +1,41 @@
 import type { CertificationPage } from './types';
+import {
+  portfolioQueryString,
+  validatePortfolioPage,
+  type PortfolioQuery,
+} from '../portfolio-page';
+import { readApiResponse } from '../api-response';
+
+export async function readCertificationPortfolioPage(
+  fetcher: (path: string, init?: RequestInit) => Promise<Response>,
+  query: PortfolioQuery,
+  signal: AbortSignal,
+) {
+  let first: CertificationPage;
+  for (let attempt = 0; ; attempt++) {
+    signal.throwIfAborted();
+    try {
+      first = await readApiResponse<CertificationPage>(
+        await fetcher('/api/certifications?view=mine&' + portfolioQueryString(query), { signal }),
+        'Certifications could not be loaded.',
+      );
+      break;
+    } catch (error) {
+      signal.throwIfAborted();
+      if (attempt >= 1 || (error as { status?: number }).status !== 409) throw error;
+    }
+  }
+  validatePortfolioPage(first, first.records, query);
+  if (first.portfolioSummary || first.total === first.records.length) return first;
+  return loadCertificationPortfolio(
+    async page =>
+      readApiResponse<CertificationPage>(
+        await fetcher(`/api/certifications?view=mine&page=${page}&search=`, { signal }),
+        'Certifications could not be loaded.',
+      ),
+    signal,
+  );
+}
 class PortfolioChanged extends Error {
   constructor() {
     super('Your certification portfolio changed while loading. Refresh to get the latest records.');

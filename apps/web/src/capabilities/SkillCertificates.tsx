@@ -1,4 +1,12 @@
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  useCallback,
+  type ReactNode,
+} from 'react';
 import { useLocation, useSearchParams } from 'react-router';
 import { Award, Eye, Plus } from 'lucide-react';
 import { createPortal } from 'react-dom';
@@ -15,7 +23,13 @@ import {
   readOwnCertificate,
 } from '../AskSkillGenie';
 import { CertificationImage } from '../certifications/CertificationImage';
-import { loadCertificationPortfolio } from '../certifications/certification-portfolio';
+import { readCertificationPortfolioPage } from '../certifications/certification-portfolio';
+import {
+  initialPortfolioQuery,
+  portfolioStatus,
+  portfolioQueryString,
+  type PortfolioQuery,
+} from '../portfolio-page';
 import {
   certificationFields,
   certificationRenewalFields,
@@ -40,6 +54,8 @@ type CertificateContext = {
   edit: (record: CertificationRecord) => void;
   renew: (record: CertificationRecord) => void;
   retry: () => void;
+  onQuery: (query: PortfolioQuery) => void;
+  appliedQuery: PortfolioQuery;
 };
 const OwnCertificates = createContext<CertificateContext | undefined>(undefined);
 export const useOwnCertificates = () => useContext(OwnCertificates);
@@ -54,6 +70,18 @@ export function SkillCertificates({
   const [params, setParams] = useSearchParams();
   const location = useLocation();
   const [data, setData] = useState<CertificationPage>();
+  const [query, setQuery] = useState<PortfolioQuery>({
+    ...initialPortfolioQuery,
+    status: portfolioStatus(params.get('status')),
+  });
+  const appliedQuery = useRef(query);
+  const onQuery = useCallback(
+    (next: PortfolioQuery) =>
+      setQuery(previous =>
+        portfolioQueryString(previous) === portfolioQueryString(next) ? previous : next,
+      ),
+    [],
+  );
   const [loading, setLoading] = useState(enabled),
     [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0),
@@ -104,18 +132,12 @@ export function SkillCertificates({
       setData(undefined);
       return () => abort.abort();
     }
-    loadCertificationPortfolio(
-      async page =>
-        readApiResponse<CertificationPage>(
-          await authenticatedFetch(`/api/certifications?view=mine&page=${page}&search=`, {
-            signal: abort.signal,
-          }),
-          'Your certificates could not be loaded. Please try again.',
-        ),
-      abort.signal,
-    )
+    readCertificationPortfolioPage(authenticatedFetch, query, abort.signal)
       .then(result => {
-        if (!abort.signal.aborted) setData(result);
+        if (!abort.signal.aborted) {
+          appliedQuery.current = query;
+          setData(result);
+        }
       })
       .catch(e => {
         if (!abort.signal.aborted) {
@@ -134,7 +156,7 @@ export function SkillCertificates({
         if (!abort.signal.aborted) setLoading(false);
       });
     return () => abort.abort();
-  }, [enabled, attempt]);
+  }, [enabled, attempt, query]);
   async function open(id: string, renewal = false, editMode = false) {
     detailRequest.current?.abort();
     const abort = new AbortController();
@@ -220,6 +242,8 @@ export function SkillCertificates({
           ? {
               data,
               loading,
+              onQuery,
+              appliedQuery: appliedQuery.current,
               error,
               today,
               open: id => void open(id),
@@ -406,7 +430,7 @@ export function CertificatePortfolio({
   const [adding, setAdding] = useState(false);
   const [params] = useSearchParams();
   if (!context) return null;
-  const { data, loading, error, today, open, edit, renew, retry } = context;
+  const { data, loading, error, today, open, edit, renew, retry, onQuery, appliedQuery } = context;
   const actions = data && (
     <>
       {canImportCertificates && (
@@ -454,6 +478,18 @@ export function CertificatePortfolio({
           initialType="cert"
           initialStatus={params.get('status') ?? ''}
           extraInsights={<CertificateRenewalSummary />}
+          serverPage={
+            data.portfolioSummary
+              ? {
+                  total: data.total,
+                  page: data.page,
+                  pageSize: data.pageSize,
+                  summary: data.portfolioSummary,
+                  query: appliedQuery,
+                  onQuery,
+                }
+              : undefined
+          }
           onView={ignoreSkill}
           onEdit={ignoreSkill}
           onSubmit={ignoreSkill}
@@ -499,6 +535,15 @@ export function CertificateRenewalSummary() {
         <h3>Certificates</h3>
         <p role="status">Getting your certificates ready…</p>
       </section>
+    );
+  if (data.portfolioSummary)
+    return (
+      <PagedRenewalSummary
+        summary={data.portfolioSummary}
+        today={today}
+        open={open}
+        loading={loading}
+      />
     );
   const history = uniqueCertificates(data.records).filter(c => c.supersededById);
   const records = uniqueCertificates(data.records).filter(c => !c.supersededById);
@@ -585,6 +630,148 @@ export function CertificateRenewalSummary() {
           </div>
         </details>
       )}
+    </section>
+  );
+}
+
+export function PagedRenewalSummary({
+  summary,
+  today,
+  open,
+  loading,
+}: {
+  summary: NonNullable<CertificationPage['portfolioSummary']>;
+  today: string;
+  open: (id: string) => void;
+  loading: boolean;
+}) {
+  const [group, setGroup] = useState<'history' | 'renewals' | 'unlinked'>();
+  const [page, setPage] = useState(1);
+  const [data, setData] = useState<CertificationPage>();
+  const [error, setError] = useState('');
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    if (!group) return;
+    const abort = new AbortController();
+    setData(undefined);
+    setError('');
+    readCertificationPortfolioPage(
+      authenticatedFetch,
+      { ...initialPortfolioQuery, page, group },
+      abort.signal,
+    )
+      .then(value => {
+        if (!abort.signal.aborted) setData(value);
+      })
+      .catch(reason => {
+        if (!abort.signal.aborted) setError(reason.message);
+      });
+    return () => abort.abort();
+  }, [group, page, attempt, summary]);
+  const groups = [
+    { id: 'history' as const, count: summary.history, label: 'Renewal history' },
+    {
+      id: 'renewals' as const,
+      count: summary.expired + summary.soon,
+      label: 'Need renewal attention',
+    },
+    { id: 'unlinked' as const, count: summary.unlinked, label: 'Without linked skills' },
+  ];
+  return (
+    <section className="skills-insight-card cap-renewal-summary" aria-busy={loading}>
+      <h3>
+        <Award size={18} /> Certificate renewals
+      </h3>
+      <div className="cap-renewal-counts">
+        <span>
+          <strong>{summary.total}</strong>Certificates
+        </span>
+        <span>
+          <strong>{summary.expired}</strong>Expired
+        </span>
+        <span>
+          <strong>{summary.soon}</strong>Expiring soon
+        </span>
+      </div>
+      {!summary.expired && !summary.soon && <p>No renewals due in the next 90 days.</p>}
+      {groups
+        .filter(item => item.count > 0)
+        .map(item => (
+          <details
+            key={item.id}
+            open={group === item.id}
+            onToggle={event => {
+              if (event.currentTarget.open && group !== item.id) {
+                setData(undefined);
+                setPage(1);
+                setGroup(item.id);
+              } else if (!event.currentTarget.open && group === item.id) {
+                setGroup(undefined);
+              }
+            }}
+          >
+            <summary>
+              {item.label} ({item.count})
+            </summary>
+            {group === item.id &&
+              (error ? (
+                <p role="alert">
+                  {error}{' '}
+                  <button
+                    type="button"
+                    className="skills-text-link"
+                    onClick={() => setAttempt(a => a + 1)}
+                  >
+                    Retry
+                  </button>
+                </p>
+              ) : !data ? (
+                <p role="status">Loading certificates…</p>
+              ) : (
+                <div className="cap-renewal-list">
+                  {data.records.map(record => (
+                    <button
+                      type="button"
+                      key={record.id}
+                      onClick={() => open(record.id)}
+                      disabled={loading}
+                    >
+                      <span>
+                        {record.certificationName}
+                        <small>
+                          {item.id === 'history'
+                            ? `Previous certificate · ${record.credentialId || record.certificationDate}`
+                            : item.id === 'renewals'
+                              ? `${credentialValidity(record.expiryDate, today)} · ${record.expiryDate}`
+                              : certificationStatusLabels[record.status]}
+                        </small>
+                      </span>
+                      <Eye size={16} />
+                    </button>
+                  ))}
+                  {data.total > data.pageSize && (
+                    <div className="skills-pagination">
+                      <button
+                        type="button"
+                        disabled={data.page === 1}
+                        onClick={() => setPage(data.page - 1)}
+                      >
+                        Previous
+                      </button>
+                      <span>Page {data.page}</span>
+                      <button
+                        type="button"
+                        disabled={data.page * data.pageSize >= data.total}
+                        onClick={() => setPage(data.page + 1)}
+                      >
+                        Next
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ))}
+          </details>
+        ))}
     </section>
   );
 }

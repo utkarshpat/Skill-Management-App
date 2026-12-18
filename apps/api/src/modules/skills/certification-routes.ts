@@ -16,6 +16,7 @@ import {
 } from '../access/index.js';
 import type { Identity, DevelopmentSessions } from '../identity/index.js';
 import { AccessError } from '../../shared/errors.js';
+import { personalPortfolioQuery } from './personal-portfolio.js';
 import {
   certificationAccess,
   canSubmitNewCertification,
@@ -96,7 +97,13 @@ export function registerCertificationRoutes(
   });
   app.get('/api/certifications', async (req, res, next) => {
     try {
-      const query = certificationQuery(req.query);
+      const portfolio =
+        req.query.portfolio === '1' && req.query.view === 'mine'
+          ? personalPortfolioQuery(req.query)
+          : undefined;
+      const query: import('./certifications.js').CertificationQuery = portfolio
+        ? { view: 'mine', page: portfolio.page, search: portfolio.search, portfolio }
+        : certificationQuery(req.query);
       const queueOnly = query.view === 'queue' && req.get('X-Certification-View') === 'review-only';
       let { state, actor } = res.locals.certificationContext as {
         state: LocalAccessState;
@@ -136,8 +143,8 @@ export function registerCertificationRoutes(
       res.json({
         ...result,
         snapshotRevision,
-        page: query.page,
-        pageSize: 25,
+        page: result.page ?? query.page,
+        pageSize: result.pageSize ?? 25,
         canManage: can(state, actor, 'skill.claim', true),
         canSubmitNew: !queueOnly && canSubmitNewCertification(state, actor),
         canReview: canReviewAssigned(state, actor) || issuerApprovals,

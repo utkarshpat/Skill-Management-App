@@ -1,5 +1,5 @@
 import { displayProficiencyName } from './proficiency';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   AlertCircle,
   ArrowUpRight,
@@ -35,6 +35,7 @@ import {
 } from './certifications/certification-model';
 import type { CertificationRecord } from './certifications/types';
 import type { Claim } from './MySkills';
+import { portfolioQueryString, type ServerPortfolioPage } from './portfolio-page';
 
 const skillStatuses: Record<Claim['status'], string> = {
   DRAFT: 'Self-assessed',
@@ -88,6 +89,7 @@ export function UnifiedPortfolioView({
   onCertificate,
   onEditCertificate,
   onRenewCertificate,
+  serverPage,
 }: {
   claims: Claim[];
   certificates?: CertificationRecord[];
@@ -105,26 +107,70 @@ export function UnifiedPortfolioView({
   onCertificate?: (id: string) => void;
   onEditCertificate?: (record: CertificationRecord) => void;
   onRenewCertificate?: (record: CertificationRecord) => void;
+  serverPage?: ServerPortfolioPage;
 }) {
   const today = certificatesToday ?? new Date().toISOString().slice(0, 10);
   const [selectedType, setTypeFilter] = useState<PortfolioType>(initialType);
   const separate = initialType !== 'all';
   const typeFilter = separate ? initialType : selectedType;
-  const [statusChip, setStatusChip] = useState<StatusChip>('');
-  const [query, setQuery] = useState('');
-  const [category, setCategory] = useState('');
-  const [status, setStatus] = useState('');
-  const [rank, setRank] = useState('');
-  const [validity, setValidity] = useState('');
-  const [page, setPage] = useState(1);
-  const [size, setSize] = useState(10);
+  const [statusChip, setStatusChip] = useState<StatusChip>(
+    (serverPage?.query.chip ?? '') as StatusChip,
+  );
+  const [query, setQuery] = useState(serverPage?.query.search ?? '');
+  const [category, setCategory] = useState(serverPage?.query.category ?? '');
+  const [status, setStatus] = useState(
+    serverPage?.query.status ?? (Object.hasOwn(skillStatuses, initialStatus) ? initialStatus : ''),
+  );
+  const [rank, setRank] = useState(serverPage?.query.rank ?? '');
+  const [validity, setValidity] = useState(serverPage?.query.validity ?? '');
+  const [page, setPage] = useState(serverPage?.query.page ?? 1);
+  const [size, setSize] = useState(serverPage?.pageSize ?? 10);
+  const onServerQuery = serverPage?.onQuery;
+  const requestedQuery = {
+    page,
+    size,
+    search: query.trim(),
+    category,
+    status,
+    rank,
+    validity,
+    chip: statusChip,
+  };
+  const serverPending = Boolean(
+    serverPage &&
+    (loading || portfolioQueryString(requestedQuery) !== portfolioQueryString(serverPage.query)),
+  );
+  const previousType = useRef(initialType);
+  const previousStatus = useRef(initialStatus);
+  useEffect(() => {
+    if (!onServerQuery) return;
+    const timer = window.setTimeout(
+      () =>
+        onServerQuery({
+          page,
+          size,
+          search: query.trim(),
+          category,
+          status,
+          rank,
+          validity,
+          chip: statusChip,
+        }),
+      160,
+    );
+    return () => window.clearTimeout(timer);
+  }, [onServerQuery, page, size, query, category, status, rank, validity, statusChip]);
 
   useEffect(() => {
+    if (previousType.current === initialType) return;
+    previousType.current = initialType;
     setTypeFilter(initialType);
     setPage(1);
   }, [initialType]);
 
   useEffect(() => {
+    if (previousStatus.current === initialStatus) return;
+    previousStatus.current = initialStatus;
     setStatus(Object.hasOwn(skillStatuses, initialStatus) ? initialStatus : '');
     setStatusChip('');
     setPage(1);
@@ -157,27 +203,37 @@ export function UnifiedPortfolioView({
   const scopedCerts = typeFilter === 'skill' ? emptyCertificates : activeCertificates;
 
   const pendingCount =
+    serverPage?.summary.pending ??
     scopedSkills.filter(c => c.status === 'SUBMITTED').length +
-    scopedCerts.filter(r => r.status === 'SUBMITTED').length;
+      scopedCerts.filter(r => r.status === 'SUBMITTED').length;
   const attentionCount =
+    serverPage?.summary.attention ??
     scopedSkills.filter(isSkillAttention).length + scopedCerts.filter(isCertAttention).length;
-  const actionCount =
-    scopedSkills.filter(isSkillAction).length + scopedCerts.filter(isCertAction).length;
+  const actionCount = serverPage
+    ? pendingCount + attentionCount
+    : scopedSkills.filter(isSkillAction).length + scopedCerts.filter(isCertAction).length;
   const approvedCount =
+    serverPage?.summary.approved ??
     scopedSkills.filter(c => c.status === 'APPROVED').length +
-    scopedCerts.filter(r => r.status === 'APPROVED').length;
-  const scopedTotal = scopedSkills.length + scopedCerts.length;
+      scopedCerts.filter(r => r.status === 'APPROVED').length;
+  const scopedTotal = serverPage?.summary.total ?? scopedSkills.length + scopedCerts.length;
+  const skillTotal = typeFilter === 'skill' && serverPage ? scopedTotal : claims.length;
+  const certificateTotal =
+    typeFilter === 'cert' && serverPage ? scopedTotal : activeCertificates.length;
 
   const categories = useMemo(() => {
     const set = new Set<string>();
     for (const claim of scopedSkills) set.add(claim.category);
     for (const record of scopedCerts) set.add(record.category);
-    return [...set].sort();
-  }, [scopedSkills, scopedCerts]);
+    return serverPage ? serverPage.summary.categories.map(c => c.name).sort() : [...set].sort();
+  }, [scopedSkills, scopedCerts, serverPage]);
 
   const levels = useMemo(
-    () => [...new Set(claims.map(claim => claim.rank))].sort((a, b) => a - b),
-    [claims],
+    () =>
+      serverPage
+        ? serverPage.summary.levels.map(l => l.rank)
+        : [...new Set(claims.map(claim => claim.rank))].sort((a, b) => a - b),
+    [claims, serverPage],
   );
 
   const categoryCounts = useMemo(() => {
@@ -186,10 +242,12 @@ export function UnifiedPortfolioView({
       totals.set(claim.category, (totals.get(claim.category) ?? 0) + 1);
     for (const record of scopedCerts)
       totals.set(record.category, (totals.get(record.category) ?? 0) + 1);
-    return [...totals]
-      .map(([name, count]) => ({ name, count }))
-      .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
-  }, [scopedSkills, scopedCerts]);
+    return serverPage
+      ? serverPage.summary.categories
+      : [...totals]
+          .map(([name, count]) => ({ name, count }))
+          .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+  }, [scopedSkills, scopedCerts, serverPage]);
 
   const filtered = useMemo<PortfolioItem[]>(() => {
     const needle = query.trim().toLocaleLowerCase();
@@ -253,10 +311,19 @@ export function UnifiedPortfolioView({
     today,
   ]);
 
-  const count = filtered.length;
+  const count = serverPage?.total ?? filtered.length;
   const totalPages = Math.max(1, Math.ceil(count / size));
-  const current = Math.min(page, totalPages);
-  const rows = filtered.slice((current - 1) * size, current * size);
+  const current = serverPage?.page ?? Math.min(page, totalPages);
+  const rows = serverPage
+    ? [
+        ...scopedSkills.map(claim => ({ kind: 'skill' as const, claim, sortKey: claim.updatedAt })),
+        ...scopedCerts.map(record => ({
+          kind: 'cert' as const,
+          record,
+          sortKey: record.certificationDate,
+        })),
+      ]
+    : filtered.slice((current - 1) * size, current * size);
   const totalAll = claims.length + activeCertificates.length;
 
   const clearSubFilters = () => {
@@ -328,7 +395,7 @@ export function UnifiedPortfolioView({
           <button
             type="button"
             className="skills-metric total"
-            aria-label={`Skills: ${claims.length}. Show skills`}
+            aria-label={`Skills: ${skillTotal}. Show skills`}
             aria-pressed={typeFilter === 'skill' && !status && !statusChip}
             onClick={() => {
               reset();
@@ -336,7 +403,7 @@ export function UnifiedPortfolioView({
             }}
           >
             <div>
-              <strong>{claims.length}</strong>
+              <strong>{skillTotal}</strong>
               <span>Skills</span>
               <small className="skills-metric-sub">In your portfolio</small>
             </div>
@@ -350,7 +417,7 @@ export function UnifiedPortfolioView({
           <button
             type="button"
             className="skills-metric reviewed"
-            aria-label={`Certifications: ${activeCertificates.length}. Show certifications`}
+            aria-label={`Certifications: ${certificateTotal}. Show certifications`}
             aria-pressed={typeFilter === 'cert' && !status && !statusChip}
             onClick={() => {
               reset();
@@ -358,7 +425,7 @@ export function UnifiedPortfolioView({
             }}
           >
             <div>
-              <strong>{activeCertificates.length}</strong>
+              <strong>{certificateTotal}</strong>
               <span>Certifications</span>
               <small className="skills-metric-sub">Held or in progress</small>
             </div>
@@ -573,7 +640,15 @@ export function UnifiedPortfolioView({
             </button>
           </div>
 
-          {rows.length ? (
+          {serverPage?.error && serverPending ? (
+            <p className="skills-insight-empty">
+              Current matching records are unavailable. Retry the request above.
+            </p>
+          ) : serverPending ? (
+            <p className="skills-insight-empty" role="status">
+              Loading matching records…
+            </p>
+          ) : rows.length ? (
             <>
               <div
                 className="skills-items-container"
@@ -710,6 +785,16 @@ export function UnifiedPortfolioView({
                             disabled={loading}
                             onOpen={onCertificate}
                           />
+                        )}
+                        {!onCertificate && Boolean(claim.linkedCertifications) && (
+                          <button
+                            type="button"
+                            className="secondary-button skills-linked-certificate"
+                            onClick={() => onView(claim)}
+                            aria-label={`View supporting certificates for ${claim.skillName}`}
+                          >
+                            <Award size={14} aria-hidden="true" /> Supporting certificates
+                          </button>
                         )}
                       </article>
                     );

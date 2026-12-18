@@ -243,6 +243,38 @@ export function AccessAdmin({
     }[];
   }>();
   const [uncertainSave, setUncertainSave] = useState(false);
+  const receiptActor = workspaceContext?.person.id ?? state?.currentPerson?.id;
+  const receiptKey = receiptActor && `assignment-recovery:${receiptActor}`;
+  const receiptOwner = useRef(receiptActor);
+  useEffect(() => {
+    if (receiptOwner.current && receiptOwner.current !== receiptActor) {
+      setBulkReview(undefined);
+      setUncertainSave(false);
+      setAssignmentDraft({});
+    }
+    receiptOwner.current = receiptActor;
+    if (tab !== 'assignments' || !state?.canManageUsers || !receiptKey || isDemoSession()) return;
+    try {
+      const pending = sessionStorage.getItem(receiptKey);
+      if (!pending) return;
+      const { body, receipt } = JSON.parse(pending) as Pick<
+        NonNullable<typeof bulkReview>,
+        'body' | 'receipt'
+      >;
+      if (
+        body.kind !== 'roleAssignments' ||
+        !Number.isSafeInteger(body.revision) ||
+        !Array.isArray(body.changes) ||
+        !body.changes.length ||
+        typeof receipt !== 'string'
+      )
+        return;
+      setBulkReview(previous => previous ?? { body, receipt, people: [] });
+      setUncertainSave(true);
+    } catch {
+      // Storage can be unavailable in restricted browser sessions.
+    }
+  }, [tab, state?.canManageUsers, receiptKey, receiptActor]);
   const [review, setReview] = useState<{
     body: Record<string, unknown>;
     receipt: string;
@@ -489,6 +521,25 @@ export function AccessAdmin({
   }
   async function saveAssignments() {
     if (!bulkReview || busy) return;
+    if (receiptKey && !isDemoSession()) {
+      try {
+        sessionStorage.setItem(
+          receiptKey,
+          JSON.stringify({ body: bulkReview.body, receipt: bulkReview.receipt }),
+        );
+      } catch {
+        // The open preview still supports recovery without browser storage.
+      }
+    }
+    const clearReceipt = () => {
+      if (receiptKey) {
+        try {
+          sessionStorage.removeItem(receiptKey);
+        } catch {
+          /* Restricted browser storage. */
+        }
+      }
+    };
     setBusy(true);
     setError('');
     let mayHaveCommitted = true;
@@ -505,6 +556,7 @@ export function AccessAdmin({
       return status.committed ? status.savedCount : undefined;
     };
     const finish = async (savedCount: number) => {
+      clearReceipt();
       setAssignmentDraft({});
       setNotice('Saved ' + savedCount + ' people.');
       setBulkReview(undefined);
@@ -533,7 +585,7 @@ export function AccessAdmin({
         response,
         'Assignments could not be saved.',
       );
-      await finish(result.savedCount ?? bulkReview.people.length);
+      await finish(result.savedCount ?? bulkReview.body.changes.length);
     } catch (err) {
       if ((mayHaveCommitted || uncertainSave) && !isDemoSession()) {
         const outcome = await reconcile().then(
@@ -551,6 +603,7 @@ export function AccessAdmin({
       }
       setBulkReview(undefined);
       setUncertainSave(false);
+      clearReceipt();
       await load().catch(() => {});
       setError(err instanceof Error ? err.message : 'Assignments could not be saved.');
     } finally {
@@ -988,7 +1041,14 @@ export function AccessAdmin({
                   <p>
                     All selected assignments are rechecked and saved together in one transaction.
                   </p>
-                  {state.revision !== bulkReview.body.revision && (
+                  {uncertainSave && !bulkReview.people.length && (
+                    <p role="status">
+                      A previous save of {bulkReview.body.changes.length} assignments was
+                      interrupted. Check its receipt to recover the result or retry the original
+                      reviewed change.
+                    </p>
+                  )}
+                  {!uncertainSave && state.revision !== bulkReview.body.revision && (
                     <p role="alert">
                       Access changed. Close the preview and discard selections before continuing.
                     </p>

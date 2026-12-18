@@ -1,5 +1,11 @@
 import type { Claim } from './MySkills';
 import { readApiResponse } from './api-response';
+import {
+  portfolioQueryString,
+  validatePortfolioPage,
+  type PortfolioQuery,
+  type PortfolioSummary,
+} from './portfolio-page';
 
 export interface OwnSkillProfile {
   claims: Claim[];
@@ -7,8 +13,24 @@ export interface OwnSkillProfile {
   page: number;
   pageSize: number;
   canClaim: boolean;
+  portfolioSummary?: PortfolioSummary;
 }
 type Fetcher = (path: string, init?: RequestInit) => Promise<Response>;
+
+export async function fetchOwnSkillPage(
+  fetcher: Fetcher,
+  signal: AbortSignal,
+  query: PortfolioQuery,
+) {
+  const value = await readApiResponse<OwnSkillProfile>(
+    await fetcher('/api/my-skills?' + portfolioQueryString(query), { signal }),
+    'Could not refresh your skill profile. Please retry.',
+  );
+  validatePortfolioPage(value, value.claims, query);
+  if (!value.portfolioSummary && value.total > value.claims.length)
+    return fetchOwnSkillProfile(fetcher, signal);
+  return value;
+}
 
 export function notifySkillSubmitted() {
   window.dispatchEvent(new Event('notifications-updated'));

@@ -44,6 +44,7 @@ export interface CertificationQuery {
   page: number;
   search: string;
   id?: string;
+  portfolio?: import('./personal-portfolio.js').PersonalPortfolioQuery;
 }
 export type CertificationChange =
   | {
@@ -63,7 +64,13 @@ export interface CertificationStore {
   read(
     actor: string,
     query: CertificationQuery,
-  ): Promise<{ records: Certification[]; total: number }>;
+  ): Promise<{
+    records: Certification[];
+    total: number;
+    page?: number;
+    pageSize?: number;
+    portfolioSummary?: import('./personal-portfolio.js').PortfolioSummary;
+  }>;
   get(actor: string, id: string): Promise<Certification>;
   change(actor: string, change: CertificationChange): Promise<number | void>;
   notifications(

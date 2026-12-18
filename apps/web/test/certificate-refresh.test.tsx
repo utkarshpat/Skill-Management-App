@@ -36,6 +36,7 @@ async function refreshFailure(status?: number) {
     AbortController,
     enabled: true,
     attempt: 1,
+    query: {},
     detailRequest,
     useEffect: (effect: () => () => void) => {
       cleanup = effect();
@@ -62,7 +63,7 @@ async function refreshFailure(status?: number) {
         finishDetail = resolve;
       }),
     readApiResponse,
-    loadCertificationPortfolio: async () => {
+    readCertificationPortfolioPage: async () => {
       throw Object.assign(Error('Refresh failed'), { status });
     },
   };

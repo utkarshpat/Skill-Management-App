@@ -472,6 +472,16 @@
   background: var(--raised);
   overflow: hidden;
 }
+.skills-linked-certificate {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 5px 10px;
+  font-size: 0.82rem;
+  color: var(--skill-reviewed);
+}
 .skills-supporting-certificates summary {
   display: inline-flex;
   align-items: center;

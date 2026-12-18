@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import {
   CapabilityComposer,
@@ -23,14 +23,21 @@ import { skillDateError } from './skill-dates';
 import { notificationUpdateMatches } from './notification-model';
 import { toast } from './toast';
 import {
-  fetchOwnSkillProfile,
+  fetchOwnSkillPage,
   LatestProfileRequest,
   notifySkillSubmitted,
   type OwnSkillProfile,
 } from './own-skill-profile';
+import {
+  initialPortfolioQuery,
+  portfolioQueryString,
+  portfolioStatus,
+  type PortfolioQuery,
+} from './portfolio-page';
 
 export interface Claim {
   activeSubmissionId?: string;
+  linkedCertifications?: number;
   personId?: string;
   reviewAccess?: ClaimReviewDecision;
   id: string;
@@ -114,6 +121,11 @@ export function MySkills({
       ? optionResult.value
       : undefined;
   const profileRequests = useRef(new LatestProfileRequest());
+  const portfolioQuery = useRef<PortfolioQuery>({
+    ...initialPortfolioQuery,
+    status: portfolioStatus(new URLSearchParams(location.search).get('status')),
+  });
+  const appliedPortfolioQuery = useRef(portfolioQuery.current);
   const recoveryRequest = useRef<string | undefined>(undefined);
   const [recoveryRetry, setRecoveryRetry] = useState(0);
   const recoveryId = new URLSearchParams(location.search).get('submitClaim');
@@ -122,11 +134,24 @@ export function MySkills({
       { signal } = controller;
     setLoading(true);
     try {
-      const value = await fetchOwnSkillProfile(authenticatedFetch, signal);
+      const requestedQuery = portfolioQuery.current;
+      const value = await fetchOwnSkillPage(authenticatedFetch, signal, requestedQuery);
+      const target = recoveryRequest.current;
+      const recovered =
+        onLoaded &&
+        target &&
+        value.portfolioSummary &&
+        !value.claims.some(claim => claim.id.toLowerCase() === target.toLowerCase())
+          ? await fetchOwnSkillPage(authenticatedFetch, signal, {
+              ...initialPortfolioQuery,
+              id: target,
+            })
+          : value;
       if (profileRequests.current.current(controller)) {
+        appliedPortfolioQuery.current = requestedQuery;
         setState(value);
         setError('');
-        onLoaded?.(value);
+        onLoaded?.(recovered);
       }
     } catch (error) {
       if (profileRequests.current.current(controller)) {
@@ -143,6 +168,11 @@ export function MySkills({
       if (profileRequests.current.current(controller)) setLoading(false);
     }
   }
+  const changePortfolioQuery = useCallback((query: PortfolioQuery) => {
+    if (portfolioQueryString(query) === portfolioQueryString(portfolioQuery.current)) return;
+    portfolioQuery.current = query;
+    void load();
+  }, []);
   useEffect(() => {
     if (!recoveryId) void load();
     const refresh = () => {
@@ -251,29 +281,50 @@ export function MySkills({
       editId = params.get('editClaim'),
       id = editId ?? params.get('claim');
     if (recoveryId || !id || !state || loading) return;
-    params.delete('claim');
-    params.delete('editClaim');
-    params.delete('submitClaim');
-    navigate(location.pathname + (params.size ? '?' + params : ''), { replace: true });
-    const claim = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)
-      ? state.claims.find(c => c.id.toLowerCase() === id.toLowerCase())
-      : undefined;
-    if (!claim) {
-      setError('This claim is unavailable in your current skill profile.');
-      return;
+    const controller = new AbortController();
+    const currentState = state;
+    const consume = () => {
+      params.delete('claim');
+      params.delete('editClaim');
+      params.delete('submitClaim');
+      navigate(location.pathname + (params.size ? '?' + params : ''), { replace: true });
+    };
+    async function openClaim() {
+      const valid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id!);
+      let claim = valid
+        ? currentState.claims.find(c => c.id.toLowerCase() === id!.toLowerCase())
+        : undefined;
+      let canClaim = currentState.canClaim;
+      if (valid && !claim && currentState.portfolioSummary) {
+        const exact = await fetchOwnSkillPage(authenticatedFetch, controller.signal, {
+          ...initialPortfolioQuery,
+          id: id!,
+        });
+        claim = exact.claims.find(c => c.id.toLowerCase() === id!.toLowerCase());
+        canClaim = exact.canClaim;
+      }
+      if (controller.signal.aborted) return;
+      consume();
+      if (!claim) {
+        setError('This claim is unavailable in your current skill profile.');
+        return;
+      }
+      if (editId && canClaim && ['DRAFT', 'CHANGES_REQUESTED', 'REJECTED'].includes(claim.status)) {
+        edit(claim);
+        return;
+      }
+      if (editId && !canClaim)
+        setError('Your account does not have permission to edit or submit this claim.');
+      setInspecting(claim);
+      setSubmitting(false);
     }
-    if (
-      editId &&
-      state.canClaim &&
-      ['DRAFT', 'CHANGES_REQUESTED', 'REJECTED'].includes(claim.status)
-    ) {
-      edit(claim);
-      return;
-    }
-    if (editId && !state.canClaim)
-      setError('Your account does not have permission to edit or submit this claim.');
-    setInspecting(claim);
-    setSubmitting(false);
+    void openClaim().catch(reason => {
+      if (!controller.signal.aborted) {
+        consume();
+        setError(reason.message);
+      }
+    });
+    return () => controller.abort();
   }, [location.search, state, loading]);
   useEffect(() => {
     if (!recoveryId) {
@@ -431,7 +482,7 @@ export function MySkills({
       {combined && (
         <CapabilityComposer
           allowDomainClaim={Boolean(state?.canClaim)}
-          knownClaims={state?.claims}
+          knownClaims={state && !state.portfolioSummary ? state.claims : undefined}
           submissionId={combinedId}
           initialSkill={intakeEntry?.skill}
           initialSkillDraft={intakeEntry?.draft}
@@ -492,9 +543,22 @@ export function MySkills({
             <SkillsProfileView
               key={unified ? 'unified' : 'skills'}
               initialStatus={new URLSearchParams(location.search).get('status') ?? ''}
-              unified={unified}
+              unified={unified || Boolean(state.portfolioSummary)}
               initialType="skill"
               claims={state.claims}
+              serverPage={
+                state.portfolioSummary
+                  ? {
+                      total: state.total,
+                      page: state.page,
+                      pageSize: state.pageSize,
+                      summary: state.portfolioSummary,
+                      query: appliedPortfolioQuery.current,
+                      error,
+                      onQuery: changePortfolioQuery,
+                    }
+                  : undefined
+              }
               canClaim={state.canClaim}
               loading={loading || busy}
               onView={claim => {

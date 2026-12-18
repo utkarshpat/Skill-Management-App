@@ -1,5 +1,6 @@
 import { AccessError } from '../../shared/errors.js';
 import type { SkillType } from './skill-catalogue.js';
+import type { PersonalPortfolioQuery, PortfolioSummary } from './personal-portfolio.js';
 
 export interface SkillClaim {
   activeSubmissionId?: string;
@@ -42,6 +43,7 @@ export interface ClaimState {
   page: number;
   pageSize: number;
   canClaim: boolean;
+  portfolioSummary?: PortfolioSummary;
   categories?: string[];
   summary?: { pending: number; approved: number; changes: number; rejected: number };
 }
@@ -72,7 +74,7 @@ export interface ClaimsStore {
   team?(actorId: string, query: ReturnType<typeof teamQuery>): Promise<TeamCapability>;
   summary?(actorId: string): Promise<OwnSkillSummary>;
   journey?(actorId: string): Promise<ClaimState>;
-  read(actorId: string, page: number): Promise<ClaimState>;
+  read(actorId: string, page: number, portfolio?: PersonalPortfolioQuery): Promise<ClaimState>;
   options(
     actorId: string,
     search: string,

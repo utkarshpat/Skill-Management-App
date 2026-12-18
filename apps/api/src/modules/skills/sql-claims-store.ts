@@ -1,6 +1,7 @@
 import sql from 'mssql';
 import { withRuntimeDatabase } from '../../shared/database.js';
 import { AccessError } from '../../shared/errors.js';
+import type { PersonalPortfolioQuery } from './personal-portfolio.js';
 import {
   claimChange,
   claimTransition,
@@ -96,23 +97,41 @@ export class SqlClaimsStore implements ClaimsStore {
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(accountId))
       throw new Error('Claims require a workspace UUID.');
   }
-  async read(actorId: string, page: number): Promise<ClaimState> {
+  async read(
+    actorId: string,
+    page: number,
+    portfolio?: PersonalPortfolioQuery,
+  ): Promise<ClaimState> {
     try {
       return await withRuntimeDatabase(async pool => {
-        const result = await pool
+        const request = pool
           .request()
           .input('account_id', sql.UniqueIdentifier, this.accountId)
-          .input('actor_id', sql.UniqueIdentifier, actorId)
-          .input('page', sql.Int, page)
-          .execute('dbo.ReadOwnSkillClaims');
+          .input('actor_id', sql.UniqueIdentifier, actorId);
+        const result = portfolio
+          ? await request
+              .input('kind', sql.VarChar(15), 'SKILL')
+              .input('payload', sql.NVarChar(sql.MAX), JSON.stringify(portfolio))
+              .execute('dbo.ReadPersonalPortfolioPage')
+          : await request.input('page', sql.Int, page).execute('dbo.ReadOwnSkillClaims');
         const sets = result.recordsets as unknown as [
-          sql.IRecordSet<{ total: number; canClaim: boolean }>,
+          sql.IRecordSet<{
+            total: number;
+            canClaim: boolean;
+            page?: number;
+            pageSize?: number;
+            portfolioSummary?: string;
+          }>,
           sql.IRecordSet<Omit<SkillClaim, 'updatedAt'> & { updatedAt: Date }>,
         ];
         return {
-          ...sets[0][0],
-          page,
-          pageSize: 25,
+          total: sets[0][0].total,
+          canClaim: sets[0][0].canClaim,
+          page: sets[0][0].page ?? page,
+          pageSize: sets[0][0].pageSize ?? 25,
+          ...(sets[0][0].portfolioSummary
+            ? { portfolioSummary: JSON.parse(sets[0][0].portfolioSummary) }
+            : {}),
           claims: sets[1].map(item => ({
             ...item,
             id: item.id.toLowerCase(),
