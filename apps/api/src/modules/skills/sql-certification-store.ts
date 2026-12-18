@@ -2,6 +2,7 @@ import sql from 'mssql';
 import { withRuntimeDatabase } from '../../shared/database.js';
 import { AccessError } from '../../shared/errors.js';
 import { errorType, logEvent } from '../../shared/logger.js';
+import { readPortfolioSummary } from './personal-portfolio.js';
 import type {
   Certification,
   CertificationChange,
@@ -110,7 +111,7 @@ export class SqlCertificationStore implements CertificationStore {
           total: Number(summary.total),
           page: Number(summary.page),
           pageSize: Number(summary.pageSize),
-          portfolioSummary: JSON.parse(String(summary.portfolioSummary)),
+          portfolioSummary: readPortfolioSummary(String(summary.portfolioSummary)),
           records: this.records(sets[1]),
         };
       }).catch(e => {

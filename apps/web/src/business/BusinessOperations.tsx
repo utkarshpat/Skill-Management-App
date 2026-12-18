@@ -1026,7 +1026,7 @@ function Insights({ context }: { context: BusinessContext }) {
                     {tag && (
                       <span className={`bo-metric-tag bo-tag-${id}`}>
                         {data && ['certified', 'skilled'].includes(id)
-                          ? `${data.summary.employees ? Math.round((100 * data.summary[id]) / data.summary.employees) : 0}% of scope`
+                          ? `${data.summary.employees && data.summary[id] ? (100 * data.summary[id] < data.summary.employees ? '<1' : Math.round((100 * data.summary[id]) / data.summary.employees)) : 0}% of scope`
                           : tag}
                       </span>
                     )}
@@ -1501,8 +1501,7 @@ function Insights({ context }: { context: BusinessContext }) {
                   <p className="bo-note">
                     {pending
                       ? 'Updating matching records…'
-                      : `${data.total.toLocaleString()} matching records`}{' '}
-                    · private drafts excluded; evidence files open separately
+                      : `${data.total.toLocaleString()} matching ${data.total === 1 ? 'record' : 'records'}`}
                   </p>
                 </div>
                 <div className="bo-export">
@@ -1639,35 +1638,36 @@ function Insights({ context }: { context: BusinessContext }) {
                   </select>
                 </label>
 
-                <label>
-                  Validity
-                  <select
-                    disabled={filters.get('dataset') === 'skills'}
-                    value={filters.get('validity') ?? ''}
-                    onChange={e => change({ validity: e.target.value })}
-                    className="bo-select"
-                  >
-                    <option value="">All validity states</option>
-                    <option value="CURRENT">Current</option>
-                    <option value="EXPIRED">Expired</option>
-                    <option value="NO_EXPIRY">No expiry</option>
-                    <option value="LATER">Beyond 90 days</option>
-                    {[
-                      ['15_30', '15–30 days'],
-                      ['31_60', '31–60 days'],
-                      ['61_90', '61–90 days'],
-                    ].map(([v, label]) => (
-                      <option key={v} value={v}>
-                        {label}
-                      </option>
-                    ))}
-                    {[14, 30, 60, 90].map(n => (
-                      <option key={n} value={String(n)}>
-                        Expires in {n} days
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                {filters.get('dataset') !== 'skills' && (
+                  <label>
+                    Validity
+                    <select
+                      value={filters.get('validity') ?? ''}
+                      onChange={e => change({ validity: e.target.value })}
+                      className="bo-select"
+                    >
+                      <option value="">All validity states</option>
+                      <option value="CURRENT">Current</option>
+                      <option value="EXPIRED">Expired</option>
+                      <option value="NO_EXPIRY">No expiry</option>
+                      <option value="LATER">Beyond 90 days</option>
+                      {[
+                        ['15_30', '15–30 days'],
+                        ['31_60', '31–60 days'],
+                        ['61_90', '61–90 days'],
+                      ].map(([v, label]) => (
+                        <option key={v} value={v}>
+                          {label}
+                        </option>
+                      ))}
+                      {[14, 30, 60, 90].map(n => (
+                        <option key={n} value={String(n)}>
+                          Expires in {n} days
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
               </div>
 
               <div className="bo-record-results">

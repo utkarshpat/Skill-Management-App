@@ -6,6 +6,7 @@ import { readFile } from 'node:fs/promises';
 import { createApp } from '../src/create-app.js';
 import type { EvidenceStore } from '../src/modules/skills/evidence.js';
 import { AccessError } from '../src/shared/errors.js';
+import { readPortfolioSummary } from '../src/modules/skills/personal-portfolio.js';
 import { LocalAccessStore, type LocalPerson } from '../src/modules/access/local-access-store.js';
 import {
   certificationAccess,
@@ -14,6 +15,16 @@ import {
   type Certification,
   type CertificationStore,
 } from '../src/modules/skills/certifications.js';
+
+test('personal portfolio SQL can omit empty facet arrays', () => {
+  const category = { name: 'Cloud', count: 1 };
+  const certification = readPortfolioSummary(JSON.stringify({ total: 1, categories: [category] }));
+  assert.deepEqual(certification.categories, [category]);
+  assert.deepEqual(certification.levels, []);
+  const empty = readPortfolioSummary('{"total":0}');
+  assert.deepEqual(empty.categories, []);
+  assert.deepEqual(empty.levels, []);
+});
 
 const fields = {
   certificationName: 'Azure Fundamentals',

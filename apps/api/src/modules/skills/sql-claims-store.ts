@@ -1,7 +1,7 @@
 import sql from 'mssql';
 import { withRuntimeDatabase } from '../../shared/database.js';
 import { AccessError } from '../../shared/errors.js';
-import type { PersonalPortfolioQuery } from './personal-portfolio.js';
+import { readPortfolioSummary, type PersonalPortfolioQuery } from './personal-portfolio.js';
 import {
   claimChange,
   claimTransition,
@@ -130,7 +130,7 @@ export class SqlClaimsStore implements ClaimsStore {
           page: sets[0][0].page ?? page,
           pageSize: sets[0][0].pageSize ?? 25,
           ...(sets[0][0].portfolioSummary
-            ? { portfolioSummary: JSON.parse(sets[0][0].portfolioSummary) }
+            ? { portfolioSummary: readPortfolioSummary(sets[0][0].portfolioSummary) }
             : {}),
           claims: sets[1].map(item => ({
             ...item,

@@ -14,6 +14,11 @@ export interface PortfolioSummary {
   categories: { name: string; count: number }[];
   levels: { rank: number }[];
 }
+export function readPortfolioSummary(json: string): PortfolioSummary {
+  const summary = JSON.parse(json) as PortfolioSummary;
+  // SQL Server omits empty nested FOR JSON PATH results.
+  return { ...summary, categories: summary.categories ?? [], levels: summary.levels ?? [] };
+}
 export interface PersonalPortfolioQuery {
   page: number;
   size: number;
