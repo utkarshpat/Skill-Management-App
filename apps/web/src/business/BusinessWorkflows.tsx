@@ -1528,8 +1528,7 @@ export function BusinessWorkflows({
                     <p className="bo-note">
                       Suggest these skills when this credential is selected. Employees confirm each
                       skill and its proficiency. They may skip these suggestions, choose any other
-                      published skill, or add extra skills. A certification claim still needs at
-                      least one linked skill.
+                      published skill, add extra skills, or submit the certification on its own.
                     </p>
                     <div className="catalogue-choice-row">
                       <label>

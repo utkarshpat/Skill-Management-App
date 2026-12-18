@@ -9,9 +9,11 @@ test('saved-draft bootstrap stays locked on failure or locked status, supports r
     new URL('../src/capabilities/CapabilityComposer.tsx', import.meta.url),
     'utf8',
   );
-  const start = source.indexOf('    async function bootstrap()'),
-    end = source.indexOf('    void bootstrap();', start);
-  const code = transformSync(source.slice(start, end) + '\nbootstrap();', { loader: 'ts' }).code;
+  const start = source.indexOf('    async function restoreSavedDraft()'),
+    end = source.indexOf('    void restoreSavedDraft();', start);
+  const code = transformSync(source.slice(start, end) + '\nrestoreSavedDraft();', {
+    loader: 'ts',
+  }).code;
   const state = { ready: false, initializing: true, error: '', restored: 0 };
   let mode = 'fail';
   const abort = new AbortController();
@@ -19,29 +21,17 @@ test('saved-draft bootstrap stays locked on failure or locked status, supports r
     abort,
     root: '/api/capability-submissions',
     submissionId: 'saved',
-    renewal: undefined,
-    initialSkill: undefined,
-    initialSkillDraft: undefined,
     json: async (path: string) => {
-      if (path.endsWith('/availability')) return { aiAvailable: true, fileAvailable: true };
-      if (path.endsWith('/options')) return { claims: [], certifications: [], definitions: [] };
+      assert.equal(path, '/api/capability-submissions/saved');
       if (mode === 'fail') throw Error('Temporary read failure');
       if (mode === 'cancel') abort.abort();
       return { status: mode === 'locked' ? 'SUBMITTED' : 'DRAFT' };
     },
     sync: () => state.restored++,
-    setPersonalReady: (v: boolean) => (state.ready = v),
-    setInitializing: (v: boolean) => (state.initializing = v),
+    setDraftReady: (v: boolean) => (state.ready = v),
+    setDraftLoading: (v: boolean) => (state.initializing = v),
     setError: (v: string) => (state.error = v),
   };
-  for (const setter of [
-    'setAiAvailable',
-    'setFileAvailable',
-    'setOwnClaims',
-    'setOwnCertificates',
-    'setDefinitions',
-  ])
-    scope[setter] = () => {};
   await vm.runInNewContext(code, scope);
   assert.equal(state.ready, false);
   assert.equal(state.initializing, false);
@@ -56,6 +46,7 @@ test('saved-draft bootstrap stays locked on failure or locked status, supports r
   assert.equal(state.restored, 1);
   assert.equal(state.error, '');
   mode = 'cancel';
+  state.ready = false;
   await vm.runInNewContext(code, scope);
   assert.equal(state.ready, false);
   assert.equal(state.restored, 1);

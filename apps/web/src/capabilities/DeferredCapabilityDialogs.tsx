@@ -1,9 +1,14 @@
-import { Component, lazy, Suspense, type ComponentProps, type ReactNode } from 'react';
+import { Component, lazy, Suspense, useEffect, type ComponentProps, type ReactNode } from 'react';
 import { FormDialog } from '../FormDialog';
 
-const Composer = lazy(() =>
-  import('./CapabilityComposer').then(module => ({ default: module.CapabilityComposer })),
-);
+const loadComposer = () =>
+  import('./CapabilityComposer').then(module => ({ default: module.CapabilityComposer }));
+const Composer = lazy(loadComposer);
+export function usePreloadCapabilityComposer() {
+  useEffect(() => {
+    void loadComposer().catch(() => {});
+  }, []);
+}
 const Review = lazy(() =>
   import('./CapabilityReview').then(module => ({ default: module.CapabilityReview })),
 );

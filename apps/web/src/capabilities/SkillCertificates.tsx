@@ -24,7 +24,7 @@ import {
   credentialValidity,
 } from '../certifications/certification-model';
 import type { CertificationPage, CertificationRecord } from '../certifications/types';
-import { CapabilityComposer } from './DeferredCapabilityDialogs';
+import { CapabilityComposer, usePreloadCapabilityComposer } from './DeferredCapabilityDialogs';
 import { uniqueCertificates } from './SupportingCertificates';
 import { notificationUpdateMatches } from '../notification-model';
 import { RelatedCapabilities } from './RelatedCapabilities';
@@ -399,6 +399,7 @@ export function CertificatePortfolio({
   actionsContainer?: HTMLElement | null;
   canImportCertificates?: boolean;
 }) {
+  usePreloadCapabilityComposer();
   const context = useOwnCertificates();
   const [adding, setAdding] = useState(false);
   const [params] = useSearchParams();

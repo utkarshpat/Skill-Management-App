@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { CapabilityComposer } from './capabilities/DeferredCapabilityDialogs';
+import {
+  CapabilityComposer,
+  usePreloadCapabilityComposer,
+} from './capabilities/DeferredCapabilityDialogs';
 import { CapabilitySubmissions } from './capabilities/CapabilitySubmissions';
 import { Plus } from 'lucide-react';
 import { authenticatedFetch } from './auth';
@@ -77,6 +80,7 @@ export function MySkills({
   actionsContainer?: HTMLElement | null;
   unified?: boolean;
 }) {
+  usePreloadCapabilityComposer();
   const location = useLocation(),
     navigate = useNavigate();
   const [state, setState] = useState<State>(),
@@ -422,6 +426,7 @@ export function MySkills({
       {combined && (
         <CapabilityComposer
           allowDomainClaim={Boolean(state?.canClaim)}
+          knownClaims={state?.claims}
           submissionId={combinedId}
           initialSkill={intakeEntry?.skill}
           initialSkillDraft={intakeEntry?.draft}

@@ -6,6 +6,8 @@ Version: 2026-12-18. The interactive reader is `/knowledgetransfer`. Repository 
 
 The application is named **Skill Edge App**. The sidebar provides independent Skills (`/my-skills`) and Certifications (`/certifications`) destinations, controlled by their existing capabilities. Each destination shows its own records, filters and primary add action. Linked skill and certification submissions retain their shared intake and approval workflow. In Add skill, Domain opens the dated experience form beside Technical and Functional. Domain submissions use the existing separate N+1 review endpoint. The profile retains the reverse chronological timeline, updates and catalogue requests. Existing URLs and deployment resource names continue to identify the same application.
 
+New certificate requests can be submitted with zero linked skills after migration 140. **Preview without skills** opens the approval preview directly from the certificate step. Evidence and current reviewer authorization still apply. New intake forms open while catalogue and assistant options load in the background. Resuming a saved draft still requires the current draft and revision.
+
 ## Paged access administration and announcement responses
 
 The web client, API and Azure SQL release through migration 139 use the following paths.

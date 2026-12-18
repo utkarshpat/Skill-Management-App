@@ -1,6 +1,6 @@
 {
   "version": "2026-12-18",
-  "revision": "1f809833046010c6",
+  "revision": "a161d610f4024210",
   "basis": "Repository source and migrations; not live introspection",
   "schema": {
     "migrations": [
@@ -141,7 +141,8 @@
       "136_response_notification_roster_reads.sql",
       "137_bulk_role_assignment_reads.sql",
       "138_assignment_paging_and_receipts.sql",
-      "139_assignment_and_response_recovery.sql"
+      "139_assignment_and_response_recovery.sql",
+      "140_optional_certificate_skill_links.sql"
     ],
     "tables": {
       "SchemaMigration": {

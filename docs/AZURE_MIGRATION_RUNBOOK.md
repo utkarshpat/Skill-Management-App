@@ -336,3 +336,7 @@ ORDER BY version;
 If a preceding migration is unrecorded, check whether its raw DDL was installed. Compare the affected procedure/function definitions, index keys and runtime grants against the exact release applied to an isolated reference database. Record a missing version only after verifying its full effects. If anything differs, resolve the schema drift before proceeding. A procedure name or a successful app sign-in alone cannot establish that a release migration completed.
 
 In Dev on 18 December 2026, 136 and 137 were fully present with missing ledger entries. The verified reconciliation recorded both versions without replaying the DDL. The guarded 138 wrapper then returned `INSTALLED`, and the ledger read-back reached 138. After deployment, match the served frontend to the release, confirm `/api/ready`, and run the authenticated [assignment and announcement smoke tests](HANDOVER.md#paged-access-administration-and-announcement-responses).
+
+## 20. Enable certificate-only requests
+
+Apply `53_140_optional_certificate_skill_links.sql` from the matching migration package after 139. Confirm version 140 in `dbo.SchemaMigration` before deploying the matching API and web release. In Dev, submit a certificate with evidence and no selected skills. Confirm it reaches the current authorized reviewer and that a mixed skill and certificate request still retains its selected links.

@@ -184,12 +184,12 @@ export function capabilityCommand(input: unknown) {
     version = revision(body.revision);
   if (
     !Array.isArray(body.skills) ||
-    !body.skills.length ||
     body.skills.length > 10 ||
     !Array.isArray(body.certifications) ||
-    body.certifications.length > 10
+    body.certifications.length > 10 ||
+    (!body.skills.length && !body.certifications.length)
   )
-    throw new AccessError(400, 'Choose 1–10 skills and up to 10 certifications.');
+    throw new AccessError(400, 'Choose at least one skill or certification, up to 10 of each.');
   const skills = body.skills.map((input: unknown) => {
     const item = object(input);
     only(item, ['id', 'revision', 'skillId', 'fields']);
@@ -213,8 +213,8 @@ export function capabilityCommand(input: unknown) {
     only(item, ['id', 'revision', 'fields', 'skillIds', 'renewedFromId']);
     const certId = certificationId(item.id),
       rev = revision(item.revision);
-    if (!Array.isArray(item.skillIds) || !item.skillIds.length || item.skillIds.length > 10)
-      throw new AccessError(400, 'Link every certification to at least one selected skill.');
+    if (!Array.isArray(item.skillIds) || item.skillIds.length > 10)
+      throw new AccessError(400, 'Invalid related skills.');
     const skillIds: string[] = item.skillIds.map(certificationId);
     if (
       new Set(skillIds).size !== skillIds.length ||

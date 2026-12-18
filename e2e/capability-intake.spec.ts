@@ -116,6 +116,76 @@ async function intake(page: Page) {
   await page.goto('/test/e2e/harness.html?fixture=composer');
   return page.getByRole('dialog', { name: 'SQL', exact: true });
 }
+test('certificate-only intake saves and submits with background requests pending', async ({
+  page,
+}) => {
+  await mockIntake(page);
+  let release = () => {};
+  const waiting = new Promise<void>(resolve => {
+    release = resolve;
+  });
+  await page.route('**/api/capability-submissions/{availability,options}', async route => {
+    await waiting;
+    await route
+      .fulfill({ status: 503, json: { error: { message: 'Options unavailable' } } })
+      .catch(() => {});
+  });
+  const calls: string[] = [];
+  await page.route('**/api/capability-submissions', route => {
+    const body = route.request().postDataJSON();
+    expect(body.skills).toEqual([]);
+    expect(body.certifications[0].skillIds).toEqual([]);
+    calls.push('save');
+    return route.fulfill({
+      json: {
+        id: body.id,
+        revision: 1,
+        status: 'DRAFT',
+        skills: [],
+        certifications: [{ id: body.certifications[0].id, revision: 1 }],
+      },
+    });
+  });
+  await page.route('**/api/certifications/*/image', route => {
+    expect(route.request().method()).toBe('POST');
+    calls.push('file');
+    return route.fulfill({ json: { revision: 2 } });
+  });
+  await page.route('**/api/capability-submissions/submit', route => {
+    const body = route.request().postDataJSON();
+    expect(body.skills).toEqual([]);
+    expect(body.certifications[0].revision).toBe(2);
+    calls.push('submit');
+    return route.fulfill({
+      json: { id: body.id, revision: 2, status: 'SUBMITTED', skills: [], certifications: [] },
+    });
+  });
+  try {
+    await page.goto('/certifications');
+    await page
+      .getByRole('group', { name: 'Page actions' })
+      .getByRole('button', { name: 'Add certificate' })
+      .click();
+    const dialog = page.getByRole('dialog', { name: 'Add certificate', exact: true });
+    await dialog.getByLabel('Certification name').fill('Certificate-only test');
+    await dialog.getByLabel('Issuer').fill('Test issuer');
+    await dialog.getByLabel('Category').fill('Engineering');
+    await dialog.getByLabel('Issue date').fill('2026-01-01');
+    await dialog.getByLabel('Lifetime valid').check();
+    await dialog.locator('input[type="file"]').setInputFiles({
+      name: 'proof.txt',
+      mimeType: 'text/plain',
+      buffer: Buffer.from('Certificate evidence'),
+    });
+    await dialog.getByRole('button', { name: 'Preview without skills' }).click();
+    await expect(dialog.getByText('Preview your certifications')).toBeVisible();
+    await dialog.getByRole('button', { name: 'Submit for approval' }).click();
+    await expect(dialog).toBeHidden();
+    expect(calls).toEqual(['save', 'file', 'submit']);
+  } finally {
+    release();
+  }
+});
 test('intake: proficiency and date validation keep drafts editable; discard requires explicit confirmation', async ({
   page,
 }) => {
@@ -214,6 +284,9 @@ test('Add skill defaults to Technical and can select a flat Functional skill by 
   page,
 }) => {
   await mockIntake(page);
+  await page.route('**/api/capability-submissions/options', route =>
+    route.fulfill({ status: 503, json: { error: { message: 'Options unavailable' } } }),
+  );
   await page.route('**/api/my-skills/domain-experience', route => {
     expect(route.request().method()).toBe('GET');
     return route.fulfill({
@@ -235,7 +308,7 @@ test('Add skill defaults to Technical and can select a flat Functional skill by 
           functional
             ? {
                 ...choice,
-                id: '11111111-1111-4111-8111-000000000002',
+                id: '11111111-1111-4111-8111-000000000009',
                 name: 'Oracle EPM',
                 vendor: 'Oracle',
                 category: 'Functional skills',
@@ -249,6 +322,7 @@ test('Add skill defaults to Technical and can select a flat Functional skill by 
   await page.goto('/my-skills');
   await page.getByRole('button', { name: 'Add skill', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Add skill', exact: true });
+  await expect(dialog.getByLabel('Search related skills')).toBeEnabled();
   const certificate = (await dialog
     .getByRole('button', { name: 'Add certificate', exact: true })
     .boundingBox())!;

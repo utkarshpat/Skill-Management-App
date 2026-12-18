@@ -81,7 +81,6 @@ test('linked submission parser accepts many-to-many links, rejects duplicate/for
   for (const invalid of [
     { ...command(), actorId: actor },
     { ...command(), skills: [command().skills[0], command().skills[0]] },
-    { ...command(), certifications: [{ ...command().certifications[0], skillIds: [] }] },
     { ...command(), certifications: [{ ...command().certifications[0], skillIds: [cert] }] },
     { ...command(), certifications: [{ ...command().certifications[0], owner: actor }] },
     { ...command(), skills: [] },
@@ -502,15 +501,22 @@ test('certificate AI can return several canonical skills, bounded to six without
   assert.equal(result.fields.rank, undefined);
 });
 
-test('certificate claims still need a linked skill and allow independently chosen extra skills', () => {
-  assert.throws(() => capabilityCommand({ ...command(), skills: [] }), /1.10 skills/);
+test('certificate-only claims and mixed submissions allow optional links while rejecting empty submissions', () => {
   assert.throws(
-    () =>
-      capabilityCommand({
-        ...command(),
-        certifications: [{ ...command().certifications[0], skillIds: [] }],
-      }),
+    () => capabilityCommand({ ...command(), skills: [], certifications: [] }),
     /at least one/,
+  );
+  const unlinked = { ...command().certifications[0], skillIds: [] };
+  const certificateOnly = capabilityCommand({
+    ...command(),
+    skills: [],
+    certifications: [unlinked],
+  });
+  assert.deepEqual(certificateOnly.skills, []);
+  assert.deepEqual(certificateOnly.certifications[0].skillIds, []);
+  assert.deepEqual(
+    capabilityCommand({ ...command(), certifications: [unlinked] }).certifications[0].skillIds,
+    [],
   );
   const extra = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
   const selected = command();

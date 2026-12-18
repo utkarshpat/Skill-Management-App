@@ -7,7 +7,10 @@ import { readApiResponse } from '../api-response';
 import { FormDialog } from '../FormDialog';
 import { toast } from '../toast';
 import type { WorkspaceState } from '../Workspace';
-import { CapabilityComposer } from '../capabilities/DeferredCapabilityDialogs';
+import {
+  CapabilityComposer,
+  usePreloadCapabilityComposer,
+} from '../capabilities/DeferredCapabilityDialogs';
 import { CapabilitySubmissions } from '../capabilities/CapabilitySubmissions';
 import { RelatedCapabilities } from '../capabilities/RelatedCapabilities';
 import { CertificationImage } from './CertificationImage';
@@ -39,6 +42,7 @@ export function Certifications({
   workspace?: WorkspaceState;
   actionsContainer?: HTMLDivElement | null;
 }) {
+  usePreloadCapabilityComposer();
   const [params, setParams] = useSearchParams();
   const recommendationsTab = params.get('tab') === 'recommendations';
   const [data, setData] = useState<CertificationPage>(),

@@ -197,12 +197,14 @@ export function CapabilityComposer({
   submissionId,
   renewal,
   initialCredential,
+  knownClaims,
   allowDomainClaim = false,
   onClose,
   onSaved,
 }: {
   entry?: 'skill' | 'certificate';
   allowDomainClaim?: boolean;
+  knownClaims?: Claim[];
   initialSkill?: {
     id?: string;
     name?: string;
@@ -300,10 +302,10 @@ export function CapabilityComposer({
   const [query, setQuery] = useState(''),
     [options, setOptions] = useState<SkillChoice[]>([]),
     [searching, setSearching] = useState(false),
-    [ownClaims, setOwnClaims] = useState<any[]>([]),
+    [ownClaims, setOwnClaims] = useState<any[]>(() => knownClaims ?? []),
     [ownCertificates, setOwnCertificates] = useState<CertificationRecord[]>([]),
     [aiAvailable, setAiAvailable] = useState(false),
-    [fileAvailable, setFileAvailable] = useState(false),
+    [fileAvailable, setFileAvailable] = useState(true),
     [suggestions, setSuggestions] = useState<CertificateSkillSuggestion[]>([]),
     [catalogueAutofill, setCatalogueAutofill] = useState<Record<string, CertificateAutofillMatch>>(
       {},
@@ -322,6 +324,18 @@ export function CapabilityComposer({
     [personalReady, setPersonalReady] = useState(false),
     [bootstrapAttempt, setBootstrapAttempt] = useState(0),
     [definitions, setDefinitions] = useState<any[]>([]);
+  const [draftReady, setDraftReady] = useState(!submissionId);
+  const [draftAttempt, setDraftAttempt] = useState(0);
+  const [draftLoading, setDraftLoading] = useState(Boolean(submissionId));
+  const [optionsError, setOptionsError] = useState('');
+  const [availabilityLoading, setAvailabilityLoading] = useState(true);
+  const resolvesInitialSkill = Boolean(initialSkill && !initialSkillDraft);
+  const needsInitialSkills = Boolean(
+    !submissionId &&
+    (resolvesInitialSkill || renewal?.skillIds?.length || initialCredential?.relatedSkills?.length),
+  );
+  const skillsReady = personalReady || (!needsInitialSkills && knownClaims !== undefined);
+  const selectionPending = needsInitialSkills && !personalReady;
   const activeSuggestions = activeCertificateSuggestions(certs, definitions, suggestions);
   const visibleSuggestions = activeSuggestions.filter(
     suggestion => (suggestion.skill.skillType ?? 'TECHNICAL') === skillType,
@@ -334,7 +348,8 @@ export function CapabilityComposer({
         value => value === null || (typeof value === 'string' && Boolean(value.trim())),
       ),
   );
-  const working = busy || uploadBusy || initializing || !personalReady || recovery;
+  const working = busy || uploadBusy || !draftReady || recovery;
+  const savingBlocked = working || selectionPending;
   useEffect(() => {
     const warn = (event: BeforeUnloadEvent) =>
       warnUnsavedUnload(event, dirty.current || lock.current || uploadBusy || recovery);
@@ -419,7 +434,13 @@ export function CapabilityComposer({
     setSkills(old => old.map(s => (s.id === skillId ? { ...s, ...patch } : s)));
   };
   function addSkill(choice: SkillChoice) {
-    if (working || skills.some(s => s.choice.id === choice.id) || skills.length >= 10) return;
+    if (
+      working ||
+      !skillsReady ||
+      skills.some(s => s.choice.id === choice.id) ||
+      skills.length >= 10
+    )
+      return;
     setSkillDialogError('');
     setEditingSkill(choice.id);
     const own = ownClaims.find(c => c.skillId === choice.id);
@@ -574,59 +595,102 @@ export function CapabilityComposer({
   }
   useEffect(() => {
     const abort = new AbortController();
-    async function bootstrap() {
-      setPersonalReady(false);
-      setError('');
-      try {
-        const [availability, personal] = await Promise.all([
-          json<{ aiAvailable: boolean; fileAvailable: boolean }>(
-            root + '/availability',
-            undefined,
-            abort.signal,
-          ),
-          json<any>(root + '/options', undefined, abort.signal),
-        ]);
+    setAvailabilityLoading(true);
+    json<{ aiAvailable: boolean; fileAvailable: boolean }>(
+      root + '/availability',
+      undefined,
+      abort.signal,
+    )
+      .then(availability => {
         if (!abort.signal.aborted) {
           setAiAvailable(availability.aiAvailable);
           setFileAvailable(availability.fileAvailable);
         }
+      })
+      .catch(() => {
+        if (!abort.signal.aborted) setAiAvailable(false);
+      })
+      .finally(() => {
+        if (!abort.signal.aborted) setAvailabilityLoading(false);
+      });
+    return () => abort.abort();
+  }, []);
+  useEffect(() => {
+    if (!submissionId) return;
+    const abort = new AbortController();
+    async function restoreSavedDraft() {
+      setDraftLoading(true);
+      setError('');
+      try {
+        const saved = await json<Submission>(root + '/' + submissionId, undefined, abort.signal);
+        if (abort.signal.aborted) return;
+        if (saved.status !== 'DRAFT')
+          throw Error(
+            'This submission is already locked. Open the approval request to see its progress.',
+          );
+        sync(saved, true);
+        setDraftReady(true);
+      } catch (e) {
+        if (!abort.signal.aborted) setError((e as Error).message);
+      } finally {
+        if (!abort.signal.aborted) setDraftLoading(false);
+      }
+    }
+    void restoreSavedDraft();
+    return () => abort.abort();
+  }, [submissionId, draftAttempt]);
+  useEffect(() => {
+    const abort = new AbortController();
+    async function bootstrap() {
+      setPersonalReady(false);
+      setOptionsError('');
+      try {
+        const personal = await json<any>(root + '/options', undefined, abort.signal);
         if (!abort.signal.aborted) {
           setOwnClaims(personal.claims ?? []);
           setOwnCertificates(
             (personal.certifications ?? []).filter((c: any) => c.status !== 'SUBMITTED'),
           );
           setDefinitions(personal.definitions ?? []);
-          if (renewal && !submissionId) {
+          if ((renewal || initialCredential) && !submissionId) {
+            const linkedSkills =
+              renewal?.skillIds ??
+              initialCredential?.relatedSkills
+                ?.map(s => s.skillId ?? s.id)
+                .filter((v): v is string => Boolean(v)) ??
+              [];
             const approved = (personal.claims ?? [])
               .filter(
                 (c: any) =>
                   c.status === 'APPROVED' &&
-                  renewal.skillIds?.some(id => id.toLowerCase() === c.skillId.toLowerCase()),
+                  linkedSkills.some(id => id.toLowerCase() === c.skillId.toLowerCase()),
               )
               .slice(0, 10);
-            setSkills(
-              approved.map((c: any) => ({
-                id: c.id,
-                revision: c.revision,
-                reuse: true,
-                choice: {
-                  id: c.skillId,
-                  name: c.name,
-                  category: c.category,
-                  definitionRevision: c.definitionRevision,
-                  levels: [],
-                },
-                rank: c.rank,
-                experienceMonths: c.experienceMonths,
-                description: c.description,
-                projects: c.projects ?? '',
-                evidence: c.evidence ?? '',
-                lastUsedOn: c.lastUsedOn?.slice(0, 10) ?? '',
-              })),
-            );
-            setCerts(old =>
-              old.map(c => ({ ...c, skillIds: approved.map((s: any) => s.skillId) })),
-            );
+            if (linkedSkills.length)
+              setSkills(
+                approved.map((c: any) => ({
+                  id: c.id,
+                  revision: c.revision,
+                  reuse: true,
+                  choice: {
+                    id: c.skillId,
+                    name: c.name,
+                    category: c.category,
+                    definitionRevision: c.definitionRevision,
+                    levels: [],
+                  },
+                  rank: c.rank,
+                  experienceMonths: c.experienceMonths,
+                  description: c.description,
+                  projects: c.projects ?? '',
+                  evidence: c.evidence ?? '',
+                  lastUsedOn: c.lastUsedOn?.slice(0, 10) ?? '',
+                })),
+              );
+            if (linkedSkills.length)
+              setCerts(old =>
+                old.map(c => ({ ...c, skillIds: approved.map((s: any) => s.skillId) })),
+              );
           }
           if (initialSkill && !submissionId && !initialSkillDraft) {
             const choice = await resolveIntakeSkill(initialSkill, path =>
@@ -664,21 +728,13 @@ export function CapabilityComposer({
             }
           }
         }
-        if (submissionId) {
-          const saved = await json<Submission>(root + '/' + submissionId, undefined, abort.signal);
-          if (!abort.signal.aborted) {
-            if (saved.status !== 'DRAFT')
-              throw Error(
-                'This submission is already locked. Open the approval request to see its progress.',
-              );
-            sync(saved, true);
-          }
-        }
         if (!abort.signal.aborted) setPersonalReady(true);
       } catch (e) {
         if (!abort.signal.aborted) {
           setPersonalReady(false);
-          setError((e as Error).message || 'Your form could not open. Please try again.');
+          setOptionsError(
+            (e as Error).message || 'Catalogue options could not load. Please try again.',
+          );
         }
       } finally {
         if (!abort.signal.aborted) setInitializing(false);
@@ -690,7 +746,8 @@ export function CapabilityComposer({
   useEffect(() => {
     if (
       page !== 1 ||
-      !personalReady ||
+      !draftReady ||
+      (resolvesInitialSkill && selectionPending) ||
       editingSkill ||
       loadedCataloguePage.current === cataloguePage
     )
@@ -745,7 +802,17 @@ export function CapabilityComposer({
       clearTimeout(timer);
       abort.abort();
     };
-  }, [page, personalReady, editingSkill, query, cataloguePage, catalogueAttempt, skillType]);
+  }, [
+    page,
+    draftReady,
+    resolvesInitialSkill,
+    selectionPending,
+    editingSkill,
+    query,
+    cataloguePage,
+    catalogueAttempt,
+    skillType,
+  ]);
   async function autofill(cert: SelectedCertificate) {
     if (lock.current || working || (!cert.file && !cert.uploaded)) return;
     lock.current = true;
@@ -847,7 +914,7 @@ export function CapabilityComposer({
     return true;
   }
   function validate(requireFiles = false) {
-    if (!skills.length) return 'Select at least one published skill.';
+    if (!skills.length && !certs.length) return 'Add at least one skill or certification.';
     const invalidSkill = skills.find(skillDetailsError);
     if (invalidSkill) return `${invalidSkill.choice.name}: ${skillDetailsError(invalidSkill)}`;
     if (hasCertificate && !certs.length)
@@ -859,18 +926,23 @@ export function CapabilityComposer({
       if (invalid) return invalid;
       if (requireFiles && !c.reuse && !c.file && !c.uploaded)
         return 'Attach a file to every new certificate before continuing to preview.';
-      if (
-        !relatedSkillIds(
-          c.skillIds,
-          skills.map(s => s.choice.id),
-        ).length
-      )
-        return `Open a selected skill and choose ${c.fields.certificationName || 'the certificate'} under Supporting certificates.`;
     }
+    if (
+      skills.every(s => s.reuse) &&
+      certs.every(c => c.reuse) &&
+      !certs.some(
+        c =>
+          relatedSkillIds(
+            c.skillIds,
+            skills.map(s => s.choice.id),
+          ).length,
+      )
+    )
+      return 'Add a new claim or link reviewed skills and certificates.';
     return '';
   }
   async function save(submit: boolean) {
-    if (lock.current || working || recovery) return;
+    if (lock.current || savingBlocked) return;
     const invalid = validate();
     if (invalid) {
       if (!submit) {
@@ -978,8 +1050,12 @@ export function CapabilityComposer({
         submit
           ? skills.every(s => s.reuse) && certs.every(c => c.reuse)
             ? 'Links saved. Previously approved skills and certificates stay unchanged.'
-            : 'Skills and certificates submitted in one approval request.'
-          : 'Linked capability drafts saved.',
+            : skills.length && certs.length
+              ? 'Skills and certificates submitted in one approval request.'
+              : certs.length
+                ? 'Certifications submitted for approval.'
+                : 'Skills submitted for approval.'
+          : 'Capability drafts saved.',
       );
       window.dispatchEvent(new Event('own-skills-updated'));
       onSaved();
@@ -1000,7 +1076,7 @@ export function CapabilityComposer({
     }
   }
   async function saveIncomplete() {
-    if (lock.current || working || recovery) return;
+    if (lock.current || savingBlocked) return;
     lock.current = true;
     setBusy(true);
     setError('');
@@ -1065,7 +1141,7 @@ export function CapabilityComposer({
     }
   }
   async function recover() {
-    if (lock.current || busy || uploadBusy || initializing || !personalReady) return;
+    if (lock.current || busy || uploadBusy || !draftReady) return;
     lock.current = true;
     const abort = new AbortController();
     request.current = abort;
@@ -1108,7 +1184,7 @@ export function CapabilityComposer({
       <label className="cap-wide">
         Choose an approved credential definition
         <select
-          disabled={working || c.reuse || Boolean(c.renewedFromId)}
+          disabled={working || c.reuse || Boolean(c.renewedFromId) || !personalReady}
           value={
             definitions.find(
               d =>
@@ -1142,7 +1218,11 @@ export function CapabilityComposer({
             }
           }}
         >
-          <option value="">Select a catalogue credential or enter the details below…</option>
+          <option value="">
+            {initializing
+              ? 'Loading catalogue choices… enter details below'
+              : 'Select a catalogue credential or enter the details below…'}
+          </option>
           {definitions.map(d => (
             <option key={d.id} value={d.id}>
               {d.name} · {d.provider}
@@ -1301,6 +1381,7 @@ export function CapabilityComposer({
             setHasCertificate(false);
           }
           if (next === 2) {
+            if (savingBlocked) return;
             const invalid = validate(true);
             if (invalid) {
               setError(invalid);
@@ -1315,8 +1396,10 @@ export function CapabilityComposer({
             <p role="alert">{error}</p>
           ) : phase ? (
             <p role="status">{phase}</p>
-          ) : initializing ? (
-            <p role="status">Getting your form ready…</p>
+          ) : draftLoading ? (
+            <p role="status">Loading your saved draft…</p>
+          ) : optionsError ? (
+            <p role="alert">{optionsError}</p>
           ) : page === 0 && isRenewal ? (
             <p className="cap-renewal-info">
               Upload your renewed certificate and enter its new credential ID, issue date and
@@ -1369,7 +1452,7 @@ export function CapabilityComposer({
                                 onBusy={setUploadBusy}
                                 onFile={file => patchCertificate(c.id, { file, uploaded: false })}
                                 submissionId={id.current}
-                                fileAvailable={initializing || fileAvailable}
+                                fileAvailable={fileAvailable}
                                 onStoredFile={() =>
                                   setCerts(old =>
                                     old.map(item =>
@@ -1408,7 +1491,7 @@ export function CapabilityComposer({
                               )}
                             </div>
                             {c.reuse && <p>Already approved</p>}
-                            {!aiAvailable && !initializing && !c.reuse && (
+                            {!aiAvailable && !availabilityLoading && !c.reuse && (
                               <p className="cap-help">
                                 AI unavailable. You can fill the details yourself.
                               </p>
@@ -1502,11 +1585,12 @@ export function CapabilityComposer({
                     <div>
                       <h3>
                         <span className="cap-section-number">1</span> Choose your skills{' '}
-                        <span className="cert-required-mark">*</span>
+                        {!certs.length && <span className="cert-required-mark">*</span>}
                       </h3>
                       <p>
-                        Select skills below. Click a selected skill to edit its details and
-                        supporting certificates.
+                        {certs.length
+                          ? 'Skills are optional for certificates. Add a related skill if you want to claim proficiency.'
+                          : 'Select skills below. Click a selected skill to edit its details and supporting certificates.'}
                       </p>
                     </div>
                     <div className="cap-skill-controls">
@@ -1556,6 +1640,9 @@ export function CapabilityComposer({
                       </div>
                     </div>
                   </header>
+                  {!skillsReady && initializing && (
+                    <p role="status">Checking your existing skill claims…</p>
+                  )}
                   <div className="cap-search">
                     <Search size={18} />
                     <input
@@ -1588,6 +1675,7 @@ export function CapabilityComposer({
                               type="button"
                               disabled={
                                 working ||
+                                !skillsReady ||
                                 skills.some(s => s.choice.id === option.id) ||
                                 skills.length >= 10
                               }
@@ -1657,6 +1745,7 @@ export function CapabilityComposer({
                               title={suggested?.reason}
                               disabled={
                                 working ||
+                                !skillsReady ||
                                 skills.some(s => s.choice.id === option.id) ||
                                 skills.length >= 10
                               }
@@ -1805,7 +1894,11 @@ export function CapabilityComposer({
             label: 'Review & submit',
             content: (
               <section className="cap-final">
-                <h3>Preview your linked capabilities</h3>
+                <h3>
+                  {skills.length
+                    ? 'Preview your linked capabilities'
+                    : 'Preview your certifications'}
+                </h3>
                 <p>
                   {skills.length} distinct skills · {certs.length} distinct certifications.
                   Certificate support does not automatically verify proficiency.
@@ -1920,6 +2013,15 @@ export function CapabilityComposer({
             >
               Cancel
             </button>
+            {!draftReady && !draftLoading && (
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={() => setDraftAttempt(v => v + 1)}
+              >
+                Retry saved draft
+              </button>
+            )}
             {!personalReady && !initializing && (
               <button
                 type="button"
@@ -1929,7 +2031,7 @@ export function CapabilityComposer({
                   setBootstrapAttempt(v => v + 1);
                 }}
               >
-                Try again
+                Retry options
               </button>
             )}
             {page < 2 ? (
@@ -1938,17 +2040,39 @@ export function CapabilityComposer({
                   <button
                     type="button"
                     className="secondary-button"
-                    disabled={working || recovery || (!skills.length && !certs.length)}
+                    disabled={savingBlocked || (!skills.length && !certs.length)}
                     onClick={() => void save(false)}
                   >
                     {draftOnly ? 'Save as draft' : 'Save draft'}
+                  </button>
+                )}
+                {page === 0 && !draftOnly && !skills.length && certs.length > 0 && (
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    disabled={savingBlocked || !hasUploadedCertificate}
+                    onClick={() => {
+                      const invalid = validate(true);
+                      if (invalid) {
+                        setError(invalid);
+                        return;
+                      }
+                      setError('');
+                      setPage(2);
+                    }}
+                  >
+                    Preview without skills
                   </button>
                 )}
                 {(!draftOnly || page === 0) && (
                   <button
                     type="button"
                     className="admin-primary"
-                    disabled={working || (page === 0 && isRenewal && !hasUploadedCertificate)}
+                    disabled={
+                      working ||
+                      (page === 1 && selectionPending) ||
+                      (page === 0 && isRenewal && !hasUploadedCertificate)
+                    }
                     onClick={() => {
                       if (page === 0 && hasUploadedCertificate && !checkCertificates()) return;
                       const invalid = page === 1 ? validate(true) : '';
@@ -1989,7 +2113,7 @@ export function CapabilityComposer({
                   <button
                     type="button"
                     className="secondary-button"
-                    disabled={working || recovery}
+                    disabled={savingBlocked}
                     onClick={() => void save(false)}
                   >
                     {draftOnly ? 'Save as draft' : 'Save drafts'}
@@ -1999,7 +2123,7 @@ export function CapabilityComposer({
                   <button
                     type="button"
                     className="admin-primary"
-                    disabled={working || recovery}
+                    disabled={savingBlocked}
                     onClick={() => void save(true)}
                   >
                     <Send size={16} />{' '}
