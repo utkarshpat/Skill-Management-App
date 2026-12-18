@@ -8,6 +8,7 @@ export type TimedProcedure =
   | 'ReadActorAccessContext'
   | 'ReadAccessWorkspace'
   | 'ReadAccessRoster'
+  | 'SaveRoleAssignments'
   | 'AnnouncementWorkspace'
   | 'ReadProfileManager'
   | 'BusinessContext'

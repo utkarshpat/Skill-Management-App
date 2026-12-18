@@ -225,6 +225,10 @@ export function createApp(
     ['/api/announcements/draft', '/api/announcements/design'],
     express.json({ limit: '1mb' }),
   );
+  app.use(
+    ['/api/access/assignments', '/api/dev-access/assignments'],
+    express.json({ limit: '5mb' }),
+  );
   app.use(express.json({ limit: '128kb' }));
   const companySession =
     dependencies && options.identityConfig && options.companySessionOrigin
@@ -411,7 +415,8 @@ export function createApp(
     dependencies && capabilityLeads
       ? {
           ...dependencies,
-          leadAdministration: (actor, personId) => capabilityLeads.run(actor, 'LIST', { personId }),
+          leadAdministration: (actor, personId, personIds) =>
+            capabilityLeads.run(actor, 'LIST', { personId, personIds }),
         }
       : dependencies,
     store,

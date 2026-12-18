@@ -16,11 +16,17 @@ export async function previewAccessChange(
   const previousPeople = new Map(state.people.map(person => [person.id, person]));
   const previousManagers = resolvedDirectReportManagers(state);
   const nextManagers = resolvedDirectReportManagers(candidate);
+  const batchTargets =
+    body.kind === 'roleAssignments'
+      ? new Set((body.changes as { id: string }[]).map(change => change.id))
+      : undefined;
   const affected = candidate.people.filter(person =>
-    body.kind === 'person'
-      ? person.id === event.targetId ||
-        person.hasDirectReports !== previousPeople.get(person.id)?.hasDirectReports
-      : person.roleIds.includes(event.targetId),
+    batchTargets
+      ? batchTargets.has(person.id)
+      : body.kind === 'person'
+        ? person.id === event.targetId ||
+          person.hasDirectReports !== previousPeople.get(person.id)?.hasDirectReports
+        : person.roleIds.includes(event.targetId),
   );
   const receipt = createHash('sha256')
     .update(

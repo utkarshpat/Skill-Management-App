@@ -24,7 +24,7 @@ export interface BusinessDependencies {
   resolveAccess?: (identity: Identity) => Promise<string | undefined>;
   access?: AccessStore;
   business?: BusinessStore;
-  leadAdministration?: (actor: string, personId?: string) => Promise<unknown>;
+  leadAdministration?: (actor: string, personId?: string, personIds?: string[]) => Promise<unknown>;
 }
 export function registerBusinessRoutes(
   app: Express,
@@ -306,7 +306,18 @@ export function registerBusinessRoutes(
         return;
       }
       try {
-        const capabilityLead = await deps.leadAdministration(actor, personId);
+        const personIds =
+          page && Array.isArray(savedAdministration.people)
+            ? savedAdministration.people.map(person => identifier(person.id))
+            : undefined;
+        const capabilityLead = await deps.leadAdministration(actor, personId, personIds);
+        if (
+          capabilityLead &&
+          typeof capabilityLead === 'object' &&
+          'revision' in capabilityLead &&
+          capabilityLead.revision !== savedAdministration.revision
+        )
+          throw new AccessError(409, 'Issuer assignments changed. Reload current configuration.');
         res.json({ ...administration, capabilityLead });
       } catch (error) {
         res.json({

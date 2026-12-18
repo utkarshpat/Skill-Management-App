@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { ShieldCheck, BarChart3, Pencil, UserRound, Users } from 'lucide-react';
 import type { FeatureTemplate } from './business/BusinessAdministration';
 import {
@@ -44,6 +44,12 @@ export function TemplateCards({
   canManageScoped: boolean;
 }) {
   const [query, setQuery] = useState('');
+  const assignmentCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const person of people)
+      for (const role of new Set(person.roleIds)) counts.set(role, (counts.get(role) ?? 0) + 1);
+    return counts;
+  }, [people]);
   const matches = (name: string) => name.toLowerCase().includes(query.trim().toLowerCase());
   const bundles = availableBundles(catalogue);
   const editModules = (template: FeatureTemplate, label: string) => (
@@ -134,7 +140,7 @@ export function TemplateCards({
         {roles
           .filter(role => matches(role.name))
           .map(role => {
-            const assigned = people.filter(person => person.roleIds.includes(role.id)).length;
+            const assigned = assignmentCounts.get(role.id) ?? 0;
             const selectedBundles = bundles.filter(bundle =>
               bundleSelected(role.permissions, bundle.permissions),
             );

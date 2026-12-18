@@ -111,10 +111,10 @@ beforeEach(async () => {
         hasMore: !before,
       });
     }
-    if (url === '/api/dev-access/preview') {
+    if (url === '/api/dev-access/preview' || url === '/api/dev-access/assignments/preview') {
       const body = JSON.parse(String(init?.body));
       previews.push(body);
-      if (body.kind === 'role' && body.revision !== state.revision)
+      if (body.revision !== state.revision)
         return Response.json(
           { error: { message: 'Access revision changed. Preview again.' } },
           { status: 409 },
@@ -131,13 +131,13 @@ beforeEach(async () => {
             impacts: [],
           });
     }
-    if (url === '/api/dev-access' && method === 'POST') {
+    if ((url === '/api/dev-access' || url === '/api/dev-access/assignments') && method === 'POST') {
       const body = JSON.parse(String(init?.body));
       saves.push(body);
       if (
         saveFailure ||
-        (failPerson && body.id === failPerson) ||
-        (body.kind === 'role' && body.revision !== state.revision)
+        (failPerson && body.changes?.some((change: { id: string }) => change.id === failPerson)) ||
+        body.revision !== state.revision
       )
         return Response.json(
           { error: { message: 'Access revision changed. Preview again.' } },
@@ -152,6 +152,13 @@ beforeEach(async () => {
         state.people = state.people.map((item: typeof person) =>
           item.id === body.id ? { ...item, roleIds: body.roleIds } : item,
         );
+      }
+      if (body.kind === 'roleAssignments') {
+        state.revision += body.changes.length - 1;
+        state.people = state.people.map((item: typeof person) => {
+          const change = body.changes.find((change: { id: string }) => change.id === item.id);
+          return change ? { ...item, roleIds: change.roleIds } : item;
+        });
       }
       return Response.json({ ok: true });
     }
@@ -275,7 +282,9 @@ test('individual customization remains available and failed preview never writes
   await click('Create template');
   await fill('Template name', 'Personal learning coordination');
   await click('Customize individual permissions');
-  const allowed = editor().querySelector<HTMLInputElement>('[aria-label="View learning · Own records"]')!;
+  const allowed = editor().querySelector<HTMLInputElement>(
+    '[aria-label="View learning · Own records"]',
+  )!;
   await act(async () => allowed.click());
   previewFailure = 403;
   await click('Preview change');
@@ -285,7 +294,7 @@ test('individual customization remains available and failed preview never writes
   await click('Cancel');
 });
 
-test('bulk template assignment rechecks each revision and retries only the remaining person after a partial save', async () => {
+test('bulk template assignments preview and save one atomic revision-bound batch', async () => {
   state.people.push({
     ...person,
     id: 'rohan',
@@ -306,44 +315,60 @@ test('bulk template assignment rechecks each revision and retries only the remai
   const assignmentsReview = () =>
     document.querySelector('[aria-label="Preview template assignments"]')!;
   assert.match(assignmentsReview().textContent!, /Aditi Menon.*Rohan Mehta/);
-  assert.equal(previews.length, 0);
+  assert.deepEqual(previews, [
+    {
+      kind: 'roleAssignments',
+      revision: 15,
+      changes: [
+        { id: 'aditi', roleIds: [] },
+        { id: 'rohan', roleIds: ['support'] },
+      ],
+    },
+  ]);
   await click('Back to edit', assignmentsReview());
-  assert.equal(
-    editor().querySelector<HTMLInputElement>(
-      '[aria-label="Assign Delivery Support to Rohan Mehta"]',
-    )!.checked,
-    true,
-  );
   await click('Save assignments');
   failPerson = 'rohan';
   await click('Confirm assignments', assignmentsReview());
-  assert.deepEqual(
-    previews.map(p => [p.id, p.revision, p.roleIds]),
-    [
-      ['aditi', 15, []],
-      ['rohan', 16, ['support']],
-    ],
-  );
-  assert.deepEqual(
-    saves.map(({ previewReceipt, ...body }) => [previewReceipt, body]),
-    previews.map(body => ['reviewed-access-change', body]),
-  );
-  assert.match(document.body.textContent!, /1 people saved. Check remaining selections/);
+  assert.equal(state.revision, 15);
+  assert.deepEqual(state.people[0].roleIds, ['support']);
+  assert.deepEqual(state.people[1].roleIds, []);
   failPerson = '';
   await click('Save assignments');
-  assert.doesNotMatch(assignmentsReview().textContent!, /Aditi Menon/);
   await click('Confirm assignments', assignmentsReview());
   assert.deepEqual(
-    saves.map(s => [s.id, s.revision]),
+    saves.map(({ previewReceipt, ...body }) => [previewReceipt, body]),
     [
-      ['aditi', 15],
-      ['rohan', 16],
-      ['rohan', 16],
+      ['reviewed-access-change', previews[1]],
+      ['reviewed-access-change', previews[2]],
     ],
   );
-  assert.match(document.body.textContent!, /Saved 1 people/);
+  assert.equal(state.revision, 17);
+  assert.match(document.body.textContent!, /Saved 2 people/);
 });
 
+test('stale role selections require discarding before a new preview', async () => {
+  await mount();
+  await click('Bulk template assignments');
+  await click('Edit assignments');
+  const checkbox = editor().querySelector<HTMLInputElement>(
+    '[aria-label="Assign Delivery Support to Aditi Menon"]',
+  )!;
+  await act(async () => checkbox.click());
+  state.revision++;
+  await click('Save assignments');
+  assert.equal(saves.length, 0);
+  assert.match(document.body.textContent!, /Access revision changed/);
+  await click('Save assignments');
+  assert.match(document.body.textContent!, /Discard selections/);
+  assert.equal(previews.length, 1);
+  await click('Discard selections');
+  assert.equal(
+    editor().querySelector<HTMLInputElement>(
+      '[aria-label="Assign Delivery Support to Aditi Menon"]',
+    )!.checked,
+    true,
+  );
+});
 test('activity log follows the current cursor, resets on search and keeps denied rows hidden until retry', async () => {
   await mount('/access?view=overview');
   const currentAudit = () => new URL(auditReads.at(-1)!, 'http://localhost').searchParams;

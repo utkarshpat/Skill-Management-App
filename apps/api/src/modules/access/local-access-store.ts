@@ -333,6 +333,64 @@ export class LocalAccessStore {
       const body = input as Record<string, unknown>;
       if (body.revision !== state.revision)
         throw new AccessError(409, 'Configuration changed. Reload and try again.');
+      if (body.kind === 'roleAssignments') {
+        if (!can(state, actor, 'users.manage'))
+          throw new AccessError(403, 'User administration is not allowed.');
+        if (!Array.isArray(body.changes) || !body.changes.length || body.changes.length > 1000)
+          throw new AccessError(400, 'Choose between 1 and 1000 people.');
+        const people = new Map(state.people.map(person => [person.id, person]));
+        const roles = new Map(state.roles.map(role => [role.id, role]));
+        const seen = new Set<string>();
+        for (const change of body.changes) {
+          if (
+            !change ||
+            typeof change !== 'object' ||
+            typeof change.id !== 'string' ||
+            seen.has(change.id) ||
+            !Array.isArray(change.roleIds) ||
+            change.roleIds.length > 100 ||
+            new Set(change.roleIds).size !== change.roleIds.length ||
+            change.roleIds.some((id: unknown) => typeof id !== 'string' || !roles.has(id))
+          )
+            throw new AccessError(400, 'Invalid person or template assignments.');
+          const person = people.get(change.id);
+          if (!person) throw new AccessError(404, 'Person not found.');
+          seen.add(person.id);
+          const previous = { ...person };
+          const roleIds: string[] = change.roleIds;
+          if (
+            roleIds.some(
+              id =>
+                !person.roleIds.includes(id) &&
+                roles.get(id)!.permissions.some(grant => !isAssignable(grant)),
+            )
+          )
+            throw new AccessError(
+              400,
+              'Review unsupported template assignments before provisioning.',
+            );
+          person.roleIds = [...roleIds];
+          state.audit.push({
+            actorId,
+            action: 'person.updated',
+            targetId: person.id,
+            at: new Date().toISOString(),
+            revision: ++state.revision,
+            before: previous,
+            after: { ...person },
+          });
+        }
+        if (
+          !state.people.some(
+            person =>
+              can(state, person, 'permissions.manage') && can(state, person, 'users.manage'),
+          )
+        )
+          throw new AccessError(400, 'Keep at least one active access administrator.');
+        await this.persist(state);
+        this.state = state;
+        return this.snapshot();
+      }
       const id = body.id === undefined ? randomUUID() : text(body.id, 100);
       const before =
         body.kind === 'role'

@@ -137,7 +137,7 @@ export function registerRoutes(
     });
   });
   app.get('/api/dev-access/effective/:id', effectiveHandler);
-  app.post('/api/dev-access/preview', async (req, res) => {
+  const demoPreview: import('express').RequestHandler = async (req, res) => {
     if (!demo!.mutationAllowed(req)) {
       res.sendStatus(403);
       return;
@@ -158,8 +158,10 @@ export function registerRoutes(
       }
       throw error;
     }
-  });
-  app.post('/api/dev-access', async (req, res) => {
+  };
+  app.post('/api/dev-access/preview', demoPreview);
+  app.post('/api/dev-access/assignments/preview', demoPreview);
+  const demoSave: import('express').RequestHandler = async (req, res) => {
     if (!demo!.mutationAllowed(req)) {
       res.sendStatus(403);
       return;
@@ -183,7 +185,9 @@ export function registerRoutes(
       }
       throw error;
     }
-  });
+  };
+  app.post('/api/dev-access', demoSave);
+  app.post('/api/dev-access/assignments', demoSave);
   app.use('/api/access', async (req, res, next) => {
     res.setHeader('Cache-Control', 'no-store');
     let identity: Identity;
@@ -320,7 +324,7 @@ export function registerRoutes(
     app.get(base + '/directory', directoryHandler);
     app.get(base + '/people/:id', directoryHandler);
   }
-  app.post('/api/access/preview', async (req, res) => {
+  const accessPreview: import('express').RequestHandler = async (req, res) => {
     try {
       res.json(
         await previewWithCapability(
@@ -337,8 +341,10 @@ export function registerRoutes(
       }
       throw error;
     }
-  });
-  app.post('/api/access', async (req, res) => {
+  };
+  app.post('/api/access/preview', accessPreview);
+  app.post('/api/access/assignments/preview', accessPreview);
+  const accessSave: import('express').RequestHandler = async (req, res) => {
     try {
       const state = res.locals.accessState;
       await recheckAccessChange(state, res.locals.accessPerson.id, req.body);
@@ -365,5 +371,7 @@ export function registerRoutes(
       }
       throw error;
     }
-  });
+  };
+  app.post('/api/access', accessSave);
+  app.post('/api/access/assignments', accessSave);
 }

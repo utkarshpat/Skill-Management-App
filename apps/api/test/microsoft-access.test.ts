@@ -93,6 +93,47 @@ test('Microsoft administration trusts verified mapping, rechecks grants and bloc
     });
     assert.equal(saved.status, 200);
     assert.equal(store.snapshot().audit.at(-1)?.actorId, admin.id);
+    const batchState = store.snapshot();
+    const reviewers = batchState.roles.find(role => role.name === 'Reviewers')!;
+    const batch = {
+      kind: 'roleAssignments',
+      revision: batchState.revision,
+      changes: [
+        { id: 'reader', roleIds: [reviewers.id] },
+        { id: admin.id, roleIds: [...admin.roleIds, reviewers.id] },
+      ],
+    };
+    const sendBatch = (path: string, body: unknown) =>
+      fetch(base + '/api/access/assignments' + path, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(body),
+      });
+    const invalid = await sendBatch('/preview', {
+      ...batch,
+      changes: [...batch.changes, { id: 'missing', roleIds: [] }],
+    });
+    assert.equal(invalid.status, 404);
+    assert.deepEqual(store.snapshot(), batchState);
+    const batchPreview = await sendBatch('/preview', batch);
+    assert.equal(batchPreview.status, 200);
+    const receipt = (await batchPreview.json()).receipt;
+    assert.equal((await sendBatch('', { ...batch, previewReceipt: receipt })).status, 200);
+    assert.equal(store.snapshot().revision, batchState.revision + 2);
+    assert.deepEqual(store.snapshot().people.find(person => person.id === 'reader')?.roleIds, [
+      reviewers.id,
+    ]);
+    assert.equal((await sendBatch('', { ...batch, previewReceipt: receipt })).status, 409);
+    assert.equal(
+      (
+        await sendBatch('/preview', {
+          kind: 'roleAssignments',
+          revision: store.snapshot().revision,
+          changes: [{ id: admin.id, roleIds: [] }],
+        })
+      ).status,
+      400,
+    );
     resolved = 'reader';
     assert.equal((await fetch(base + '/api/access?roster=1', { headers })).status, 403);
     assert.equal((await fetch(base + '/api/access?personId=' + admin.id, { headers })).status, 403);

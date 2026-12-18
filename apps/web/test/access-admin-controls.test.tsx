@@ -107,14 +107,26 @@ test('bulk assignment drafts preserve existing templates and revert exact toggle
     saves = 0;
   const actions = document.createElement('div');
   document.body.append(actions);
+  const extraPeople = Array.from({ length: 30 }, (_, index) => ({
+    ...people[0],
+    id: `extra-${index}`,
+    displayName: `Extra ${index}`,
+    employeeCode: `extra-${index}`,
+    roleIds: [],
+  }));
+  const extraRoles = Array.from({ length: 12 }, (_, index) => ({
+    ...roles[0],
+    id: `extra-${index}`,
+    name: `Extra template ${index}`,
+  }));
   function Matrix() {
     const [values, setValues] = useState<Record<string, string[]>>({});
     const [department, setDepartment] = useState('');
     draft = values;
     return (
       <RoleAssignments
-        people={people}
-        roles={roles}
+        people={[...people, ...extraPeople]}
+        roles={[...roles, ...extraRoles]}
         departments={[{ id: 'client', name: 'NHS SBS IT' }]}
         membership={Object.fromEntries(people.slice(0, 4).map(p => [p.id, 'client']))}
         department={department}
@@ -130,6 +142,19 @@ test('bulk assignment drafts preserve existing templates and revert exact toggle
   }
   try {
     view = await render(<Matrix />);
+    assert.equal(
+      document.querySelectorAll('.assignment-matrix input[type="checkbox"]').length,
+      250,
+    );
+    await click('Next roster page');
+    assert.match(document.querySelector('.assignment-matrix')!.textContent!, /Extra/);
+    await click('Previous roster page');
+    await click('Next templates');
+    assert.doesNotMatch(
+      document.querySelector('.assignment-matrix')!.textContent!,
+      /Delivery Support/,
+    );
+    await click('Previous templates');
     await click('Edit assignments');
     const toggle = () =>
       document.querySelector<HTMLInputElement>(

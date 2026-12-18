@@ -386,6 +386,21 @@ export class SqlAccessStore implements AccessStore {
       ? candidate.roles.find(role => role.id === event.targetId)!
       : candidate.people.find(person => person.id === event.targetId)!;
     try {
+      const body = input as { kind?: string; changes?: unknown[] };
+      if (body.kind === 'roleAssignments') {
+        await withRuntimeDatabase(
+          pool =>
+            pool
+              .request()
+              .input('account_id', sql.UniqueIdentifier, this.accountId)
+              .input('actor_id', sql.UniqueIdentifier, actorId)
+              .input('expected_revision', sql.Int, current.revision)
+              .input('payload', sql.NVarChar(sql.MAX), JSON.stringify(body.changes))
+              .execute('dbo.SaveRoleAssignments'),
+          'SaveRoleAssignments',
+        );
+        return { ...candidate, audit: [] };
+      }
       await withRuntimeDatabase(pool =>
         pool
           .request()

@@ -1,6 +1,6 @@
 {
   "version": "2026-11-20",
-  "revision": "088abb3fc704f122",
+  "revision": "64d94a3bd27638bb",
   "basis": "Repository source and migrations; not live introspection",
   "schema": {
     "migrations": [
@@ -138,7 +138,8 @@
       "133_analytics_read_performance.sql",
       "134_incremental_analytics.sql",
       "135_business_read_admission.sql",
-      "136_response_notification_roster_reads.sql"
+      "136_response_notification_roster_reads.sql",
+      "137_bulk_role_assignment_reads.sql"
     ],
     "tables": {
       "SchemaMigration": {
@@ -6971,7 +6972,20 @@
             "source": "102_scoped_announcements.sql"
           }
         ],
-        "indexes": [],
+        "indexes": [
+          {
+            "name": "IX_AnnouncementResponse_Page",
+            "unique": false,
+            "columns": [
+              "account_id",
+              "announcement_id",
+              "submitted_at DESC",
+              "person_id"
+            ],
+            "filter": "",
+            "source": "137_bulk_role_assignment_reads.sql"
+          }
+        ],
         "domain": "Announcements"
       },
       "CapabilityLeadGrant": {
@@ -7990,7 +8004,19 @@
     },
     {
       "method": "POST",
+      "path": "/api/dev-access/assignments/preview",
+      "module": "access",
+      "source": "apps/api/src/modules/access/routes.ts"
+    },
+    {
+      "method": "POST",
       "path": "/api/dev-access",
+      "module": "access",
+      "source": "apps/api/src/modules/access/routes.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/api/dev-access/assignments",
       "module": "access",
       "source": "apps/api/src/modules/access/routes.ts"
     },
@@ -8032,7 +8058,19 @@
     },
     {
       "method": "POST",
+      "path": "/api/access/assignments/preview",
+      "module": "access",
+      "source": "apps/api/src/modules/access/routes.ts"
+    },
+    {
+      "method": "POST",
       "path": "/api/access",
+      "module": "access",
+      "source": "apps/api/src/modules/access/routes.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/api/access/assignments",
       "module": "access",
       "source": "apps/api/src/modules/access/routes.ts"
     },
@@ -9519,6 +9557,12 @@
       "kind": "PROCEDURE",
       "signature": "@account_id uniqueidentifier,@actor_id uniqueidentifier",
       "source": "database/migrations/136_response_notification_roster_reads.sql"
+    },
+    {
+      "name": "SaveRoleAssignments",
+      "kind": "PROCEDURE",
+      "signature": "@account_id uniqueidentifier,@actor_id uniqueidentifier,@expected_revision int,@payload nvarchar(max)",
+      "source": "database/migrations/137_bulk_role_assignment_reads.sql"
     }
   ],
   "groups": {

@@ -1,4 +1,4 @@
-import { useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
+import { useMemo, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import { createPortal } from 'react-dom';
 import { FormDialog } from './FormDialog';
 interface Person {
@@ -44,15 +44,23 @@ export function RoleAssignments({
 }) {
   const [search, setSearch] = useState(''),
     [open, setOpen] = useState(false),
+    [readPage, setReadPage] = useState(0),
+    [readRolePage, setReadRolePage] = useState(0),
     [personPage, setPersonPage] = useState(0),
     [rolePage, setRolePage] = useState(0);
-  const visible = people.filter(
-    person =>
-      (person.displayName + ' ' + person.employeeCode)
-        .toLowerCase()
-        .includes(search.toLowerCase()) &&
-      (!department || membership[person.id] === department),
+  const visible = useMemo(
+    () =>
+      people.filter(
+        person =>
+          (person.displayName + ' ' + person.employeeCode)
+            .toLowerCase()
+            .includes(search.toLowerCase()) &&
+          (!department || membership[person.id] === department),
+      ),
+    [people, search, department, membership],
   );
+  const readPersonPage = Math.min(readPage, Math.max(0, Math.ceil(visible.length / 25) - 1));
+  const readRolesPage = Math.min(readRolePage, Math.max(0, Math.ceil(roles.length / 10) - 1));
   const effectivePage = Math.min(personPage, Math.max(0, Math.ceil(visible.length / 3) - 1));
   const filters = (
     <div className="catalogue-filters">
@@ -65,6 +73,7 @@ export function RoleAssignments({
           onChange={event => {
             setSearch(event.target.value);
             setPersonPage(0);
+            setReadPage(0);
           }}
         />
       </label>
@@ -76,6 +85,7 @@ export function RoleAssignments({
           onChange={event => {
             onDepartmentChange(event.target.value);
             setPersonPage(0);
+            setReadPage(0);
           }}
         >
           <option value="">All people</option>
@@ -91,8 +101,10 @@ export function RoleAssignments({
   function matrix(editable: boolean) {
     const shownPeople = editable
         ? visible.slice(effectivePage * 3, effectivePage * 3 + 3)
-        : visible,
-      shownRoles = editable ? roles.slice(rolePage * 3, rolePage * 3 + 3) : roles;
+        : visible.slice(readPersonPage * 25, readPersonPage * 25 + 25),
+      shownRoles = editable
+        ? roles.slice(rolePage * 3, rolePage * 3 + 3)
+        : roles.slice(readRolesPage * 10, readRolesPage * 10 + 10);
     return (
       <table className={editable ? 'dialog-table assignment-table' : ''}>
         <thead>
@@ -172,7 +184,51 @@ export function RoleAssignments({
         )}
       <section className="profile-panel">
         {filters}
+        {roles.length > 10 && (
+          <div className="compact-pagination">
+            <span>
+              Roles {readRolesPage * 10 + 1}–{Math.min(readRolesPage * 10 + 10, roles.length)} of{' '}
+              {roles.length}
+            </span>
+            <button
+              className="secondary-button"
+              disabled={busy || readRolesPage === 0}
+              onClick={() => setReadRolePage(readRolesPage - 1)}
+            >
+              Previous templates
+            </button>
+            <button
+              className="secondary-button"
+              disabled={busy || (readRolesPage + 1) * 10 >= roles.length}
+              onClick={() => setReadRolePage(readRolesPage + 1)}
+            >
+              Next templates
+            </button>
+          </div>
+        )}
         <div className="audit-scroll assignment-matrix">{matrix(false)}</div>
+        {visible.length > 25 && (
+          <div className="compact-pagination">
+            <span>
+              {readPersonPage * 25 + 1}–{Math.min(readPersonPage * 25 + 25, visible.length)} of{' '}
+              {visible.length} people
+            </span>
+            <button
+              className="secondary-button"
+              disabled={busy || readPersonPage === 0}
+              onClick={() => setReadPage(readPersonPage - 1)}
+            >
+              Previous roster page
+            </button>
+            <button
+              className="secondary-button"
+              disabled={busy || (readPersonPage + 1) * 25 >= visible.length}
+              onClick={() => setReadPage(readPersonPage + 1)}
+            >
+              Next roster page
+            </button>
+          </div>
+        )}
         {!visible.length && <p>No matching people.</p>}
       </section>
       {open && (
@@ -184,6 +240,11 @@ export function RoleAssignments({
           footer={
             <>
               <span>{Object.keys(draft).length} people changed</span>
+              {Object.keys(draft).length > 0 && (
+                <button className="secondary-button" disabled={busy} onClick={() => setDraft({})}>
+                  Discard selections
+                </button>
+              )}
               <button className="secondary-button" disabled={busy} onClick={() => setOpen(false)}>
                 Close
               </button>

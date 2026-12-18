@@ -113,13 +113,12 @@ export class SqlBusinessStore implements BusinessStore {
       );
     if (exporting) return run();
     const key = JSON.stringify([actor, procedure, payload]);
-    let pending = this.inFlight.get(key);
-    if (!pending) {
-      if (this.inFlight.size >= 64) return run();
-      pending = run().finally(() => this.inFlight.delete(key));
-      this.inFlight.set(key, pending);
-    }
-    return structuredClone((await pending) as T);
+    const shared = this.inFlight.get(key);
+    if (shared) return structuredClone((await shared) as T);
+    if (this.inFlight.size >= 64) return run();
+    const pending = run().finally(() => this.inFlight.delete(key));
+    this.inFlight.set(key, pending);
+    return pending;
   }
 
   private async execute<T>(

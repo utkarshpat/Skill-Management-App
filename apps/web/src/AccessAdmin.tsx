@@ -14,7 +14,7 @@ import { NavigationDrawer } from './NavigationDrawer';
 import { Sidebar } from './Sidebar';
 import { NavbarAccount } from './NavbarAccount';
 import { RoleAssignments } from './RoleAssignments';
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type SetStateAction } from 'react';
 import { Link, Navigate, useSearchParams, useNavigate } from 'react-router';
 import { authenticatedFetch, isDemoSession } from './auth';
 import { readApiResponse } from './api-response';
@@ -172,7 +172,29 @@ export function AccessAdmin({
   const [organizationError, setOrganizationError] = useState('');
   const [organizationAttempt, setOrganizationAttempt] = useState(0);
   const [organizationLoading, setOrganizationLoading] = useState(false);
-  const [assignmentDraft, setAssignmentDraft] = useState<Record<string, string[]>>({});
+  const [assignmentSelection, setAssignmentSelection] = useState<{
+    revision?: number;
+    changes: Record<string, string[]>;
+  }>({ changes: {} });
+  const assignmentDraft = assignmentSelection.changes;
+  function setAssignmentDraft(update: SetStateAction<Record<string, string[]>>) {
+    setAssignmentSelection(previous => {
+      const changes = typeof update === 'function' ? update(previous.changes) : update;
+      return {
+        changes,
+        revision: Object.keys(changes).length ? (previous.revision ?? state?.revision) : undefined,
+      };
+    });
+  }
+  const membership = useMemo(() => {
+    const nodes = new Map(organization?.nodes.map(node => [node.id, node.parentId]));
+    return Object.fromEntries(
+      (organization?.assignments ?? []).map(edge => [
+        edge.personId,
+        edge.departmentId ?? nodes.get(edge.teamId ?? '') ?? undefined,
+      ]),
+    );
+  }, [organization]);
   const [department, setDepartment] = useState('');
   const needsOrganizationSummary = !personalTitle && (tab === 'overview' || tab === 'assignments');
   useEffect(() => {
@@ -204,7 +226,11 @@ export function AccessAdmin({
       });
     return () => controller.abort();
   }, [needsOrganizationSummary, state?.revision, state?.canManageUsers, organizationAttempt]);
-  const [bulkReview, setBulkReview] = useState(false);
+  const [bulkReview, setBulkReview] = useState<{
+    body: { kind: string; revision: number; changes: { id: string; roleIds: string[] }[] };
+    receipt: string;
+    people: { id: string; name: string; before: string; after: string }[];
+  }>();
   const [review, setReview] = useState<{
     body: Record<string, unknown>;
     receipt: string;
@@ -222,6 +248,7 @@ export function AccessAdmin({
       setEditor(undefined);
       setReview(undefined);
     }
+    if (tab !== 'assignments') setBulkReview(undefined);
   }, [tab]);
   const [busy, setBusy] = useState(false);
   function setTab(view: View) {
@@ -271,7 +298,9 @@ export function AccessAdmin({
             ? 'Your ID does not have permission to administer access.'
             : response.status === 401
               ? 'Sign in with an assigned administrator ID.'
-              : 'Local access administration is unavailable.',
+              : response.status === 409
+                ? 'Access changed while loading. Reload current configuration.'
+                : 'Local access administration is unavailable.',
         );
       const data: State = await response.json();
       if (current.signal.aborted) return;
@@ -294,7 +323,11 @@ export function AccessAdmin({
           throw new Error(
             response.status === 403
               ? 'Your ID does not have permission to administer access.'
-              : 'Sign in with your assigned Microsoft administrator account.',
+              : response.status === 401
+                ? 'Sign in with your assigned Microsoft administrator account.'
+                : response.status === 409
+                  ? 'Access changed while loading. Reload current configuration.'
+                  : 'Access administration is unavailable. Reload current configuration.',
           );
         const data: State = await response.json();
         if (!controller.signal.aborted) {
@@ -384,60 +417,74 @@ export function AccessAdmin({
       setBusy(false);
     }
   }
-  async function saveAssignments() {
+  async function previewAssignments() {
     if (!state || busy) return;
-    const pending = state.people.filter(
-      item =>
-        assignmentDraft[item.id] &&
-        JSON.stringify([...item.roleIds].sort()) !==
-          JSON.stringify([...assignmentDraft[item.id]].sort()),
-    );
-    setBulkReview(false);
+    if (assignmentSelection.revision !== state.revision) {
+      setError(
+        'Access changed. Discard selections and select roles again using the current roster.',
+      );
+      return;
+    }
+    const changes = Object.entries(assignmentDraft).map(([id, roleIds]) => ({ id, roleIds }));
+    if (!changes.length) return;
+    if (changes.length > 1000) {
+      setError('Select at most 1000 people per assignment change.');
+      return;
+    }
     setBusy(true);
     setError('');
     setNotice('');
-    let saved = 0;
+    const body = { kind: 'roleAssignments', revision: state.revision, changes };
     try {
-      for (const item of pending) {
-        const body = {
-          ...item,
-          roleIds: assignmentDraft[item.id],
-          kind: 'person',
-          revision: state.revision + saved,
-        };
-        const previewResponse = await authenticatedFetch(endpoint + '/preview', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(body),
-        });
-        const preview = await previewResponse.json();
-        if (!previewResponse.ok) throw Error(preview?.error?.message ?? 'Preview failed.');
-        const response = await authenticatedFetch(endpoint, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ...body, previewReceipt: preview.receipt }),
-        });
-        if (!response.ok) {
-          const body = await response.json().catch(() => undefined);
-          throw new Error(body?.error?.message ?? 'Assignments could not be saved.');
-        }
-        saved++;
-        setAssignmentDraft(current => {
-          const next = { ...current };
-          delete next[item.id];
-          return next;
-        });
-      }
-      await load();
-      setNotice('Saved ' + saved + ' people.');
+      const response = await authenticatedFetch(endpoint + '/assignments/preview', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      const preview = await readApiResponse<{ receipt: string }>(response, 'Preview failed.');
+      const names = new Map(state.roles.map(role => [role.id, role.name]));
+      const newRoles = new Map(changes.map(change => [change.id, change.roleIds]));
+      const describe = (ids: string[]) =>
+        ids.map(id => names.get(id) ?? id).join(', ') || 'No templates';
+      const people = state.people
+        .filter(person => newRoles.has(person.id))
+        .map(person => ({
+          id: person.id,
+          name: person.displayName,
+          before: describe(person.roleIds),
+          after: describe(newRoles.get(person.id)!),
+        }));
+      setBulkReview({ body, receipt: preview.receipt, people });
     } catch (err) {
       await load().catch(() => {});
-      setError(
-        (err instanceof Error ? err.message : 'Save failed.') +
-          ' ' +
-          saved +
-          ' people saved. Check remaining selections before saving again.',
-      );
+      setError(err instanceof Error ? err.message : 'Preview failed.');
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function saveAssignments() {
+    if (!bulkReview || busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      const response = await authenticatedFetch(endpoint + '/assignments', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...bulkReview.body, previewReceipt: bulkReview.receipt }),
+      });
+      await readApiResponse(response, 'Assignments could not be saved.');
+      setAssignmentDraft({});
+      setNotice('Saved ' + bulkReview.body.changes.length + ' people.');
+      setBulkReview(undefined);
+      try {
+        await load();
+      } catch {
+        setError('Assignments were saved. Reload current configuration.');
+      }
+    } catch (err) {
+      setBulkReview(undefined);
+      await load().catch(() => {});
+      setError(err instanceof Error ? err.message : 'Assignments could not be saved.');
     } finally {
       setBusy(false);
     }
@@ -842,19 +889,19 @@ export function AccessAdmin({
                 <FormDialog
                   title="Preview template assignments"
                   busy={busy}
-                  onClose={() => setBulkReview(false)}
+                  onClose={() => setBulkReview(undefined)}
                   footer={
                     <>
                       <button
                         className="secondary-button"
                         disabled={busy}
-                        onClick={() => setBulkReview(false)}
+                        onClick={() => setBulkReview(undefined)}
                       >
                         Back to edit
                       </button>
                       <button
                         className="microsoft-button"
-                        disabled={busy}
+                        disabled={busy || state.revision !== bulkReview.body.revision}
                         onClick={() => void saveAssignments()}
                       >
                         Confirm assignments
@@ -863,33 +910,20 @@ export function AccessAdmin({
                   }
                 >
                   <p>
-                    Each person is rechecked and saved separately. A failure may leave earlier
-                    changes saved; the result will show how many succeeded.
+                    All selected assignments are rechecked and saved together in one transaction.
                   </p>
-                  {state.people
-                    .filter(
-                      item =>
-                        assignmentDraft[item.id] &&
-                        JSON.stringify([...item.roleIds].sort()) !==
-                          JSON.stringify([...assignmentDraft[item.id]].sort()),
-                    )
-                    .map(item => (
-                      <section key={item.id} className="access-review-change">
-                        <h3>{item.displayName}</h3>
-                        <p>
-                          Before:{' '}
-                          {item.roleIds
-                            .map(id => state.roles.find(role => role.id === id)?.name ?? id)
-                            .join(', ') || 'No templates'}
-                        </p>
-                        <p>
-                          After:{' '}
-                          {assignmentDraft[item.id]
-                            .map(id => state.roles.find(role => role.id === id)?.name ?? id)
-                            .join(', ') || 'No templates'}
-                        </p>
-                      </section>
-                    ))}
+                  {state.revision !== bulkReview.body.revision && (
+                    <p role="alert">
+                      Access changed. Close the preview and discard selections before continuing.
+                    </p>
+                  )}
+                  {bulkReview.people.map(item => (
+                    <section key={item.id} className="access-review-change">
+                      <h3>{item.name}</h3>
+                      <p>Before: {item.before}</p>
+                      <p>After: {item.after}</p>
+                    </section>
+                  ))}
                 </FormDialog>
               )}
               {tab === 'roles' && review && (
@@ -1036,21 +1070,14 @@ export function AccessAdmin({
                     organization?.nodes.filter(node => node.kind === 'DEPARTMENT' && node.active) ??
                     []
                   }
-                  membership={Object.fromEntries(
-                    (organization?.assignments ?? []).map(edge => [
-                      edge.personId,
-                      edge.departmentId ??
-                        organization?.nodes.find(node => node.id === edge.teamId)?.parentId ??
-                        undefined,
-                    ]),
-                  )}
+                  membership={membership}
                   department={department}
                   onDepartmentChange={setDepartment}
                   draft={assignmentDraft}
                   setDraft={setAssignmentDraft}
                   busy={busy}
                   canManage={state.canManageUsers}
-                  onSave={() => setBulkReview(true)}
+                  onSave={() => void previewAssignments()}
                   message={
                     error ? (
                       <p role="alert">{error}</p>

@@ -148,6 +148,24 @@ export function BusinessAdministration({
   }, [paged, search, directory.search]);
   const leadConfig = state?.capabilityLead;
   const leadLoadError = state?.capabilityLeadError;
+  const assignmentsByPerson = useMemo(() => {
+    const result = new Map<string, Administration['responsibilities']>();
+    for (const grant of [
+      ...(state?.responsibilities ?? []),
+      ...(leadConfig?.assignments ?? []).map(grant => ({
+        ...grant,
+        bundle: 'CAPABILITY_LEAD',
+        kind: grant.scopeKind,
+        validUntil: null,
+        reason: '',
+      })),
+    ]) {
+      const entries = result.get(grant.personId) ?? [];
+      entries.push(grant);
+      result.set(grant.personId, entries);
+    }
+    return result;
+  }, [state?.responsibilities, leadConfig?.assignments]);
   useEffect(() => {
     const abort = new AbortController();
     setLoadError('');
@@ -647,109 +665,97 @@ export function BusinessAdministration({
                                         : 'No business access'}
                               </span>
                               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
-                                {[
-                                  ...state.responsibilities,
-                                  ...(leadConfig?.assignments ?? []).map(grant => ({
-                                    ...grant,
-                                    bundle: 'CAPABILITY_LEAD',
-                                    kind: grant.scopeKind,
-                                    validUntil: null,
-                                    reason: '',
-                                  })),
-                                ]
-                                  .filter(r => r.personId === p.id)
-                                  .map(r => (
-                                    <div key={r.id}>
-                                      <button
-                                        className="bo-access-assignment"
-                                        key={r.id}
-                                        type="button"
-                                        onClick={() => editResponsibility(r)}
+                                {(assignmentsByPerson.get(p.id) ?? []).map(r => (
+                                  <div key={r.id}>
+                                    <button
+                                      className="bo-access-assignment"
+                                      key={r.id}
+                                      type="button"
+                                      onClick={() => editResponsibility(r)}
+                                    >
+                                      <span
+                                        className={`bo-access-assignment-pill ${
+                                          r.effect === 'DENY'
+                                            ? 'bo-assignment-deny'
+                                            : 'bo-assignment-allow'
+                                        }`}
                                       >
-                                        <span
-                                          className={`bo-access-assignment-pill ${
-                                            r.effect === 'DENY'
-                                              ? 'bo-assignment-deny'
-                                              : 'bo-assignment-allow'
-                                          }`}
-                                        >
-                                          {r.effect === 'DENY' ? 'Denied' : 'Allowed'}
-                                        </span>
-                                        <span>
-                                          {r.bundle === 'SYSTEM_ADMIN'
-                                            ? 'Admin'
-                                            : 'Business Analytics'}{' '}
-                                          ·{' '}
-                                          {state.nodes.find(n => n.id === r.scopeId)?.name ??
-                                            state.projects.find(n => n.id === r.scopeId)?.name ??
-                                            (r.kind === 'ORGANIZATION'
-                                              ? 'Organization'
-                                              : 'Unavailable scope')}
-                                          {r.bundle === 'CAPABILITY_LEAD' &&
-                                            (r.allIssuers
-                                              ? ' · All issuers'
-                                              : ' · ' +
-                                                r.issuerIds
-                                                  ?.map(
-                                                    issuerId =>
-                                                      leadConfig?.issuers.find(
-                                                        issuer => issuer.id === issuerId,
-                                                      )?.name ?? 'Unavailable issuer',
-                                                  )
-                                                  .join(', '))}
-                                          {r.bundle === 'BUSINESS_OPERATIONS' &&
-                                            (r.issuerIds?.length
-                                              ? ' · ' +
-                                                r.issuerIds
-                                                  .map(
-                                                    id =>
-                                                      state.issuers?.find(
-                                                        issuer =>
-                                                          issuer.id.toLowerCase() ===
-                                                          id.toLowerCase(),
-                                                      )?.name ?? 'Unavailable issuer',
-                                                  )
-                                                  .join(', ')
-                                              : ' · All issuers')}
-                                        </span>
-                                        <span
-                                          className={
-                                            !r.active
-                                              ? 'bo-assignment-inactive'
-                                              : r.validUntil &&
-                                                  Date.parse(r.validUntil) <= Date.now()
-                                                ? 'bo-assignment-expired'
-                                                : 'bo-assignment-active'
-                                          }
-                                        >
-                                          ·{' '}
-                                          {!r.active
-                                            ? 'Inactive'
+                                        {r.effect === 'DENY' ? 'Denied' : 'Allowed'}
+                                      </span>
+                                      <span>
+                                        {r.bundle === 'SYSTEM_ADMIN'
+                                          ? 'Admin'
+                                          : 'Business Analytics'}{' '}
+                                        ·{' '}
+                                        {state.nodes.find(n => n.id === r.scopeId)?.name ??
+                                          state.projects.find(n => n.id === r.scopeId)?.name ??
+                                          (r.kind === 'ORGANIZATION'
+                                            ? 'Organization'
+                                            : 'Unavailable scope')}
+                                        {r.bundle === 'CAPABILITY_LEAD' &&
+                                          (r.allIssuers
+                                            ? ' · All issuers'
+                                            : ' · ' +
+                                              r.issuerIds
+                                                ?.map(
+                                                  issuerId =>
+                                                    leadConfig?.issuers.find(
+                                                      issuer => issuer.id === issuerId,
+                                                    )?.name ?? 'Unavailable issuer',
+                                                )
+                                                .join(', '))}
+                                        {r.bundle === 'BUSINESS_OPERATIONS' &&
+                                          (r.issuerIds?.length
+                                            ? ' · ' +
+                                              r.issuerIds
+                                                .map(
+                                                  id =>
+                                                    state.issuers?.find(
+                                                      issuer =>
+                                                        issuer.id.toLowerCase() ===
+                                                        id.toLowerCase(),
+                                                    )?.name ?? 'Unavailable issuer',
+                                                )
+                                                .join(', ')
+                                            : ' · All issuers')}
+                                      </span>
+                                      <span
+                                        className={
+                                          !r.active
+                                            ? 'bo-assignment-inactive'
                                             : r.validUntil && Date.parse(r.validUntil) <= Date.now()
-                                              ? 'Expired'
-                                              : 'Active'}
-                                        </span>
+                                              ? 'bo-assignment-expired'
+                                              : 'bo-assignment-active'
+                                        }
+                                      >
+                                        ·{' '}
+                                        {!r.active
+                                          ? 'Inactive'
+                                          : r.validUntil && Date.parse(r.validUntil) <= Date.now()
+                                            ? 'Expired'
+                                            : 'Active'}
+                                      </span>
+                                    </button>
+                                    {selectedPersonId && r.active && (
+                                      <button
+                                        type="button"
+                                        className="secondary-button"
+                                        onClick={() => {
+                                          editResponsibility(r);
+                                          setActive(false);
+                                          setReason('');
+                                          document
+                                            .querySelector('#bo-access-assignment-form')
+                                            ?.scrollIntoView?.({ block: 'nearest' });
+                                        }}
+                                      >
+                                        {r.effect === 'DENY'
+                                          ? 'Remove restriction'
+                                          : 'Remove access'}
                                       </button>
-                                      {selectedPersonId && r.active && (
-                                        <button
-                                          type="button"
-                                          className="secondary-button"
-                                          onClick={() => {
-                                            editResponsibility(r);
-                                            setActive(false);
-                                            setReason('');
-                                            document
-                                              .querySelector('#bo-access-assignment-form')
-                                              ?.scrollIntoView?.({ block: 'nearest' });
-                                          }}
-                                        >
-                                          {r.effect === 'DENY'
-                                            ? 'Remove restriction'
-                                            : 'Remove access'}
-                                        </button>
-                                      )}
-                                    </div>
-                                  ))}
+                                    )}
+                                  </div>
+                                ))}
                               </div>
                             </div>
                           </td>
