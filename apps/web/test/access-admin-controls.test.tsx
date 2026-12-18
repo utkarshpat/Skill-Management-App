@@ -1,8 +1,15 @@
-import test, { after, afterEach } from 'node:test';
+import test, { after, afterEach, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, useState } from 'react';
-import { render, closeBrowser, settle } from './support/browser';
-import { component, click, change, fill } from './support/interactions';
+import { render, closeBrowser, settle, demoResponse } from './support/browser';
+import {
+  component,
+  click,
+  change,
+  fill,
+  refreshDevelopmentLogin,
+  debounce,
+} from './support/interactions';
 
 const { PermissionEditor } =
   component<typeof import('../src/PermissionEditor')>('PermissionEditor.tsx');
@@ -12,6 +19,55 @@ let view: Awaited<ReturnType<typeof render>> | undefined;
 afterEach(async () => {
   await view?.unmount();
   view = undefined;
+  mock.restoreAll();
+});
+
+test('server assignment revision conflict reloads the parent snapshot before retrying the roster', async () => {
+  let reloads = 0,
+    reads = 0;
+  mock.method(globalThis, 'fetch', async (input: string | URL | Request) => {
+    if (String(input) === '/api/dev-login') return demoResponse();
+    if (String(input).startsWith('/api/access/assignments?')) {
+      reads++;
+      return Response.json({ revision: 2, people, roles, total: people.length, departments: [] });
+    }
+    throw Error('Unexpected request: ' + String(input));
+  });
+  await refreshDevelopmentLogin();
+  function Matrix() {
+    const [revision, setRevision] = useState(1);
+    return (
+      <RoleAssignments
+        people={[]}
+        roles={[]}
+        departments={[]}
+        membership={{}}
+        department=""
+        onDepartmentChange={() => {}}
+        draft={{}}
+        setDraft={() => {}}
+        busy={false}
+        canManage
+        onSave={() => {}}
+        actionsContainer={null}
+        server={{
+          url: '/api/access/assignments',
+          revision,
+          reload: async () => {
+            reloads++;
+            setRevision(2);
+          },
+        }}
+      />
+    );
+  }
+  view = await render(<Matrix />);
+  await debounce();
+  await click('Reload current configuration');
+  await debounce();
+  assert.equal(reloads, 1);
+  assert.equal(reads, 2);
+  assert.match(document.querySelector('.assignment-matrix')!.textContent!, /Priya Nair/);
 });
 after(closeBrowser);
 const names = [

@@ -435,7 +435,7 @@ export function registerAnnouncementRoutes(app: Express, dependencies?: Dependen
   });
   app.get('/api/announcements/:id/responses', async (req, res) => {
     const key = id(req.params.id);
-    let after: { at: string; employeeCode: string } | undefined;
+    let after: { at: string; employeeCode?: string; personId?: string } | undefined;
     if (req.query.after !== undefined) {
       const token = req.query.after;
       try {
@@ -445,12 +445,25 @@ export function registerAnnouncementRoutes(app: Express, dependencies?: Dependen
           cursor.id !== key ||
           typeof cursor.at !== 'string' ||
           !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,7})?$/.test(cursor.at) ||
-          typeof cursor.employeeCode !== 'string' ||
-          !cursor.employeeCode ||
-          cursor.employeeCode.length > 40
+          (cursor.personId !== undefined
+            ? typeof cursor.personId !== 'string' ||
+              !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(cursor.personId)
+            : typeof cursor.employeeCode !== 'string' ||
+              !cursor.employeeCode ||
+              cursor.employeeCode.length > 40)
         )
           throw Error();
-        after = { at: cursor.at, employeeCode: cursor.employeeCode };
+        after = {
+          at: cursor.at,
+          ...(cursor.personId
+            ? {
+                personId: cursor.personId,
+                ...(typeof cursor.employeeCode === 'string' && cursor.employeeCode.length <= 40
+                  ? { employeeCode: cursor.employeeCode }
+                  : {}),
+              }
+            : { employeeCode: cursor.employeeCode }),
+        };
       } catch {
         throw new AccessError(400, 'Invalid response page cursor.');
       }
@@ -465,7 +478,7 @@ export function registerAnnouncementRoutes(app: Express, dependencies?: Dependen
       }[];
       page?: number;
       hasMore?: boolean;
-      nextCursor?: { at: string; employeeCode: string };
+      nextCursor?: { at: string; employeeCode?: string; personId?: string };
     }>(res.locals.actor, 'RESPONSES', key, {
       page: announcementPage(req.query.page),
       ...(after && { after }),

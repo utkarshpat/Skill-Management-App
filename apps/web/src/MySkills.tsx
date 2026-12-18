@@ -2,12 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { CapabilityComposer } from './capabilities/DeferredCapabilityDialogs';
 import { CapabilitySubmissions } from './capabilities/CapabilitySubmissions';
-import { useOwnCertificates, CertificateRenewalSummary } from './capabilities/SkillCertificates';
 import { Plus } from 'lucide-react';
 import { authenticatedFetch } from './auth';
 import { readApiResponse } from './api-response';
 import { SkillClaimDialog } from './SkillClaimDialog';
-import { ExcelBulkActions } from './ExcelBulkActions';
 import { SkillsProfileView } from './SkillsProfileView';
 import './skills-profile.css';
 import {
@@ -74,16 +72,11 @@ async function body<T>(response: Response): Promise<T> {
 }
 export function MySkills({
   actionsContainer,
-  canImportCertificates = false,
   unified = false,
-  initialType = 'all',
 }: {
   actionsContainer?: HTMLElement | null;
-  canImportCertificates?: boolean;
   unified?: boolean;
-  initialType?: 'all' | 'skill' | 'cert';
 }) {
-  const certificateContext = useOwnCertificates();
   const location = useLocation(),
     navigate = useNavigate();
   const [state, setState] = useState<State>(),
@@ -414,41 +407,11 @@ export function MySkills({
       setBusy(false);
     }
   }
-  const showCertificateBulkAction = Boolean(
-    initialType !== 'skill' && canImportCertificates && certificateContext?.data,
-  );
-  const canAddCertificate = Boolean(certificateContext?.data?.canManage);
-  const showAddSkill = initialType !== 'cert' && state?.canClaim;
-  const showAddCertificate = initialType !== 'skill' && canAddCertificate;
-  const actions = (showAddSkill || showAddCertificate || showCertificateBulkAction) && (
-    <>
-      {showCertificateBulkAction && (
-        <ExcelBulkActions kind="certifications" showImport onImported={certificateContext?.retry} />
-      )}
-      {showAddCertificate && (
-        <button
-          className="admin-primary"
-          disabled={busy || loading}
-          onClick={() => {
-            setIntakeEntry({ certificate: true });
-            setCombined(true);
-          }}
-        >
-          <Plus size={17} />
-          Add certificate
-        </button>
-      )}
-      {showAddSkill && (
-        <button
-          className="admin-primary"
-          disabled={busy || loading}
-          onClick={() => setCombined(true)}
-        >
-          <Plus size={17} />
-          Add skill
-        </button>
-      )}
-    </>
+  const actions = state?.canClaim && (
+    <button className="admin-primary" disabled={busy || loading} onClick={() => setCombined(true)}>
+      <Plus size={17} />
+      Add skill
+    </button>
   );
   function closeDraft() {
     setDraft(undefined);
@@ -458,7 +421,7 @@ export function MySkills({
       <CapabilitySubmissions onUpdated={() => void load()} />
       {combined && (
         <CapabilityComposer
-          allowDomainClaim={Boolean(state?.canClaim && initialType !== 'cert')}
+          allowDomainClaim={Boolean(state?.canClaim)}
           submissionId={combinedId}
           initialSkill={intakeEntry?.skill}
           initialSkillDraft={intakeEntry?.draft}
@@ -517,20 +480,11 @@ export function MySkills({
         ) : (
           state && (
             <SkillsProfileView
+              key={unified ? 'unified' : 'skills'}
               initialStatus={new URLSearchParams(location.search).get('status') ?? ''}
-              unified={Boolean(unified && certificateContext)}
-              initialType={initialType}
+              unified={unified}
+              initialType="skill"
               claims={state.claims}
-              certificates={certificateContext?.data?.records}
-              certificatesToday={certificateContext?.today}
-              canManageCertificates={canAddCertificate}
-              canRenewCertificates={Boolean(
-                certificateContext?.data?.canManage && certificateContext?.data?.canUploadImage,
-              )}
-              onCertificate={certificateContext?.open}
-              onEditCertificate={certificateContext?.edit}
-              onRenewCertificate={certificateContext?.renew}
-              extraInsights={<CertificateRenewalSummary />}
               canClaim={state.canClaim}
               loading={loading || busy}
               onView={claim => {

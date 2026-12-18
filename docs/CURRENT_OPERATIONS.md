@@ -2,6 +2,13 @@
 
 This is the current operational entry point. It supersedes old demo/deferred-SSO instructions for this company environment. Historical reports retain their original dates and evidence. Documentation is not enterprise go-live certification.
 
+## 18 December 2026 — Portfolio isolation and recovery release
+
+- The guarded migration 139 returned `INSTALLED` on `SS-SkillMgmtApp-SQL-Dev`. A read-back confirmed ledger version 139, the receipt timestamp, immutable response cursor and direct roster paging definitions.
+- A fresh isolated SQL Server installation through 139 passed. With 15,000 synthetic employees, the assignment page read took 379 ms. The response cursor remained valid after the boundary employee code changed, and the receipt retention check passed.
+- Local API and web regression suites passed (545 and 698 cases), followed by the targeted access and announcement tests and 20 desktop/mobile browser tests. Typecheck, production build, architecture and generated documentation checks passed.
+- Hosted application acceptance requires the matching deployment and authenticated workflow checks.
+
 ## 18 December 2026 — Assignment and announcement performance release
 
 | Area                   | Verified evidence                                                                                                                                                                                                                                                                                                                                           |
@@ -12,7 +19,7 @@ This is the current operational entry point. It supersedes old demo/deferred-SSO
 | Local SQL measurements | With 15,000 synthetic employees and 10,000 stored responses, cursor pages 2, 50 and 100 took 65–110 ms and matched the offset results. A 500-person preview selection read took 3.84 s. These measurements cover SQL execution in a local fixture.                                                                                                          |
 | Hosted acceptance      | At the documentation checkpoint, Dev readiness returned HTTP 200 and the site still served the preceding frontend bundle. Confirm the matching deployment and authenticated assignment/announcement flows before recording hosted acceptance.                                                                                                               |
 
-See [implementation and smoke tests](HANDOVER.md#paged-access-administration-and-announcement-responses) and [manual migration guidance](AZURE_MIGRATION_RUNBOOK.md#19-apply-performance-migrations-136-through-138).
+See [implementation and smoke tests](HANDOVER.md#paged-access-administration-and-announcement-responses) and [manual migration guidance](AZURE_MIGRATION_RUNBOOK.md#19-apply-performance-migrations-136-through-139).
 
 ## 19 November 2026 release checkpoint
 

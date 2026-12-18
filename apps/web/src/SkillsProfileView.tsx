@@ -56,6 +56,8 @@ function SkillIcon({ category }: { category: string }) {
               : BookOpen;
   return <Icon size={19} aria-hidden="true" />;
 }
+const emptyCertificates: CertificationRecord[] = [];
+
 export function SkillsProfileView({
   claims,
   canClaim,
@@ -63,7 +65,7 @@ export function SkillsProfileView({
   onView,
   onEdit,
   onSubmit,
-  certificates = [],
+  certificates = emptyCertificates,
   onCertificate,
   extraInsights,
   initialStatus = '',

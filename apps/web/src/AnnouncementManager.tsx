@@ -235,6 +235,7 @@ export function AnnouncementManager({
   const [responseId, setResponseId] = useState('');
   const [responseLoading, setResponseLoading] = useState(false);
   const [responseError, setResponseError] = useState('');
+  const [invalidResponseCursor, setInvalidResponseCursor] = useState(false);
   const [responseAttempt, setResponseAttempt] = useState(0);
   const [managementAttempt, setManagementAttempt] = useState(0);
   const [managementPage, setManagementPage] = useState(1);
@@ -407,6 +408,13 @@ export function AnnouncementManager({
   const selectedResponse = selectedEntry?.id ?? '';
   const responseCursor =
     responsePage > 1 ? responseCursors[selectedResponse]?.[responsePage] : undefined;
+  function retryResponsePage() {
+    if (invalidResponseCursor) {
+      setResponseCursors(previous => ({ ...previous, [selectedResponse]: {} }));
+      setResponsePage(1);
+    }
+    setResponseAttempt(value => value + 1);
+  }
   useEffect(() => {
     if (view !== 'responses' || !selectedResponse) {
       setResponses(undefined);
@@ -416,6 +424,7 @@ export function AnnouncementManager({
     const controller = new AbortController();
     setResponses(undefined);
     setResponseError('');
+    setInvalidResponseCursor(false);
     setResponseLoading(true);
     authenticatedFetch(
       endpoint +
@@ -438,7 +447,10 @@ export function AnnouncementManager({
         if (!controller.signal.aborted) setResponses({ ...value, id: selectedResponse });
       })
       .catch(error => {
-        if (!controller.signal.aborted) setResponseError(error.message);
+        if (!controller.signal.aborted) {
+          setResponseError(error.message);
+          setInvalidResponseCursor(Boolean(responseCursor && [400, 409].includes(error.status)));
+        }
       })
       .finally(() => {
         if (!controller.signal.aborted) setResponseLoading(false);
@@ -1003,7 +1015,7 @@ export function AnnouncementManager({
                       <button
                         className="secondary-button"
                         disabled={busy || responseLoading || !selectedResponse}
-                        onClick={() => setResponseAttempt(value => value + 1)}
+                        onClick={retryResponsePage}
                       >
                         <RefreshCw size={16} aria-hidden="true" />
                         Refresh responses
@@ -1024,10 +1036,7 @@ export function AnnouncementManager({
                   {selectedResponse && responseError && (
                     <div className="announcement-feedback" role="alert">
                       <p>{responseError}</p>
-                      <button
-                        className="secondary-button"
-                        onClick={() => setResponseAttempt(value => value + 1)}
-                      >
+                      <button className="secondary-button" onClick={retryResponsePage}>
                         Retry responses
                       </button>
                     </div>

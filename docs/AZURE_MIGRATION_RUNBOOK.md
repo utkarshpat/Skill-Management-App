@@ -314,21 +314,22 @@ Fill privately: operator; chosen path; source freeze UTC; source/target tenant/s
 
 **No-paid decision stays in force.** This guide prepares a legitimate eligible free target and a data-preserving process. It does not enable paid usage, create new identities/resources, access a paused database, recover unexported records or certify a completed migration.
 
-## 19. Apply performance migrations 136 through 138
+## 19. Apply performance migrations 136 through 139
 
 Use the ordered migration ZIP from the same release as the app. For SSMS, run the packaged scripts in order against the intended database. The wrapper checks the target and predecessor, runs the DDL in a transaction, records the version and returns `INSTALLED` or `ALREADY_INSTALLED`.
 
 1. `49_136_response_notification_roster_reads.sql`
 2. `50_137_bulk_role_assignment_reads.sql`
 3. `51_138_assignment_paging_and_receipts.sql`
+4. `52_139_assignment_and_response_recovery.sql`
 
-Check the connected target and all four versions before and after applying the package.
+Check the connected target and versions 135 through 139 before and after applying the package.
 
 ```sql
 SELECT SERVERPROPERTY('ServerName') AS server_name, DB_NAME() AS database_name;
 SELECT version
 FROM dbo.SchemaMigration
-WHERE version BETWEEN 135 AND 138
+WHERE version BETWEEN 135 AND 139
 ORDER BY version;
 ```
 

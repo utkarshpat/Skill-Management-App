@@ -857,6 +857,11 @@ test('paged announcement HTTP reads preserve scope selectors and response email 
                 ],
                 page: 2,
                 hasMore: true,
+                nextCursor: {
+                  at: '2026-12-18T12:00:00.1234567',
+                  personId: actor,
+                  employeeCode: '100',
+                },
               }
             : { items: [], page: 2, hasMore: true }
         ) as T;
@@ -882,6 +887,11 @@ test('paged announcement HTTP reads preserve scope selectors and response email 
     assert.equal(body.page, 2);
     assert.equal(body.responses[0].email, 'employee@soprasteria.com');
     assert.equal(body.responses[0].grade, undefined);
+    assert.equal((await get(scope + '/responses?page=3&after=' + body.nextCursor)).status, 200);
+    const legacyCursor = Buffer.from(
+      JSON.stringify({ id: scope, at: '2026-12-18T12:00:00', employeeCode: '100' }),
+    ).toString('base64url');
+    assert.equal((await get(scope + '/responses?page=3&after=' + legacyCursor)).status, 200);
     assert.equal((await get('feed?announcement=' + scope)).status, 200);
     assert.deepEqual(
       calls.map(c => [c.operation, c.payload, c.key]),
@@ -889,12 +899,34 @@ test('paged announcement HTTP reads preserve scope selectors and response email 
         ['FEED', { page: 2 }, undefined],
         ['MANAGE', { page: 2 }, undefined],
         ['RESPONSES', { page: 2 }, scope],
+        [
+          'RESPONSES',
+          {
+            page: 3,
+            after: { at: '2026-12-18T12:00:00.1234567', personId: actor, employeeCode: '100' },
+          },
+          scope,
+        ],
+        [
+          'RESPONSES',
+          { page: 3, after: { at: '2026-12-18T12:00:00', employeeCode: '100' } },
+          scope,
+        ],
         ['FEED', { page: 1 }, scope],
       ],
     );
     const count = calls.length;
     assert.equal((await get('manage?page=0')).status, 400);
     assert.equal((await get('feed?announcement=invalid')).status, 400);
+    const invalidCursor = Buffer.from(
+      JSON.stringify({
+        id: scope,
+        at: '2026-12-18T12:00:00',
+        personId: 'invalid',
+        employeeCode: '100',
+      }),
+    ).toString('base64url');
+    assert.equal((await get(scope + '/responses?page=3&after=' + invalidCursor)).status, 400);
     assert.equal(calls.length, count);
   } finally {
     await new Promise<void>(r => server.close(() => r()));

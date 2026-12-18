@@ -51,7 +51,7 @@ export function RoleAssignments({
   onSave: () => void;
   actionsContainer: HTMLElement | null;
   message?: ReactNode;
-  server?: { url: string; revision: number };
+  server?: { url: string; revision: number; reload: () => Promise<unknown> };
 }) {
   const [search, setSearch] = useState(''),
     [open, setOpen] = useState(false),
@@ -66,7 +66,11 @@ export function RoleAssignments({
     total: number;
     departments: { id: string; name: string }[];
   }>();
-  const [failure, setFailure] = useState<{ key: string; message: string }>();
+  const [failure, setFailure] = useState<{
+    key: string;
+    message: string;
+    revisionChanged: boolean;
+  }>();
   const [retry, setRetry] = useState(0);
   const query = new URLSearchParams({
     page: String((open ? personPage : readPage) + 1),
@@ -90,7 +94,9 @@ export function RoleAssignments({
         );
         if (abort.signal.aborted) return;
         if (result.revision !== serverRevision)
-          throw Error('Access changed. Reload current configuration.');
+          throw Object.assign(Error('Access changed. Reload current configuration.'), {
+            status: 409,
+          });
         if (open)
           setPersonPage(page => Math.min(page, Math.max(0, Math.ceil(result.total / 3) - 1)));
         else setReadPage(page => Math.min(page, Math.max(0, Math.ceil(result.total / 25) - 1)));
@@ -100,6 +106,7 @@ export function RoleAssignments({
           setFailure({
             key,
             message: error instanceof Error ? error.message : 'Role assignments could not load.',
+            revisionChanged: (error as { status?: number })?.status === 409,
           });
       }
     }, 150);
@@ -138,8 +145,20 @@ export function RoleAssignments({
   const pageStatus = failed ? (
     <p role="alert">
       {failed.message}{' '}
-      <button className="secondary-button" onClick={() => setRetry(value => value + 1)}>
-        Retry
+      <button
+        className="secondary-button"
+        onClick={async () => {
+          if (failed.revisionChanged) {
+            try {
+              await server?.reload();
+            } catch {
+              return;
+            }
+          }
+          setRetry(value => value + 1);
+        }}
+      >
+        {failed.revisionChanged ? 'Reload current configuration' : 'Retry'}
       </button>
     </p>
   ) : (
@@ -151,10 +170,11 @@ export function RoleAssignments({
         <input
           aria-label="Search role assignments"
           placeholder="Search people…"
+          maxLength={150}
           disabled={busy}
           value={search}
           onChange={event => {
-            setSearch(event.target.value);
+            setSearch(event.target.value.slice(0, 150));
             setPersonPage(0);
             setReadPage(0);
           }}

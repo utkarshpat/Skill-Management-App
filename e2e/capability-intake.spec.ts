@@ -378,7 +378,7 @@ test('certification renewal summaries exclude rejected credentials and links sti
     }),
   );
   await page.route(`**/api/certifications/${record.id}`, r => r.fulfill({ json: { record } }));
-  await page.goto('/my-skills');
+  await page.goto('/certifications');
   await expect(page.getByText('No renewals due in the next 90 days.')).toBeVisible();
   await page.goto(`/certifications?record=${record.id}`);
   const dialog = page.getByRole('dialog', { name: record.certificationName });

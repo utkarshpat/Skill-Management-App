@@ -451,8 +451,14 @@ test('two-tab workspace switches responses without stale rows and recovers from 
     }),
   );
   let retry = false;
-  await page.route('**/api/announcements/*/responses', route => {
-    const isSecond = route.request().url().includes(second);
+  await page.route('**/api/announcements/*/responses*', route => {
+    const url = new URL(route.request().url());
+    const isSecond = url.pathname.includes(second);
+    if (url.searchParams.has('after'))
+      return route.fulfill({
+        status: 409,
+        json: { error: { message: 'Response page changed. Refresh responses.' } },
+      });
     if (isSecond && !retry)
       return route.fulfill({
         status: 503,
@@ -473,6 +479,8 @@ test('two-tab workspace switches responses without stale rows and recovers from 
             answers: { topic: isSecond ? 'Data engineering' : 'Cloud architecture' },
           },
         ],
+        hasMore: isSecond,
+        ...(isSecond && { nextCursor: 'stale-cursor' }),
       },
     });
   });
@@ -507,6 +515,13 @@ test('two-tab workspace switches responses without stale rows and recovers from 
   await expect(page.getByRole('cell', { name: 'Cloud architecture', exact: true })).toHaveCount(0);
   retry = true;
   await page.getByRole('button', { name: 'Retry responses' }).click();
+  await expect(page.getByRole('cell', { name: 'Data engineering', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'More responses' }).click();
+  await expect(
+    page.getByRole('region', { name: 'Recent responses' }).getByRole('alert'),
+  ).toContainText('Response page changed. Refresh responses.');
+  await page.getByRole('button', { name: 'Retry responses' }).click();
+  await expect(page.getByText('Response page 1', { exact: true })).toBeVisible();
   await expect(page.getByRole('cell', { name: 'Data engineering', exact: true })).toBeVisible();
   await page.screenshot({ path: info.outputPath('announcement-responses.png'), fullPage: true });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(

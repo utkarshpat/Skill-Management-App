@@ -1,6 +1,6 @@
 import { lazy, Suspense } from 'react';
 import { Navigate, useLocation } from 'react-router';
-import { SkillCertificates } from './capabilities/SkillCertificates';
+import { CertificatePortfolio, SkillCertificates } from './capabilities/SkillCertificates';
 import type { WorkspaceState } from './Workspace';
 import './capability-workspace.css';
 const MySkills = lazy(() => import('./MySkills').then(m => ({ default: m.MySkills })));
@@ -20,6 +20,13 @@ export function CapabilityPortfolio({
   const { ownSkills, certifications } = workspace.capabilities;
   const certificateRoute = pathname === '/certifications';
   const showStandaloneCertifications = !ownSkills || (certifications && tab === 'recommendations');
+  if (
+    !certificateRoute &&
+    certifications &&
+    ['renew', 'record', 'editRecord', 'certification'].some(key => params.has(key))
+  ) {
+    return <Navigate to={`/certifications${search}`} replace />;
+  }
   if (certificateRoute && tab === 'queue') {
     const target = new URLSearchParams({ type: 'certifications' });
     const certification = params.get('certification');
@@ -30,13 +37,10 @@ export function CapabilityPortfolio({
     <Suspense fallback={<p role="status">Loading your portfolio…</p>}>
       {showStandaloneCertifications ? (
         <Certifications actionsContainer={actionsContainer} workspace={workspace} />
-      ) : (
+      ) : certificateRoute ? (
         <SkillCertificates enabled={Boolean(certifications)}>
-          <MySkills
-            key={pathname}
+          <CertificatePortfolio
             actionsContainer={actionsContainer}
-            unified={Boolean(ownSkills && certifications)}
-            initialType={certificateRoute ? 'cert' : 'skill'}
             canImportCertificates={Boolean(
               workspace.capabilities.ownProfile &&
               workspace.capabilities.administration &&
@@ -45,6 +49,11 @@ export function CapabilityPortfolio({
             )}
           />
         </SkillCertificates>
+      ) : (
+        <MySkills
+          actionsContainer={actionsContainer}
+          unified={Boolean(ownSkills && certifications)}
+        />
       )}
     </Suspense>
   );

@@ -1,6 +1,10 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useLocation, useSearchParams } from 'react-router';
-import { Award, Eye } from 'lucide-react';
+import { Award, Eye, Plus } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { UnifiedPortfolioView } from '../UnifiedPortfolioView';
+import { ExcelBulkActions } from '../ExcelBulkActions';
+import { CapabilitySubmissions } from './CapabilitySubmissions';
 import { authenticatedFetch } from '../auth';
 import { readApiResponse } from '../api-response';
 import { FormDialog } from '../FormDialog';
@@ -387,6 +391,83 @@ export function SkillCertificates({
     </OwnCertificates.Provider>
   );
 }
+
+export function CertificatePortfolio({
+  actionsContainer,
+  canImportCertificates = false,
+}: {
+  actionsContainer?: HTMLElement | null;
+  canImportCertificates?: boolean;
+}) {
+  const context = useOwnCertificates();
+  const [adding, setAdding] = useState(false);
+  const [params] = useSearchParams();
+  if (!context) return null;
+  const { data, loading, error, today, open, edit, renew, retry } = context;
+  const actions = data && (
+    <>
+      {canImportCertificates && (
+        <ExcelBulkActions kind="certifications" showImport onImported={retry} />
+      )}
+      {data.canManage && (
+        <button className="admin-primary" disabled={loading} onClick={() => setAdding(true)}>
+          <Plus size={17} /> Add certificate
+        </button>
+      )}
+    </>
+  );
+  return (
+    <>
+      <CapabilitySubmissions onUpdated={retry} />
+      {actionsContainer
+        ? createPortal(actions, actionsContainer)
+        : actions && <div className="my-skills-actions">{actions}</div>}
+      {error ? (
+        <section className="profile-panel" role="alert">
+          <p>{error}</p>
+          <button className="secondary-button" onClick={retry}>
+            Retry
+          </button>
+        </section>
+      ) : !data ? (
+        <section className="profile-panel" role="status">
+          Loading your certifications…
+        </section>
+      ) : (
+        <UnifiedPortfolioView
+          claims={emptyClaims}
+          certificates={data.records}
+          certificatesToday={today}
+          canClaim={false}
+          canManageCertificates={data.canManage}
+          canRenewCertificates={Boolean(data.canManage && data.canUploadImage)}
+          loading={loading}
+          initialType="cert"
+          initialStatus={params.get('status') ?? ''}
+          extraInsights={<CertificateRenewalSummary />}
+          onView={ignoreSkill}
+          onEdit={ignoreSkill}
+          onSubmit={ignoreSkill}
+          onCertificate={open}
+          onEditCertificate={edit}
+          onRenewCertificate={renew}
+        />
+      )}
+      {adding && (
+        <CapabilityComposer
+          entry="certificate"
+          onClose={() => setAdding(false)}
+          onSaved={() => {
+            setAdding(false);
+            retry();
+          }}
+        />
+      )}
+    </>
+  );
+}
+const emptyClaims: import('../MySkills').Claim[] = [];
+const ignoreSkill = () => {};
 
 export function CertificateRenewalSummary() {
   const context = useOwnCertificates();

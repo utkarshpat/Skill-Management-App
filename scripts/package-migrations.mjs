@@ -59,6 +59,7 @@ const migrations = [
   [136, '136_response_notification_roster_reads.sql'],
   [137, '137_bulk_role_assignment_reads.sql'],
   [138, '138_assignment_paging_and_receipts.sql'],
+  [139, '139_assignment_and_response_recovery.sql'],
 ];
 const literal = value => "N'" + value.replaceAll("'", "''") + "'";
 export function transactionMigration(
@@ -187,7 +188,8 @@ complete, run 04_091_search_people_administration.sql first.
 49. Apply 49_136_response_notification_roster_reads.sql after 135 to optimize announcement responses, notifications and access roster reads.
 50. Apply 50_137_bulk_role_assignment_reads.sql after 136 to enable atomic template membership changes and bounded directory/response reads.
 51. Apply 51_138_assignment_paging_and_receipts.sql after 137 for paged role assignments, save receipts and response cursors.
-52. Deploy the matching application ZIP, restore traffic and verify SSO, scoped totals/export,
+52. Apply 52_139_assignment_and_response_recovery.sql after 138 for stable response cursors, bounded receipt retention and direct assignment paging.
+53. Deploy the matching application ZIP, restore traffic and verify SSO, scoped totals/export,
    module audiences, request topic/recipient discovery, assigned-manager review and People & Access search.
 
 Publishing follows existing effective Business Analytics or Admin assignments. Select an eligible concrete audience when publishing.

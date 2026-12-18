@@ -1547,7 +1547,7 @@ export function CapabilityComposer({
                           <button
                             type="button"
                             className="secondary-button"
-                            disabled={working}
+                            disabled={busy || uploadBusy || recovery}
                             onClick={() => setDomainClaimOpen(true)}
                           >
                             Domain

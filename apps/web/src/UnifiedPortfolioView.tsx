@@ -68,9 +68,12 @@ function SkillIcon({ category }: { category: string }) {
   return <Icon size={19} aria-hidden="true" />;
 }
 
+const emptySkills: Claim[] = [];
+const emptyCertificates: CertificationRecord[] = [];
+
 export function UnifiedPortfolioView({
   claims,
-  certificates = [],
+  certificates = emptyCertificates,
   certificatesToday,
   canClaim,
   canManageCertificates = false,
@@ -150,8 +153,8 @@ export function UnifiedPortfolioView({
   const isCertAction = (record: CertificationRecord) =>
     record.status === 'SUBMITTED' || isCertAttention(record);
 
-  const scopedSkills = typeFilter === 'cert' ? [] : claims;
-  const scopedCerts = typeFilter === 'skill' ? [] : activeCertificates;
+  const scopedSkills = typeFilter === 'cert' ? emptySkills : claims;
+  const scopedCerts = typeFilter === 'skill' ? emptyCertificates : activeCertificates;
 
   const pendingCount =
     scopedSkills.filter(c => c.status === 'SUBMITTED').length +

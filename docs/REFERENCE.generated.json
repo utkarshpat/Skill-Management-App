@@ -1,6 +1,6 @@
 {
   "version": "2026-12-18",
-  "revision": "20f6bde98170aad5",
+  "revision": "1f809833046010c6",
   "basis": "Repository source and migrations; not live introspection",
   "schema": {
     "migrations": [
@@ -140,7 +140,8 @@
       "135_business_read_admission.sql",
       "136_response_notification_roster_reads.sql",
       "137_bulk_role_assignment_reads.sql",
-      "138_assignment_paging_and_receipts.sql"
+      "138_assignment_paging_and_receipts.sql",
+      "139_assignment_and_response_recovery.sql"
     ],
     "tables": {
       "SchemaMigration": {
@@ -7999,6 +8000,12 @@
             "nullable": false,
             "declaration": "revision int NOT NULL",
             "source": "138_assignment_paging_and_receipts.sql"
+          },
+          "created_at": {
+            "type": "datetime2(7)",
+            "nullable": false,
+            "declaration": "created_at datetime2(7) NOT NULL CONSTRAINT DF_RoleAssignmentReceipt_created_at DEFAULT SYSUTCDATETIME()",
+            "source": "139_assignment_and_response_recovery.sql"
           }
         },
         "pk": [
@@ -8014,7 +8021,19 @@
             "source": "138_assignment_paging_and_receipts.sql"
           }
         ],
-        "indexes": [],
+        "indexes": [
+          {
+            "name": "IX_RoleAssignmentReceipt_retention",
+            "unique": false,
+            "columns": [
+              "account_id",
+              "created_at",
+              "revision"
+            ],
+            "filter": "",
+            "source": "139_assignment_and_response_recovery.sql"
+          }
+        ],
         "domain": "Access & organization"
       }
     },

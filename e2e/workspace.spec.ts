@@ -3,6 +3,12 @@ import { certificates, people, plan, request as workforceRequest } from './workf
 
 test('employee can safely retry a dated domain experience submission', async ({ page }) => {
   await fixture(page, { role: 'employee', realistic: true });
+  await page.route('**/api/capability-submissions/options', route =>
+    route.fulfill({
+      status: 503,
+      json: { error: { message: 'Capability options temporarily unavailable.' } },
+    }),
+  );
   const domainId = '1b69a841-5b6a-4cb1-a18f-cd84fa755d01';
   const industryId = '1b69a841-5b6a-4cb1-a18f-cd84fa755d02';
   const terms = [
@@ -63,6 +69,11 @@ test('employee can safely retry a dated domain experience submission', async ({ 
   await page.goto('/my-skills');
   await page.getByRole('button', { name: 'Add skill', exact: true }).click();
   const composer = page.getByRole('dialog', { name: 'Add skill', exact: true });
+  await expect(
+    composer
+      .locator('p[role="alert"]')
+      .filter({ hasText: 'Capability options temporarily unavailable.' }),
+  ).toBeVisible();
   await composer
     .getByRole('group', { name: 'Skill type' })
     .getByRole('button', { name: 'Domain', exact: true })
@@ -88,6 +99,89 @@ test('employee can safely retry a dated domain experience submission', async ({ 
   await expect(
     region.getByRole('list', { name: 'Experience timeline' }).getByRole('heading'),
   ).toHaveText(['Quality engineering', 'Business Analysis · Healthcare', 'Project delivery']);
+});
+
+test('an unconfirmed bulk assignment retries the same reviewed request after an absent receipt', async ({
+  page,
+}) => {
+  await fixture(page, { role: 'admin' });
+  const person = {
+    id: ids.person,
+    displayName: 'Aditi Menon',
+    employeeCode: '710902',
+    active: true,
+    roleIds: [] as string[],
+  };
+  const role = { id: 'template-1', name: 'Delivery Support' };
+  let revision = 1,
+    receiptReads = 0;
+  const writes: unknown[] = [];
+  await page.route('**/api/access?summary=1', route =>
+    route.fulfill({
+      json: {
+        revision,
+        currentPerson: person,
+        authentication: 'microsoft',
+        people: [],
+        roles: [],
+        audit: [],
+        catalogue: [],
+        presets: [],
+        canManageUsers: true,
+        canViewSkills: true,
+        canViewAudit: true,
+      },
+    }),
+  );
+  await page.route('**/api/access/assignments?**', route =>
+    route.fulfill({
+      json: { revision, people: [person], roles: [role], total: 1, departments: [] },
+    }),
+  );
+  await page.route('**/api/access/assignments/preview', route =>
+    route.fulfill({
+      json: {
+        receipt: 'reviewed-receipt',
+        roles: [role],
+        impacts: [
+          {
+            personId: person.id,
+            displayName: person.displayName,
+            employeeCode: person.employeeCode,
+            beforeRoleIds: [],
+            afterRoleIds: [role.id],
+            changes: [],
+            unsupportedAssignments: [],
+          },
+        ],
+      },
+    }),
+  );
+  await page.route('**/api/access/assignments/receipt?**', route => {
+    receiptReads++;
+    return route.fulfill({ json: { committed: false } });
+  });
+  await page.route('**/api/access/assignments', route => {
+    writes.push(route.request().postDataJSON());
+    if (writes.length === 1)
+      return route.fulfill({ status: 503, json: { error: { message: 'Connection interrupted' } } });
+    person.roleIds = [role.id];
+    revision++;
+    return route.fulfill({ json: { savedCount: 1 } });
+  });
+  await page.goto('/access?view=assignments');
+  await page.getByRole('button', { name: 'Edit assignments', exact: true }).click();
+  await page.getByRole('checkbox', { name: 'Assign Delivery Support to Aditi Menon' }).check();
+  await page.getByRole('button', { name: 'Save assignments', exact: true }).click();
+  const preview = page.getByRole('dialog', { name: 'Preview template assignments' });
+  await preview.getByRole('button', { name: 'Confirm assignments' }).click();
+  await expect(preview.getByRole('button', { name: 'Retry or check save status' })).toBeEnabled();
+  await expect(preview.getByRole('button', { name: 'Back to edit' })).toBeDisabled();
+  await preview.getByRole('button', { name: 'Retry or check save status' }).click();
+  await expect(preview).toBeHidden();
+  expect(receiptReads).toBe(2);
+  expect(writes).toHaveLength(2);
+  expect(writes[0]).toEqual(writes[1]);
 });
 
 for (const role of ['employee', 'manager', 'admin'] as const) {
@@ -591,7 +685,7 @@ test('workforce: expired reviewed credential remains visible with renewal contex
   page,
 }) => {
   await fixture(page, { role: 'employee', realistic: true });
-  await page.goto('/my-skills');
+  await page.goto('/certifications');
   await page.getByText('1 need attention', { exact: true }).click();
   await page.getByRole('button', { name: /Microsoft Power BI Data Analyst.*Expired/ }).click();
   const dialog = page.getByRole('dialog');
@@ -609,12 +703,25 @@ test('separate sidebar destinations show only their portfolio type and retain st
   page,
 }) => {
   await fixture(page, { role: 'employee', realistic: true });
+  let skillsReads = 0,
+    certificateReads = 0;
+  page.on('request', request => {
+    const path = new URL(request.url()).pathname;
+    if (path === '/api/my-skills') skillsReads++;
+    if (path === '/api/certifications') certificateReads++;
+  });
   const records = certificates(ids.person);
   await page.route('**/api/capability-submissions?**', route =>
     route.fulfill({ json: { records: [] } }),
   );
-  await page.route('**/api/certifications?**', route =>
-    route.fulfill({
+  let failCertificateReads = true;
+  await page.route('**/api/certifications?**', route => {
+    if (failCertificateReads)
+      return route.fulfill({
+        status: 503,
+        json: { error: { message: 'Certification service temporarily unavailable.' } },
+      });
+    return route.fulfill({
       json: {
         snapshotRevision: 1,
         records: [
@@ -631,12 +738,13 @@ test('separate sidebar destinations show only their portfolio type and retain st
         pageSize: 25,
         canManage: true,
       },
-    }),
-  );
+    });
+  });
   await page.goto('/my-skills');
   const pending = page.getByRole('listitem', { name: 'Pending AWS credential' });
   const skill = page.getByRole('button', { name: 'View SQL claim' });
   await expect(skill).toBeVisible();
+  expect(certificateReads).toBe(0);
   await expect(pending).toHaveCount(0);
   await expect(page.getByRole('group', { name: 'Portfolio type' })).toHaveCount(0);
   const chips = page.getByRole('group', { name: 'Status quick filters' });
@@ -646,6 +754,7 @@ test('separate sidebar destinations show only their portfolio type and retain st
   await expect(pending).toHaveCount(0);
   await expect(skill).toBeVisible();
   await page.getByRole('button', { name: 'Clear portfolio filters' }).click();
+  const priorSkillsReads = skillsReads;
   if (page.viewportSize()!.width < 600)
     await page.getByRole('button', { name: 'Open navigation' }).click();
   const sidebar = page.locator('nav[aria-label="Personal workspace sections"]:visible');
@@ -656,7 +765,15 @@ test('separate sidebar destinations show only their portfolio type and retain st
   await sidebar.getByRole('link', { name: 'Certifications', exact: true }).click();
   await expect(page).toHaveURL(/\/certifications$/);
   await expect(page.getByRole('heading', { name: 'Certifications', exact: true })).toBeVisible();
+  const certificateError = page
+    .locator('section[role="alert"]')
+    .filter({ hasText: 'Certification service temporarily unavailable.' });
+  await expect(certificateError).toBeVisible();
+  await expect(page.getByRole('region', { name: 'My certifications portfolio' })).toHaveCount(0);
+  failCertificateReads = false;
+  await certificateError.getByRole('button', { name: 'Retry', exact: true }).click();
   await expect(pending).toBeVisible();
+  expect(skillsReads).toBe(priorSkillsReads);
   await expect(skill).toHaveCount(0);
   const expired = page.getByRole('listitem', { name: 'Microsoft Power BI Data Analyst' });
   await expect(expired.getByText('Expired', { exact: true })).toHaveCount(1);

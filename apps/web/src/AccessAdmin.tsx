@@ -500,6 +500,8 @@ export function AccessAdmin({
         response,
         'Assignment status is unavailable.',
       );
+      if (status.committed && !Number.isInteger(status.savedCount))
+        throw Error('The saved assignment count could not be confirmed.');
       return status.committed ? status.savedCount : undefined;
     };
     const finish = async (savedCount: number) => {
@@ -516,34 +518,39 @@ export function AccessAdmin({
     try {
       if (uncertainSave) {
         const count = await reconcile();
-        if (count !== undefined) await finish(count);
-        else setError('The save result is still unconfirmed. Check its status again.');
-        return;
+        if (count !== undefined) {
+          await finish(count);
+          return;
+        }
       }
       const response = await authenticatedFetch(endpoint + '/assignments', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ...bulkReview.body, previewReceipt: bulkReview.receipt }),
       });
-      mayHaveCommitted = response.ok || response.status >= 500;
+      mayHaveCommitted = response.ok || response.status === 408 || response.status >= 500;
       const result = await readApiResponse<{ savedCount?: number }>(
         response,
         'Assignments could not be saved.',
       );
       await finish(result.savedCount ?? bulkReview.people.length);
     } catch (err) {
-      if (mayHaveCommitted && !isDemoSession()) {
-        const count = uncertainSave ? undefined : await reconcile().catch(() => undefined);
-        if (count !== undefined) await finish(count);
-        else {
+      if ((mayHaveCommitted || uncertainSave) && !isDemoSession()) {
+        const outcome = await reconcile().then(
+          count => ({ count }),
+          () => undefined,
+        );
+        if (outcome?.count !== undefined) await finish(outcome.count);
+        else if (mayHaveCommitted || !outcome) {
           setUncertainSave(true);
           setError(
             'The save result is unconfirmed. Check its status before making another change.',
           );
         }
-        return;
+        if (outcome?.count !== undefined || mayHaveCommitted || !outcome) return;
       }
       setBulkReview(undefined);
+      setUncertainSave(false);
       await load().catch(() => {});
       setError(err instanceof Error ? err.message : 'Assignments could not be saved.');
     } finally {
@@ -951,12 +958,14 @@ export function AccessAdmin({
                   title="Preview template assignments"
                   message={error && <p role="alert">{error}</p>}
                   busy={busy}
-                  onClose={() => setBulkReview(undefined)}
+                  onClose={() => {
+                    if (!uncertainSave) setBulkReview(undefined);
+                  }}
                   footer={
                     <>
                       <button
                         className="secondary-button"
-                        disabled={busy}
+                        disabled={busy || uncertainSave}
                         onClick={() => setBulkReview(undefined)}
                       >
                         Back to edit
@@ -971,7 +980,7 @@ export function AccessAdmin({
                         }
                         onClick={() => void saveAssignments()}
                       >
-                        {uncertainSave ? 'Check save status' : 'Confirm assignments'}
+                        {uncertainSave ? 'Retry or check save status' : 'Confirm assignments'}
                       </button>
                     </>
                   }
@@ -1166,7 +1175,7 @@ export function AccessAdmin({
                   server={
                     isDemoSession()
                       ? undefined
-                      : { url: endpoint + '/assignments', revision: state.revision }
+                      : { url: endpoint + '/assignments', revision: state.revision, reload: load }
                   }
                   department={department}
                   onDepartmentChange={setDepartment}
