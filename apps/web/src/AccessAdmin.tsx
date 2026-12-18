@@ -143,7 +143,9 @@ export function AccessAdmin({
   const tab = currentView(params);
   const compactPeople = !personalTitle && tab === 'people';
   const summaryRead =
-    !personalTitle && ['people', 'profiles', 'audit', 'organization'].includes(tab);
+    !personalTitle &&
+    (['people', 'profiles', 'audit', 'organization'].includes(tab) ||
+      (tab === 'assignments' && !isDemoSession()));
   const linkedPerson = params.get('person');
   const initialPersonId =
     linkedPerson && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(linkedPerson)
@@ -196,7 +198,8 @@ export function AccessAdmin({
     );
   }, [organization]);
   const [department, setDepartment] = useState('');
-  const needsOrganizationSummary = !personalTitle && (tab === 'overview' || tab === 'assignments');
+  const needsOrganizationSummary =
+    !personalTitle && (tab === 'overview' || (tab === 'assignments' && isDemoSession()));
   useEffect(() => {
     if (!needsOrganizationSummary || !state?.canManageUsers || isDemoSession()) {
       setOrganization(undefined);
@@ -229,8 +232,17 @@ export function AccessAdmin({
   const [bulkReview, setBulkReview] = useState<{
     body: { kind: string; revision: number; changes: { id: string; roleIds: string[] }[] };
     receipt: string;
-    people: { id: string; name: string; before: string; after: string }[];
+    people: {
+      id: string;
+      name: string;
+      employeeCode: string;
+      before: string;
+      after: string;
+      changes: Decision[];
+      unsupportedAssignments: { permission: string; scope: string }[];
+    }[];
   }>();
+  const [uncertainSave, setUncertainSave] = useState(false);
   const [review, setReview] = useState<{
     body: Record<string, unknown>;
     receipt: string;
@@ -441,19 +453,32 @@ export function AccessAdmin({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       });
-      const preview = await readApiResponse<{ receipt: string }>(response, 'Preview failed.');
-      const names = new Map(state.roles.map(role => [role.id, role.name]));
-      const newRoles = new Map(changes.map(change => [change.id, change.roleIds]));
+      const preview = await readApiResponse<{
+        receipt: string;
+        roles: { id: string; name: string }[];
+        impacts: {
+          personId: string;
+          displayName: string;
+          employeeCode: string;
+          beforeRoleIds: string[];
+          afterRoleIds: string[];
+          changes: Decision[];
+          unsupportedAssignments: { permission: string; scope: string }[];
+        }[];
+      }>(response, 'Preview failed.');
+      const names = new Map(preview.roles.map(role => [role.id, role.name]));
       const describe = (ids: string[]) =>
         ids.map(id => names.get(id) ?? id).join(', ') || 'No templates';
-      const people = state.people
-        .filter(person => newRoles.has(person.id))
-        .map(person => ({
-          id: person.id,
-          name: person.displayName,
-          before: describe(person.roleIds),
-          after: describe(newRoles.get(person.id)!),
-        }));
+      const people = preview.impacts.map(person => ({
+        id: person.personId,
+        name: person.displayName,
+        employeeCode: person.employeeCode,
+        before: describe(person.beforeRoleIds),
+        after: describe(person.afterRoleIds),
+        changes: person.changes,
+        unsupportedAssignments: person.unsupportedAssignments,
+      }));
+      setUncertainSave(false);
       setBulkReview({ body, receipt: preview.receipt, people });
     } catch (err) {
       await load().catch(() => {});
@@ -466,22 +491,58 @@ export function AccessAdmin({
     if (!bulkReview || busy) return;
     setBusy(true);
     setError('');
-    try {
-      const response = await authenticatedFetch(endpoint + '/assignments', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...bulkReview.body, previewReceipt: bulkReview.receipt }),
-      });
-      await readApiResponse(response, 'Assignments could not be saved.');
+    let mayHaveCommitted = true;
+    const reconcile = async () => {
+      const response = await authenticatedFetch(
+        endpoint + '/assignments/receipt?receipt=' + encodeURIComponent(bulkReview.receipt),
+      );
+      const status = await readApiResponse<{ committed: boolean; savedCount?: number }>(
+        response,
+        'Assignment status is unavailable.',
+      );
+      return status.committed ? status.savedCount : undefined;
+    };
+    const finish = async (savedCount: number) => {
       setAssignmentDraft({});
-      setNotice('Saved ' + bulkReview.body.changes.length + ' people.');
+      setNotice('Saved ' + savedCount + ' people.');
       setBulkReview(undefined);
+      setUncertainSave(false);
       try {
         await load();
       } catch {
         setError('Assignments were saved. Reload current configuration.');
       }
+    };
+    try {
+      if (uncertainSave) {
+        const count = await reconcile();
+        if (count !== undefined) await finish(count);
+        else setError('The save result is still unconfirmed. Check its status again.');
+        return;
+      }
+      const response = await authenticatedFetch(endpoint + '/assignments', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...bulkReview.body, previewReceipt: bulkReview.receipt }),
+      });
+      mayHaveCommitted = response.ok || response.status >= 500;
+      const result = await readApiResponse<{ savedCount?: number }>(
+        response,
+        'Assignments could not be saved.',
+      );
+      await finish(result.savedCount ?? bulkReview.people.length);
     } catch (err) {
+      if (mayHaveCommitted && !isDemoSession()) {
+        const count = uncertainSave ? undefined : await reconcile().catch(() => undefined);
+        if (count !== undefined) await finish(count);
+        else {
+          setUncertainSave(true);
+          setError(
+            'The save result is unconfirmed. Check its status before making another change.',
+          );
+        }
+        return;
+      }
       setBulkReview(undefined);
       await load().catch(() => {});
       setError(err instanceof Error ? err.message : 'Assignments could not be saved.');
@@ -888,6 +949,7 @@ export function AccessAdmin({
               {bulkReview && (
                 <FormDialog
                   title="Preview template assignments"
+                  message={error && <p role="alert">{error}</p>}
                   busy={busy}
                   onClose={() => setBulkReview(undefined)}
                   footer={
@@ -901,10 +963,15 @@ export function AccessAdmin({
                       </button>
                       <button
                         className="microsoft-button"
-                        disabled={busy || state.revision !== bulkReview.body.revision}
+                        disabled={
+                          busy ||
+                          (!uncertainSave &&
+                            (!bulkReview.people.length ||
+                              state.revision !== bulkReview.body.revision))
+                        }
                         onClick={() => void saveAssignments()}
                       >
-                        Confirm assignments
+                        {uncertainSave ? 'Check save status' : 'Confirm assignments'}
                       </button>
                     </>
                   }
@@ -919,9 +986,34 @@ export function AccessAdmin({
                   )}
                   {bulkReview.people.map(item => (
                     <section key={item.id} className="access-review-change">
-                      <h3>{item.name}</h3>
+                      <h3>
+                        {item.name} · {item.employeeCode}
+                      </h3>
                       <p>Before: {item.before}</p>
                       <p>After: {item.after}</p>
+                      {item.changes.length ? (
+                        <ul>
+                          {item.changes.map(change => (
+                            <li key={`${change.action}:${change.resolvedScope.kind}`}>
+                              {state.catalogue.find(permission => permission.code === change.action)
+                                ?.label ?? change.action}{' '}
+                              · {change.resolvedScope.kind} ·{' '}
+                              {change.allowed ? 'Allowed' : 'Blocked'} ·{' '}
+                              {change.reasonCode.replaceAll('_', ' ').toLowerCase()}
+                            </li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <p>No effective permission changes.</p>
+                      )}
+                      {item.unsupportedAssignments.length > 0 && (
+                        <p>
+                          Historical assignments requiring review:{' '}
+                          {item.unsupportedAssignments
+                            .map(grant => `${grant.permission} (${grant.scope})`)
+                            .join(', ')}
+                        </p>
+                      )}
                     </section>
                   ))}
                 </FormDialog>
@@ -1071,6 +1163,11 @@ export function AccessAdmin({
                     []
                   }
                   membership={membership}
+                  server={
+                    isDemoSession()
+                      ? undefined
+                      : { url: endpoint + '/assignments', revision: state.revision }
+                  }
                   department={department}
                   onDepartmentChange={setDepartment}
                   draft={assignmentDraft}

@@ -128,7 +128,33 @@ beforeEach(async () => {
             receipt: 'reviewed-access-change',
             before: person,
             after: body,
-            impacts: [],
+            roles: state.roles,
+            impacts:
+              body.kind === 'roleAssignments'
+                ? body.changes.map((change: { id: string; roleIds: string[] }) => {
+                    const selected = state.people.find(
+                      (person: { id: string }) => person.id === change.id,
+                    );
+                    return {
+                      personId: selected.id,
+                      displayName: selected.displayName,
+                      employeeCode: selected.employeeCode,
+                      beforeRoleIds: selected.roleIds,
+                      afterRoleIds: change.roleIds,
+                      changes: [
+                        {
+                          action: 'request.view',
+                          allowed: true,
+                          resolvedScope: { kind: 'OWN' },
+                          reasonCode: 'EXPLICIT_ALLOW',
+                        },
+                      ],
+                      unsupportedAssignments: [
+                        { permission: 'reports.historical', scope: 'PORTFOLIO' },
+                      ],
+                    };
+                  })
+                : [],
           });
     }
     if ((url === '/api/dev-access' || url === '/api/dev-access/assignments') && method === 'POST') {
@@ -315,6 +341,7 @@ test('bulk template assignments preview and save one atomic revision-bound batch
   const assignmentsReview = () =>
     document.querySelector('[aria-label="Preview template assignments"]')!;
   assert.match(assignmentsReview().textContent!, /Aditi Menon.*Rohan Mehta/);
+  assert.match(assignmentsReview().textContent!, /710902.*View requests.*reports.historical/);
   assert.deepEqual(previews, [
     {
       kind: 'roleAssignments',

@@ -223,6 +223,7 @@ export function AnnouncementManager({
     id: string;
     page?: number;
     hasMore?: boolean;
+    nextCursor?: string;
     definition: Definition;
     responses: {
       name: string;
@@ -239,6 +240,9 @@ export function AnnouncementManager({
   const [managementPage, setManagementPage] = useState(1);
   const data = managementResult?.page === managementPage ? managementResult.value : undefined;
   const [responsePage, setResponsePage] = useState(1);
+  const [responseCursors, setResponseCursors] = useState<Record<string, Record<number, string>>>(
+    {},
+  );
   const [clock, setClock] = useState(Date.now());
   useEffect(() => {
     if (page !== 'list') return;
@@ -401,6 +405,8 @@ export function AnnouncementManager({
   const selectedEntry =
     responseEntries.find(entry => entry.id === responseId) ?? responseEntries[0];
   const selectedResponse = selectedEntry?.id ?? '';
+  const responseCursor =
+    responsePage > 1 ? responseCursors[selectedResponse]?.[responsePage] : undefined;
   useEffect(() => {
     if (view !== 'responses' || !selectedResponse) {
       setResponses(undefined);
@@ -416,7 +422,11 @@ export function AnnouncementManager({
         '/' +
         selectedResponse +
         '/responses' +
-        (responsePage > 1 ? '?page=' + responsePage : ''),
+        (responsePage > 1
+          ? '?page=' +
+            responsePage +
+            (responseCursor ? '&after=' + encodeURIComponent(responseCursor) : '')
+          : ''),
       {
         signal: controller.signal,
       },
@@ -434,7 +444,7 @@ export function AnnouncementManager({
         if (!controller.signal.aborted) setResponseLoading(false);
       });
     return () => controller.abort();
-  }, [view, selectedResponse, responseAttempt, responsePage]);
+  }, [view, selectedResponse, responseAttempt, responsePage, responseCursor]);
   const work = async (operation: () => Promise<void>) => {
     if (busy) return;
     setBusy(true);
@@ -1095,7 +1105,18 @@ export function AnnouncementManager({
                         <button
                           className="secondary-button"
                           disabled={responseLoading || !responses.hasMore}
-                          onClick={() => setResponsePage(p => p + 1)}
+                          onClick={() => {
+                            const nextCursor = responses.nextCursor;
+                            if (nextCursor)
+                              setResponseCursors(previous => ({
+                                ...previous,
+                                [selectedResponse]: {
+                                  ...previous[selectedResponse],
+                                  [responsePage + 1]: nextCursor,
+                                },
+                              }));
+                            setResponsePage(p => p + 1);
+                          }}
                         >
                           More responses
                         </button>

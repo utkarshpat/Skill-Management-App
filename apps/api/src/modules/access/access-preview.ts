@@ -12,21 +12,25 @@ export async function previewAccessChange(
   if (!input || typeof input !== 'object') throw new AccessError(400, 'Invalid access change.');
   const { previewReceipt: _receipt, ...body } = input as Record<string, unknown>;
   const candidate = await LocalAccessStore.fromState(state).save(actorId, body);
-  const event = candidate.audit.at(-1)!;
+  const event = candidate.revision > state.revision ? candidate.audit.at(-1) : undefined;
   const previousPeople = new Map(state.people.map(person => [person.id, person]));
   const previousManagers = resolvedDirectReportManagers(state);
   const nextManagers = resolvedDirectReportManagers(candidate);
   const batchTargets =
     body.kind === 'roleAssignments'
-      ? new Set((body.changes as { id: string }[]).map(change => change.id))
+      ? new Set(
+          candidate.audit
+            .filter(event => event.revision > state.revision)
+            .map(event => event.targetId),
+        )
       : undefined;
   const affected = candidate.people.filter(person =>
     batchTargets
       ? batchTargets.has(person.id)
       : body.kind === 'person'
-        ? person.id === event.targetId ||
+        ? person.id === event?.targetId ||
           person.hasDirectReports !== previousPeople.get(person.id)?.hasDirectReports
-        : person.roleIds.includes(event.targetId),
+        : event !== undefined && person.roleIds.includes(event.targetId),
   );
   const receipt = createHash('sha256')
     .update(
@@ -57,6 +61,8 @@ export async function previewAccessChange(
     return {
       personId: person.id,
       displayName: person.displayName,
+      employeeCode: person.employeeCode,
+      ...(batchTargets && { beforeRoleIds: before?.roleIds ?? [], afterRoleIds: person.roleIds }),
       changes: after.decisions.filter(next => {
         const old = oldDecisions.find(
           item =>
@@ -77,8 +83,9 @@ export async function previewAccessChange(
     revision: state.revision,
     targetId: body.id ?? null,
     kind: body.kind,
-    before: event.before ?? null,
-    after: event.after,
+    before: event?.before ?? null,
+    after: event?.after ?? null,
+    ...(batchTargets && { roles: state.roles.map(({ id, name }) => ({ id, name })) }),
     impacts,
   };
 }

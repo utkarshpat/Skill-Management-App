@@ -434,7 +434,28 @@ export function registerAnnouncementRoutes(app: Express, dependencies?: Dependen
     );
   });
   app.get('/api/announcements/:id/responses', async (req, res) => {
-    const { definition, responses, page, hasMore } = await store.execute<{
+    const key = id(req.params.id);
+    let after: { at: string; employeeCode: string } | undefined;
+    if (req.query.after !== undefined) {
+      const token = req.query.after;
+      try {
+        if (typeof token !== 'string' || !/^[A-Za-z0-9_-]{1,512}$/.test(token)) throw Error();
+        const cursor = JSON.parse(Buffer.from(token, 'base64url').toString('utf8'));
+        if (
+          cursor.id !== key ||
+          typeof cursor.at !== 'string' ||
+          !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,7})?$/.test(cursor.at) ||
+          typeof cursor.employeeCode !== 'string' ||
+          !cursor.employeeCode ||
+          cursor.employeeCode.length > 40
+        )
+          throw Error();
+        after = { at: cursor.at, employeeCode: cursor.employeeCode };
+      } catch {
+        throw new AccessError(400, 'Invalid response page cursor.');
+      }
+    }
+    const { definition, responses, page, hasMore, nextCursor } = await store.execute<{
       definition: Definition;
       responses: {
         name: string;
@@ -444,8 +465,10 @@ export function registerAnnouncementRoutes(app: Express, dependencies?: Dependen
       }[];
       page?: number;
       hasMore?: boolean;
-    }>(res.locals.actor, 'RESPONSES', id(req.params.id), {
+      nextCursor?: { at: string; employeeCode: string };
+    }>(res.locals.actor, 'RESPONSES', key, {
       page: announcementPage(req.query.page),
+      ...(after && { after }),
     });
     res.json({
       definition: { title: definition.title, kind: definition.kind, fields: definition.fields },
@@ -457,6 +480,9 @@ export function registerAnnouncementRoutes(app: Express, dependencies?: Dependen
       })),
       page,
       hasMore,
+      ...(nextCursor && {
+        nextCursor: Buffer.from(JSON.stringify({ id: key, ...nextCursor })).toString('base64url'),
+      }),
     });
   });
   app.get('/api/announcements/:id/export', async (req, res) => {

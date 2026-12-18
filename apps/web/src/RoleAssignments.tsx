@@ -1,6 +1,15 @@
-import { useMemo, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
+import {
+  useEffect,
+  useMemo,
+  useState,
+  type Dispatch,
+  type ReactNode,
+  type SetStateAction,
+} from 'react';
 import { createPortal } from 'react-dom';
 import { FormDialog } from './FormDialog';
+import { authenticatedFetch } from './auth';
+import { readApiResponse } from './api-response';
 interface Person {
   id: string;
   displayName: string;
@@ -27,6 +36,7 @@ export function RoleAssignments({
   onSave,
   actionsContainer,
   message,
+  server,
 }: {
   people: Person[];
   roles: Role[];
@@ -41,6 +51,7 @@ export function RoleAssignments({
   onSave: () => void;
   actionsContainer: HTMLElement | null;
   message?: ReactNode;
+  server?: { url: string; revision: number };
 }) {
   const [search, setSearch] = useState(''),
     [open, setOpen] = useState(false),
@@ -48,6 +59,60 @@ export function RoleAssignments({
     [readRolePage, setReadRolePage] = useState(0),
     [personPage, setPersonPage] = useState(0),
     [rolePage, setRolePage] = useState(0);
+  const [serverResult, setServerResult] = useState<{
+    key: string;
+    people: Person[];
+    roles: Role[];
+    total: number;
+    departments: { id: string; name: string }[];
+  }>();
+  const [failure, setFailure] = useState<{ key: string; message: string }>();
+  const [retry, setRetry] = useState(0);
+  const query = new URLSearchParams({
+    page: String((open ? personPage : readPage) + 1),
+    size: open ? '3' : '25',
+    search,
+  });
+  if (department) query.set('department', department);
+  const url = server ? server.url + '?' + query : '';
+  const key = `${url}:${server?.revision}:${retry}`;
+  const serverRevision = server?.revision;
+  useEffect(() => {
+    if (!url) return;
+    const abort = new AbortController();
+    const timer = setTimeout(async () => {
+      try {
+        const result = await readApiResponse<
+          Omit<NonNullable<typeof serverResult>, 'key'> & { revision: number }
+        >(
+          await authenticatedFetch(url, { signal: abort.signal }),
+          'Role assignments could not load.',
+        );
+        if (abort.signal.aborted) return;
+        if (result.revision !== serverRevision)
+          throw Error('Access changed. Reload current configuration.');
+        if (open)
+          setPersonPage(page => Math.min(page, Math.max(0, Math.ceil(result.total / 3) - 1)));
+        else setReadPage(page => Math.min(page, Math.max(0, Math.ceil(result.total / 25) - 1)));
+        setServerResult({ key, ...result });
+      } catch (error) {
+        if (!abort.signal.aborted)
+          setFailure({
+            key,
+            message: error instanceof Error ? error.message : 'Role assignments could not load.',
+          });
+      }
+    }, 150);
+    return () => {
+      clearTimeout(timer);
+      abort.abort();
+    };
+  }, [key, url, open, serverRevision]);
+  const loaded = serverResult?.key === key ? serverResult : undefined;
+  const failed = failure?.key === key ? failure : undefined;
+  const waiting = Boolean(server && !loaded);
+  const displayedRoles = server ? (serverResult?.roles ?? []) : roles;
+  const displayedDepartments = server ? (serverResult?.departments ?? []) : departments;
   const visible = useMemo(
     () =>
       people.filter(
@@ -59,9 +124,27 @@ export function RoleAssignments({
       ),
     [people, search, department, membership],
   );
-  const readPersonPage = Math.min(readPage, Math.max(0, Math.ceil(visible.length / 25) - 1));
-  const readRolesPage = Math.min(readRolePage, Math.max(0, Math.ceil(roles.length / 10) - 1));
-  const effectivePage = Math.min(personPage, Math.max(0, Math.ceil(visible.length / 3) - 1));
+  const total = server ? (loaded?.total ?? 0) : visible.length;
+  const readPersonPage = server
+    ? readPage
+    : Math.min(readPage, Math.max(0, Math.ceil(total / 25) - 1));
+  const readRolesPage = Math.min(
+    readRolePage,
+    Math.max(0, Math.ceil(displayedRoles.length / 10) - 1),
+  );
+  const effectivePage = server
+    ? personPage
+    : Math.min(personPage, Math.max(0, Math.ceil(total / 3) - 1));
+  const pageStatus = failed ? (
+    <p role="alert">
+      {failed.message}{' '}
+      <button className="secondary-button" onClick={() => setRetry(value => value + 1)}>
+        Retry
+      </button>
+    </p>
+  ) : (
+    <p role="status">Loading role assignments…</p>
+  );
   const filters = (
     <div className="catalogue-filters">
       <label className="list-search">
@@ -89,7 +172,7 @@ export function RoleAssignments({
           }}
         >
           <option value="">All people</option>
-          {departments.map(item => (
+          {displayedDepartments.map(item => (
             <option key={item.id} value={item.id}>
               {item.name}
             </option>
@@ -99,12 +182,14 @@ export function RoleAssignments({
     </div>
   );
   function matrix(editable: boolean) {
+    if (server && editable !== open) return null;
+    if (waiting) return pageStatus;
     const shownPeople = editable
-        ? visible.slice(effectivePage * 3, effectivePage * 3 + 3)
-        : visible.slice(readPersonPage * 25, readPersonPage * 25 + 25),
+        ? (loaded?.people ?? visible.slice(effectivePage * 3, effectivePage * 3 + 3))
+        : (loaded?.people ?? visible.slice(readPersonPage * 25, readPersonPage * 25 + 25)),
       shownRoles = editable
-        ? roles.slice(rolePage * 3, rolePage * 3 + 3)
-        : roles.slice(readRolesPage * 10, readRolesPage * 10 + 10);
+        ? displayedRoles.slice(rolePage * 3, rolePage * 3 + 3)
+        : displayedRoles.slice(readRolesPage * 10, readRolesPage * 10 + 10);
     return (
       <table className={editable ? 'dialog-table assignment-table' : ''}>
         <thead>
@@ -184,11 +269,11 @@ export function RoleAssignments({
         )}
       <section className="profile-panel">
         {filters}
-        {roles.length > 10 && (
+        {displayedRoles.length > 10 && (
           <div className="compact-pagination">
             <span>
-              Roles {readRolesPage * 10 + 1}–{Math.min(readRolesPage * 10 + 10, roles.length)} of{' '}
-              {roles.length}
+              Roles {readRolesPage * 10 + 1}–
+              {Math.min(readRolesPage * 10 + 10, displayedRoles.length)} of {displayedRoles.length}
             </span>
             <button
               className="secondary-button"
@@ -199,7 +284,7 @@ export function RoleAssignments({
             </button>
             <button
               className="secondary-button"
-              disabled={busy || (readRolesPage + 1) * 10 >= roles.length}
+              disabled={busy || (readRolesPage + 1) * 10 >= displayedRoles.length}
               onClick={() => setReadRolePage(readRolesPage + 1)}
             >
               Next templates
@@ -207,11 +292,11 @@ export function RoleAssignments({
           </div>
         )}
         <div className="audit-scroll assignment-matrix">{matrix(false)}</div>
-        {visible.length > 25 && (
+        {!open && total > 25 && (
           <div className="compact-pagination">
             <span>
-              {readPersonPage * 25 + 1}–{Math.min(readPersonPage * 25 + 25, visible.length)} of{' '}
-              {visible.length} people
+              {readPersonPage * 25 + 1}–{Math.min(readPersonPage * 25 + 25, total)} of {total}{' '}
+              people
             </span>
             <button
               className="secondary-button"
@@ -222,14 +307,14 @@ export function RoleAssignments({
             </button>
             <button
               className="secondary-button"
-              disabled={busy || (readPersonPage + 1) * 25 >= visible.length}
+              disabled={busy || (readPersonPage + 1) * 25 >= total}
               onClick={() => setReadPage(readPersonPage + 1)}
             >
               Next roster page
             </button>
           </div>
         )}
-        {!visible.length && <p>No matching people.</p>}
+        {!waiting && !open && !total && <p>No matching people.</p>}
       </section>
       {open && (
         <FormDialog
@@ -250,7 +335,7 @@ export function RoleAssignments({
               </button>
               <button
                 className="microsoft-button"
-                disabled={busy || !Object.keys(draft).length}
+                disabled={busy || waiting || !Object.keys(draft).length}
                 onClick={onSave}
               >
                 {busy ? 'Saving…' : 'Save assignments'}
@@ -261,7 +346,8 @@ export function RoleAssignments({
           {filters}
           <div className="compact-pagination">
             <span>
-              Roles {rolePage * 3 + 1}–{Math.min(rolePage * 3 + 3, roles.length)} of {roles.length}
+              Roles {rolePage * 3 + 1}–{Math.min(rolePage * 3 + 3, displayedRoles.length)} of{' '}
+              {displayedRoles.length}
             </span>
             <button
               className="secondary-button"
@@ -272,7 +358,7 @@ export function RoleAssignments({
             </button>
             <button
               className="secondary-button"
-              disabled={busy || (rolePage + 1) * 3 >= roles.length}
+              disabled={busy || (rolePage + 1) * 3 >= displayedRoles.length}
               onClick={() => setRolePage(value => value + 1)}
             >
               Next roles
@@ -281,8 +367,8 @@ export function RoleAssignments({
           {matrix(true)}
           <div className="compact-pagination">
             <span>
-              {visible.length ? effectivePage * 3 + 1 : 0}–
-              {Math.min(effectivePage * 3 + 3, visible.length)} of {visible.length} people
+              {total ? effectivePage * 3 + 1 : 0}–{Math.min(effectivePage * 3 + 3, total)} of{' '}
+              {total} people
             </span>
             <button
               className="secondary-button"
@@ -293,7 +379,7 @@ export function RoleAssignments({
             </button>
             <button
               className="secondary-button"
-              disabled={busy || (effectivePage + 1) * 3 >= visible.length}
+              disabled={busy || (effectivePage + 1) * 3 >= total}
               onClick={() => setPersonPage(effectivePage + 1)}
             >
               Next people

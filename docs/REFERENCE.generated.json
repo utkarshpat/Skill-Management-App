@@ -1,6 +1,6 @@
 {
   "version": "2026-11-20",
-  "revision": "64d94a3bd27638bb",
+  "revision": "37514ebf054baf49",
   "basis": "Repository source and migrations; not live introspection",
   "schema": {
     "migrations": [
@@ -139,7 +139,8 @@
       "134_incremental_analytics.sql",
       "135_business_read_admission.sql",
       "136_response_notification_roster_reads.sql",
-      "137_bulk_role_assignment_reads.sql"
+      "137_bulk_role_assignment_reads.sql",
+      "138_assignment_paging_and_receipts.sql"
     ],
     "tables": {
       "SchemaMigration": {
@@ -7965,6 +7966,56 @@
           }
         ],
         "domain": "Domain experience"
+      },
+      "RoleAssignmentReceipt": {
+        "source": "138_assignment_paging_and_receipts.sql",
+        "columns": {
+          "account_id": {
+            "type": "uniqueidentifier",
+            "nullable": false,
+            "declaration": "account_id uniqueidentifier NOT NULL",
+            "source": "138_assignment_paging_and_receipts.sql"
+          },
+          "actor_id": {
+            "type": "uniqueidentifier",
+            "nullable": false,
+            "declaration": "actor_id uniqueidentifier NOT NULL",
+            "source": "138_assignment_paging_and_receipts.sql"
+          },
+          "receipt": {
+            "type": "char(64)",
+            "nullable": false,
+            "declaration": "receipt char(64) NOT NULL",
+            "source": "138_assignment_paging_and_receipts.sql"
+          },
+          "saved_count": {
+            "type": "int",
+            "nullable": false,
+            "declaration": "saved_count int NOT NULL",
+            "source": "138_assignment_paging_and_receipts.sql"
+          },
+          "revision": {
+            "type": "int",
+            "nullable": false,
+            "declaration": "revision int NOT NULL",
+            "source": "138_assignment_paging_and_receipts.sql"
+          }
+        },
+        "pk": [
+          "account_id",
+          "actor_id",
+          "receipt"
+        ],
+        "unique": [],
+        "fks": [],
+        "constraints": [
+          {
+            "sql": "PRIMARY KEY(account_id,actor_id,receipt)",
+            "source": "138_assignment_paging_and_receipts.sql"
+          }
+        ],
+        "indexes": [],
+        "domain": "Access & organization"
       }
     },
     "views": {
@@ -8023,6 +8074,18 @@
     {
       "method": "GET",
       "path": "/api/access/audit",
+      "module": "access",
+      "source": "apps/api/src/modules/access/routes.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/api/access/assignments",
+      "module": "access",
+      "source": "apps/api/src/modules/access/routes.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/api/access/assignments/receipt",
       "module": "access",
       "source": "apps/api/src/modules/access/routes.ts"
     },
@@ -9563,6 +9626,18 @@
       "kind": "PROCEDURE",
       "signature": "@account_id uniqueidentifier,@actor_id uniqueidentifier,@expected_revision int,@payload nvarchar(max)",
       "source": "database/migrations/137_bulk_role_assignment_reads.sql"
+    },
+    {
+      "name": "ReadRoleAssignmentSelection",
+      "kind": "PROCEDURE",
+      "signature": "@account_id uniqueidentifier,@actor_id uniqueidentifier,@ids nvarchar(max)=NULL,\n @page int=1,@size int=25,@search nvarchar(150)=N'',@department uniqueidentifier=NULL",
+      "source": "database/migrations/138_assignment_paging_and_receipts.sql"
+    },
+    {
+      "name": "ReadRoleAssignmentReceipt",
+      "kind": "PROCEDURE",
+      "signature": "@account_id uniqueidentifier,@actor_id uniqueidentifier,@receipt char(64)",
+      "source": "database/migrations/138_assignment_paging_and_receipts.sql"
     }
   ],
   "groups": {
@@ -9593,6 +9668,7 @@
       "AccessPersonRole",
       "AccessPersonOverride",
       "AccessAudit",
+      "RoleAssignmentReceipt",
       "AccessOrgNode",
       "AccessOrgAssignment",
       "AccessImplementedScope",

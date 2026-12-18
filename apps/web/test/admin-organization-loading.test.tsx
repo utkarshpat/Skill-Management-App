@@ -20,7 +20,7 @@ after(async () => {
   cssHooks.deregister();
   await closeBrowser();
 });
-test('only overview and assignments fetch organization summaries and discard aborted replies', async () => {
+test('only overview fetches the full organization summary and discards aborted replies', async () => {
   const source = await readFile(new URL('../src/AccessAdmin.tsx', import.meta.url), 'utf8');
   const start = source.indexOf('  const needsOrganizationSummary =');
   const effect = source.slice(start, source.indexOf('  const [bulkReview', start));
@@ -60,11 +60,19 @@ test('only overview and assignments fetch organization summaries and discard abo
     });
   }
   mount('My workspace');
-  for (const tab of ['people', 'profiles', 'roles', 'audit', 'organization', 'skills']) {
+  for (const tab of [
+    'people',
+    'profiles',
+    'roles',
+    'assignments',
+    'audit',
+    'organization',
+    'skills',
+  ]) {
     mount(undefined, true, false, tab);
   }
   assert.equal(requests.length, 0);
-  mount(undefined, true, false, 'assignments');
+  mount(undefined, true, false, 'overview');
   assert.equal(requests.length, 1);
   assert.equal(display.loading, true);
   requests[0].resolve({ nodes: [{ id: 'department' }] });
@@ -88,7 +96,9 @@ test('only overview and assignments fetch organization summaries and discard abo
 
 test('personal pages skip /api/access snapshot and full admin tabs wait for non-summary state', async () => {
   const source = await readFile(new URL('../src/AccessAdmin.tsx', import.meta.url), 'utf8');
-  const start = source.replace(/\r\n/g, '\n').indexOf('  useEffect(() => {\n    if (personalTitle) return;');
+  const start = source
+    .replace(/\r\n/g, '\n')
+    .indexOf('  useEffect(() => {\n    if (personalTitle) return;');
   assert.notEqual(start, -1, 'Expected /api/access effect to guard personalTitle');
   assert.match(
     source,

@@ -124,6 +124,17 @@ test('Microsoft administration trusts verified mapping, rechecks grants and bloc
       reviewers.id,
     ]);
     assert.equal((await sendBatch('', { ...batch, previewReceipt: receipt })).status, 409);
+    const unchanged = { ...batch, revision: store.snapshot().revision };
+    const unchangedPreview = await sendBatch('/preview', unchanged);
+    assert.equal(unchangedPreview.status, 200);
+    const noChange = await unchangedPreview.json();
+    assert.deepEqual(noChange.impacts, []);
+    assert.equal(
+      (await (await sendBatch('', { ...unchanged, previewReceipt: noChange.receipt })).json())
+        .savedCount,
+      0,
+    );
+    assert.equal(store.snapshot().revision, unchanged.revision);
     assert.equal(
       (
         await sendBatch('/preview', {

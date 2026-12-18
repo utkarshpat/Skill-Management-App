@@ -110,6 +110,72 @@ export class SqlAccessStore implements AccessStore {
       throw error;
     });
   }
+  private async readAssignmentSelection(
+    actorId: string,
+    ids: string[] | null,
+    query?: { page: number; size: number; search: string; department?: string },
+  ) {
+    try {
+      const result = await withRuntimeDatabase(
+        pool =>
+          pool
+            .request()
+            .input('account_id', sql.UniqueIdentifier, this.accountId)
+            .input('actor_id', sql.UniqueIdentifier, actorId)
+            .input('ids', sql.NVarChar(sql.MAX), ids && JSON.stringify(ids))
+            .input('page', sql.Int, query?.page ?? 1)
+            .input('size', sql.Int, query?.size ?? 25)
+            .input('search', sql.NVarChar(150), query?.search ?? '')
+            .input('department', sql.UniqueIdentifier, query?.department ?? null)
+            .execute('dbo.ReadRoleAssignmentSelection'),
+        'ReadRoleAssignmentSelection',
+      );
+      const sets = result.recordsets as unknown as ResultSets;
+      const state = this.decode(sets, true);
+      return {
+        state,
+        total: (sets[0][0] as { total?: number }).total ?? 0,
+        departments: sets[7] as unknown as { id: string; name: string }[],
+      };
+    } catch (error) {
+      const number = (error as { number?: number }).number;
+      if (number === 51003)
+        throw new AccessError(403, 'Permission administration is not assigned.');
+      if (number === 51000) throw new AccessError(400, 'Invalid assignment selection.');
+      if (number === 2812) throw new AccessError(503, 'Role assignments require migration 138.');
+      throw error;
+    }
+  }
+  async assignmentSelection(actorId: string, ids: string[]) {
+    return (await this.readAssignmentSelection(actorId, ids)).state;
+  }
+  async assignmentPage(
+    actorId: string,
+    query: { page: number; size: number; search: string; department?: string },
+  ) {
+    const { state, total, departments } = await this.readAssignmentSelection(actorId, null, query);
+    return {
+      revision: state.revision,
+      people: state.people,
+      roles: state.roles,
+      total,
+      departments: departments.map(department => ({
+        ...department,
+        id: department.id.toLowerCase(),
+      })),
+    };
+  }
+  async assignmentReceipt(actorId: string, receipt: string) {
+    const result = await withRuntimeDatabase(pool =>
+      pool
+        .request()
+        .input('account_id', sql.UniqueIdentifier, this.accountId)
+        .input('actor_id', sql.UniqueIdentifier, actorId)
+        .input('receipt', sql.Char(64), receipt)
+        .execute<{ savedCount: number; revision: number }>('dbo.ReadRoleAssignmentReceipt'),
+    );
+    return result.recordset[0];
+  }
   private decode(sets: ResultSets, actorOnly = false): LocalAccessState {
     const assignment = (row: PermissionRow): Assignment => ({
       permission: row.permission,
@@ -381,12 +447,8 @@ export class SqlAccessStore implements AccessStore {
     const current = requestState ?? (await this.snapshot({ includeAudit: false }));
     const candidate = await LocalAccessStore.fromState(current).save(actorId, input);
     await validatePrimaryCapabilityChange(this, current, actorId, input);
-    const event = candidate.audit.at(-1)!;
-    const payload = event.action.startsWith('role.')
-      ? candidate.roles.find(role => role.id === event.targetId)!
-      : candidate.people.find(person => person.id === event.targetId)!;
     try {
-      const body = input as { kind?: string; changes?: unknown[] };
+      const body = input as { kind?: string; changes?: unknown[]; previewReceipt?: string };
       if (body.kind === 'roleAssignments') {
         await withRuntimeDatabase(
           pool =>
@@ -396,11 +458,16 @@ export class SqlAccessStore implements AccessStore {
               .input('actor_id', sql.UniqueIdentifier, actorId)
               .input('expected_revision', sql.Int, current.revision)
               .input('payload', sql.NVarChar(sql.MAX), JSON.stringify(body.changes))
+              .input('receipt', sql.Char(64), body.previewReceipt ?? null)
               .execute('dbo.SaveRoleAssignments'),
           'SaveRoleAssignments',
         );
         return { ...candidate, audit: [] };
       }
+      const event = candidate.audit.at(-1)!;
+      const payload = event.action.startsWith('role.')
+        ? candidate.roles.find(role => role.id === event.targetId)!
+        : candidate.people.find(person => person.id === event.targetId)!;
       await withRuntimeDatabase(pool =>
         pool
           .request()

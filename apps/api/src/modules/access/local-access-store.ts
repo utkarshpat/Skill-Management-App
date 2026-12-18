@@ -74,6 +74,21 @@ export interface AccessStore {
     auditPersonId?: string;
   }): LocalAccessState | Promise<LocalAccessState>;
   rosterSnapshot?(actorId: string): Promise<LocalAccessState>;
+  assignmentSelection?(actorId: string, ids: string[]): Promise<LocalAccessState>;
+  assignmentPage?(
+    actorId: string,
+    query: { page: number; size: number; search: string; department?: string },
+  ): Promise<{
+    revision: number;
+    total: number;
+    people: LocalPerson[];
+    roles: CustomRole[];
+    departments: { id: string; name: string }[];
+  }>;
+  assignmentReceipt?(
+    actorId: string,
+    receipt: string,
+  ): Promise<{ savedCount: number; revision: number } | undefined>;
   // Internal relationship checks only. Never use a partial roster for administration.
   reviewSnapshot?(actorId: string, subjectId?: string): Promise<LocalAccessState>;
   actorSnapshot?(
@@ -358,6 +373,11 @@ export class LocalAccessStore {
           seen.add(person.id);
           const previous = { ...person };
           const roleIds: string[] = change.roleIds;
+          if (
+            roleIds.length === person.roleIds.length &&
+            roleIds.every(id => person.roleIds.includes(id))
+          )
+            continue;
           if (
             roleIds.some(
               id =>

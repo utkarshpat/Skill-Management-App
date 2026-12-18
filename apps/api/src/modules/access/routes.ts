@@ -37,7 +37,24 @@ export function registerRoutes(
         req.path === '/directory' ||
         req.path === '/primary-capabilities' ||
         req.path.startsWith('/people/') ||
-        req.path.startsWith('/effective/')));
+        req.path.startsWith('/effective/') ||
+        req.path === '/assignments' ||
+        req.path === '/assignments/receipt'));
+  async function assignmentState(
+    access: AccessStore,
+    actorId: string,
+    input: unknown,
+    state: import('./local-access-store.js').LocalAccessState,
+  ) {
+    const body = input as { kind?: string; changes?: { id?: unknown }[] } | undefined;
+    if (body?.kind !== 'roleAssignments' || !access.assignmentSelection) return state;
+    if (!Array.isArray(body.changes) || !body.changes.length || body.changes.length > 1000)
+      throw new AccessError(400, 'Choose between 1 and 1000 people.');
+    return access.assignmentSelection(
+      actorId,
+      body.changes.map(change => administrationId(change?.id)),
+    );
+  }
   async function effectiveHandler(req: import('express').Request, res: import('express').Response) {
     try {
       const access = res.locals.demoPersonId ? store! : dependencies!.access!;
@@ -204,6 +221,9 @@ export function registerRoutes(
     const state =
       req.path === '/audit' ||
       compactRead(req) ||
+      (req.method === 'POST' &&
+        dependencies.access.assignmentSelection &&
+        req.body?.kind === 'roleAssignments') ||
       (req.method === 'GET' && req.path === '/' && req.query.roster === '1')
         ? await readActorAccess(dependencies.access, id)
         : await dependencies.access.snapshot({ includeAudit: false });
@@ -242,6 +262,53 @@ export function registerRoutes(
     next();
   });
   app.get('/api/access/audit', auditHandler);
+  app.get('/api/access/assignments', async (req, res) => {
+    const access = dependencies!.access!;
+    if (!access.assignmentPage)
+      throw new AccessError(503, 'Paged role assignments are unavailable.');
+    const page = Number(req.query.page ?? 1),
+      size = Number(req.query.size ?? 25),
+      search = req.query.search ?? '';
+    if (
+      !Number.isInteger(page) ||
+      page < 1 ||
+      page > 100000 ||
+      ![3, 25].includes(size) ||
+      typeof search !== 'string' ||
+      search.length > 150
+    )
+      throw new AccessError(400, 'Invalid assignment page.');
+    const result = await access.assignmentPage(res.locals.accessPerson.id, {
+      page,
+      size,
+      search: search.trim(),
+      department:
+        req.query.department === undefined ? undefined : administrationId(req.query.department),
+    });
+    if (result.revision !== res.locals.accessState.revision)
+      throw new AccessError(409, 'Access changed while loading. Reload current configuration.');
+    res.json({
+      ...result,
+      people: result.people.map(({ id, displayName, employeeCode, active, roleIds }) => ({
+        id,
+        displayName,
+        employeeCode,
+        active,
+        roleIds,
+      })),
+      roles: result.roles.map(({ id, name }) => ({ id, name })),
+    });
+  });
+  app.get('/api/access/assignments/receipt', async (req, res) => {
+    const receipt = req.query.receipt;
+    if (typeof receipt !== 'string' || !/^[a-f0-9]{64}$/.test(receipt))
+      throw new AccessError(400, 'Invalid assignment receipt.');
+    const result = await dependencies!.access!.assignmentReceipt?.(
+      res.locals.accessPerson.id,
+      receipt,
+    );
+    res.json({ committed: Boolean(result), ...result });
+  });
   const capabilityHandler: import('express').RequestHandler = async (req, res) => {
     try {
       const access = req.path.startsWith('/api/dev-access/') ? store : dependencies?.access;
@@ -326,14 +393,10 @@ export function registerRoutes(
   }
   const accessPreview: import('express').RequestHandler = async (req, res) => {
     try {
-      res.json(
-        await previewWithCapability(
-          dependencies!.access!,
-          res.locals.accessState,
-          res.locals.accessPerson.id,
-          req.body,
-        ),
-      );
+      const access = dependencies!.access!;
+      const actorId = res.locals.accessPerson.id;
+      const state = await assignmentState(access, actorId, req.body, res.locals.accessState);
+      res.json(await previewWithCapability(access, state, actorId, req.body));
     } catch (error) {
       if (error instanceof AccessError) {
         res.status(error.status).json({ error: { message: error.message } });
@@ -346,7 +409,12 @@ export function registerRoutes(
   app.post('/api/access/assignments/preview', accessPreview);
   const accessSave: import('express').RequestHandler = async (req, res) => {
     try {
-      const state = res.locals.accessState;
+      const state = await assignmentState(
+        dependencies!.access!,
+        res.locals.accessPerson.id,
+        req.body,
+        res.locals.accessState,
+      );
       await recheckAccessChange(state, res.locals.accessPerson.id, req.body);
       if (dependencies!.access!.storage !== 'azure-sql') {
         await validatePrimaryCapabilityChange(
@@ -356,8 +424,13 @@ export function registerRoutes(
           req.body,
         );
       }
-      await dependencies!.access!.save(res.locals.accessPerson.id, req.body, state);
-      res.json({ saved: true });
+      const saved = await dependencies!.access!.save(res.locals.accessPerson.id, req.body, state);
+      res.json({
+        saved: true,
+        ...(req.body?.kind === 'roleAssignments' && {
+          savedCount: saved.revision - state.revision,
+        }),
+      });
     } catch (error) {
       if (error instanceof AccessError) {
         res.status(error.status).json({
