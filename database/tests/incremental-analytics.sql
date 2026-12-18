@@ -33,6 +33,40 @@ BEGIN
  OR (SELECT COUNT(*) FROM #result CROSS APPLY OPENJSON(json,'$.rows'))<>CASE WHEN @section IN('community','records') THEN 25 ELSE 0 END THROW 52001,'Section mismatch',1;
  DELETE @views WHERE section=@section;
 END;
+-- A submitted renewal remains visible alongside its source. Once approved,
+-- it supersedes the source even if the renewal falls outside the active filter.
+DECLARE @today date=CONVERT(date,SYSUTCDATETIME()),@source uniqueidentifier,
+ @renewal uniqueidentifier=NEWID(),@submission uniqueidentifier=NEWID();
+SELECT @source=id FROM dbo.CertificationRecord WHERE account_id=@account AND person_id=@person;
+UPDATE dbo.CertificationRecord SET expiry_date=DATEADD(day,20,@today) WHERE account_id=@account AND id=@source;
+INSERT dbo.CertificationRecord(account_id,id,person_id,reviewer_id,revision,certification_name,provider,
+ category,issue_date,expiry_date,credential_id,credential_url,notes,status,renewed_from_id)
+SELECT @account,@renewal,@person,@admin,1,certification_name,provider,category,
+ @today,DATEADD(day,90,@today),N'',N'',N'','DRAFT',@source
+FROM dbo.CertificationRecord WHERE account_id=@account AND id=@source;
+INSERT dbo.CapabilitySubmission(account_id,id,person_id,reviewer_id,revision,status)
+VALUES(@account,@submission,@person,@admin,1,'SUBMITTING');
+INSERT dbo.CapabilitySubmissionItem(account_id,submission_id,kind,record_id,needs_review)
+VALUES(@account,@submission,'CERTIFICATION',@renewal,1);
+INSERT dbo.SkillCertificationLink(account_id,claim_id,certification_id,submission_id,published)
+SELECT account_id,claim_id,@renewal,@submission,published
+FROM dbo.SkillCertificationLink WHERE account_id=@account AND certification_id=@source;
+UPDATE dbo.CertificationRecord SET status='SUBMITTED' WHERE account_id=@account AND id=@renewal;
+UPDATE dbo.CapabilitySubmission SET status='SUBMITTED' WHERE account_id=@account AND id=@submission;
+SET @payload=N'{"dataset":"certifications","section":"records","validity":"30","minRank":1,"maxRank":4,"page":1}';
+DELETE #result;
+INSERT #result EXEC dbo.BusinessDashboard @account,@admin,@payload;
+IF NOT EXISTS(SELECT 1 FROM #result WHERE JSON_VALUE(json,'$.total')='1'
+ AND TRY_CONVERT(uniqueidentifier,JSON_VALUE(json,'$.rows[0].id'))=@source
+ AND JSON_VALUE(json,'$.summary.certified')='1' AND JSON_VALUE(json,'$.summary.expiring')='1')
+ THROW 52001,'Pending renewal removed its current source.',1;
+UPDATE dbo.CapabilitySubmission SET status='REVIEWED' WHERE account_id=@account AND id=@submission;
+UPDATE dbo.CertificationRecord SET status='APPROVED' WHERE account_id=@account AND id=@renewal;
+DELETE #result;
+INSERT #result EXEC dbo.BusinessDashboard @account,@admin,@payload;
+IF NOT EXISTS(SELECT 1 FROM #result WHERE JSON_VALUE(json,'$.total')='0'
+ AND JSON_VALUE(json,'$.summary.certified')='0' AND JSON_VALUE(json,'$.summary.expiring')='0')
+ THROW 52001,'Approved renewal did not supersede its source.',1;
 IF NOT EXISTS(SELECT 1 FROM dbo.ApprovedSkillTotals WITH(NOEXPAND) WHERE account_id=@account AND person_id=@person AND holders=1) THROW 52001,'Missing aggregate',1;
 UPDATE dbo.SkillClaimDraft SET status='REJECTED' WHERE account_id=@account AND person_id=@person;
 IF EXISTS(SELECT 1 FROM dbo.ApprovedSkillTotals WITH(NOEXPAND) WHERE account_id=@account AND person_id=@person) THROW 52001,'Stale aggregate',1;

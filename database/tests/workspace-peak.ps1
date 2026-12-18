@@ -1,10 +1,11 @@
 #Requires -Version 7.0
-# Run on a disposable SQL Express database with migrations through 133.
+# Run on a disposable SQL Express database with migrations through 134.
 # -Seed commits synthetic rows for concurrent connections. Discard the scratch
 # database after testing. Each stage is one mixed burst, not a sustained rate.
 param(
  [Parameter(Mandatory)][ValidatePattern('^SkillMgmt_AnalyticsPerf_[a-zA-Z0-9_]+$')][string]$Database,
  [switch]$Seed,
+ [switch]$AnalyticsSections,
  [ValidateRange(1,10)][int]$PoolSize=8,
  [ValidateRange(1,128)][int[]]$Levels = @(1,4,16,32,64)
 )
@@ -42,10 +43,29 @@ $cases=@(
 DECLARE @payload nvarchar(max)=(SELECT 1 AS page,JSON_QUERY((SELECT @skill AS id,1 AS minRank FOR JSON PATH)) AS skills,JSON_QUERY(N''[]'') AS certifications FOR JSON PATH,WITHOUT_ARRAY_WRAPPER);
 INSERT #response EXEC dbo.BusinessPeopleSearch @account,@admin,@payload;';total=14998},
 @{name='directory';query='INSERT #response EXEC dbo.ReadPeopleAdministration @account,@admin,''DIRECTORY'',NULL,''people'',N''Fixture'';';total=15000})
+if ($AnalyticsSections) {
+ foreach ($section in 'community','records','skills','certifications') {
+  $payload = @{
+   dataset = 'people'
+   minRank = 1
+   maxRank = 4
+   page = 1
+   section = $section
+  } | ConvertTo-Json -Compress
+  $hasRows = $section -in 'community','records'
+  $cases += @{
+   name = "analytics-$section"
+   query = "INSERT #response EXEC dbo.BusinessDashboard @account,@admin,N'$payload';"
+   total = if ($hasRows) {14998} else {0}
+   rows = if ($hasRows) {25} else {0}
+  }
+ }
+}
 foreach($level in $Levels){
  $clock=[Diagnostics.Stopwatch]::StartNew()
- $results=1..([math]::Max(4,$level)) | ForEach-Object -Parallel {
-  $case=($using:cases)[($_-1)%4]
+ $results=1..([math]::Max($cases.Count,$level)) | ForEach-Object -Parallel {
+  $workloads=$using:cases
+  $case=$workloads[($_-1)%$workloads.Count]
   $watch=[Diagnostics.Stopwatch]::StartNew()
   $cn=[System.Data.SqlClient.SqlConnection]::new($using:connectionString)
   try {
@@ -56,7 +76,17 @@ foreach($level in $Levels){
    $body=$cmd.ExecuteScalar()
    $cn.Close()
    $obj=ConvertFrom-Json -InputObject $body
-   if(($case.name -eq 'analytics' -and $obj.summary.certified -ne 14997) -or $obj.total -ne $case.total -or ($case.name -eq 'directory' ? $obj.items.Count -ne 10 : $obj.rows.Count -ne 25) -or ($case.name -eq 'matching' -and $obj.eligibleTotal -ne 14997)){throw "Unexpected $($case.name) total $($obj.total)"}
+   $rowCount = if ($case.name -eq 'directory') {$obj.items.Count} else {$obj.rows.Count}
+   $expectedRows = if ($case.name -eq 'directory') {10} else {$case.rows ?? 25}
+   if ($obj.total -ne $case.total -or $rowCount -ne $expectedRows) {
+    throw "Unexpected $($case.name) total $($obj.total) or row count $rowCount"
+   }
+   if ($case.name -like 'analytics*' -and $obj.summary.certified -ne 14997) {
+    throw "Unexpected certified employee count $($obj.summary.certified)"
+   }
+   if ($case.name -eq 'matching' -and $obj.eligibleTotal -ne 14997) {
+    throw "Unexpected matching employee count $($obj.eligibleTotal)"
+   }
    [pscustomobject]@{name=$case.name;ms=$watch.ElapsedMilliseconds;error=$null}
   } catch {[pscustomobject]@{name=$case.name;ms=$watch.ElapsedMilliseconds;error=$_.Exception.Message}} finally {$cn.Dispose()}
  } -ThrottleLimit $level
@@ -64,6 +94,10 @@ foreach($level in $Levels){
  $times=@($results.ms|Sort-Object)
  $failed=@($results|Where-Object error)
  "burst=$level n=$($times.Count) failed=$($failed.Count) p50=$($times[[math]::Ceiling($times.Count*.5)-1]) p95=$($times[[math]::Ceiling($times.Count*.95)-1]) max=$($times[-1]) rps=$([math]::Round(($times.Count-$failed.Count)/$time,2))"
+ foreach ($group in $results | Group-Object name) {
+  $successful = @($group.Group | Where-Object { -not $_.error } | Sort-Object ms)
+  $p95 = if ($successful.Count) {$successful[[math]::Ceiling($successful.Count*.95)-1].ms} else {'unavailable'}
+  "burst=$level workload=$($group.Name) n=$($group.Count) failed=$($group.Count-$successful.Count) p95=$p95"
+ }
  if($failed.Count){throw $failed[0].error}
- if($level -eq 1){$results|ForEach-Object {"$($_.name) $($_.ms)"}}
 }
