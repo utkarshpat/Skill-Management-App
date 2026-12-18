@@ -1,4 +1,4 @@
-# Skill Management App
+# Skill Edge App
 
 Workforce skills, certifications and approvals on React, TypeScript, Express and Azure SQL. **Skill Genie** is the AI assistant within the application. Node 24 and the lockfile define the development runtime.
 

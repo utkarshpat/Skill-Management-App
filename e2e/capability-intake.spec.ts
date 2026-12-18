@@ -214,6 +214,12 @@ test('Add skill defaults to Technical and can select a flat Functional skill by 
   page,
 }) => {
   await mockIntake(page);
+  await page.route('**/api/my-skills/domain-experience', route => {
+    expect(route.request().method()).toBe('GET');
+    return route.fulfill({
+      json: { canClaim: true, terms: [{ id: 'domain-1', kind: 'DOMAIN', name: 'Testing' }] },
+    });
+  });
   await page.route('**/api/capability-submissions?view=mine', r =>
     r.fulfill({ json: { records: [] } }),
   );
@@ -263,6 +269,17 @@ test('Add skill defaults to Technical and can select a flat Functional skill by 
     .getByRole('button', { name: /Oracle EPM/ })
     .click();
   await expect(page.getByRole('dialog', { name: 'Oracle EPM', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Close Oracle EPM' }).click();
+  await dialog.getByRole('button', { name: 'Domain', exact: true }).click();
+  const domain = page.getByRole('dialog', { name: 'Add domain experience' });
+  await domain.getByLabel('Work domain').selectOption('domain-1');
+  await domain.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(dialog.getByRole('button', { name: 'Functional', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await expect(dialog.getByPlaceholder('Search skill or vendor…')).toHaveValue('Oracle');
+  await expect(dialog.getByRole('button', { name: 'Remove Oracle EPM' })).toBeVisible();
 });
 
 test('portfolio add actions open the right step and preserve the linked draft when switching', async ({
@@ -272,14 +289,9 @@ test('portfolio add actions open the right step and preserve the linked draft wh
   await page.route('**/api/capability-submissions?view=mine', r =>
     r.fulfill({ json: { records: [] } }),
   );
-  await page.goto('/my-skills');
-  await expect(
-    page.getByRole('heading', { name: 'Skills & Certifications', exact: true }),
-  ).toBeVisible();
-  const portfolio = page.getByRole('group', { name: 'Portfolio type' });
-  await portfolio.getByRole('button', { name: /^Certifications\b/ }).click();
+  await page.goto('/certifications');
+  await expect(page.getByRole('heading', { name: 'Certifications', exact: true })).toBeVisible();
   await expect(page.getByRole('combobox', { name: 'Filter credential validity' })).toBeVisible();
-  await portfolio.getByRole('button', { name: /^Skills\b/ }).click();
   const addCertificate = page
     .getByRole('group', { name: 'Page actions' })
     .getByRole('button', { name: 'Add certificate', exact: true });
@@ -298,6 +310,8 @@ test('portfolio add actions open the right step and preserve the linked draft wh
   await certificateEntry.getByRole('button', { name: 'Close Add certificate' }).click();
   await page.getByRole('button', { name: 'Discard', exact: true }).click();
 
+  await page.goto('/my-skills');
+  await expect(page.getByRole('heading', { name: 'Skills', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Add skill', exact: true }).click();
   const composer = page.getByRole('dialog', { name: 'Add skill', exact: true });
   await expect(composer.getByRole('button', { name: 'Skills', exact: true })).toHaveAttribute(

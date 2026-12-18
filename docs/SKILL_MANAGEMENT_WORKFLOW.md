@@ -1,4 +1,4 @@
-# Skill Management App operating workflow
+# Skill Edge App operating workflow
 
 Leadership briefing prepared on 20 November 2026. The app gives authorized leaders a view of recorded skills, certifications and renewal exposure within their remit. **Skill Genie** is the AI assistant inside the app. The current release runs in company development. The proposed pilot evaluates usefulness, process quality and access boundaries before broader rollout. [Current operations](CURRENT_OPERATIONS.md)
 

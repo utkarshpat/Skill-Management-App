@@ -1,11 +1,11 @@
 # Documentation index
 
-Updated 20 November 2026. Start with [current company operations](CURRENT_OPERATIONS.md), the [Skill Management App workflow and pilot brief](SKILL_MANAGEMENT_WORKFLOW.md), and the [Azure DevOps deployment runbook](AZURE_DEVOPS.md). Dated audit files retain the evidence and scope from their original review.
+Updated 20 November 2026. Start with [current company operations](CURRENT_OPERATIONS.md), the [Skill Edge App workflow and pilot brief](SKILL_MANAGEMENT_WORKFLOW.md), and the [Azure DevOps deployment runbook](AZURE_DEVOPS.md). Dated audit files retain the evidence and scope from their original review.
 
 | Reference                                                                                     | Purpose                                                                                                          |
 | --------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
 | [Current company operations](CURRENT_OPERATIONS.md)                                           | Current evidence, environment, SSO/bulk provisioning, KT enabled, remaining acceptance                           |
-| [Skill Management App workflow and pilot brief](SKILL_MANAGEMENT_WORKFLOW.md)                           | Employee-to-analytics workflow, responsibilities, demo and proposed pilot measures |
+| [Skill Edge App workflow and pilot brief](SKILL_MANAGEMENT_WORKFLOW.md)                           | Employee-to-analytics workflow, responsibilities, demo and proposed pilot measures |
 | [Azure DevOps deployment runbook](AZURE_DEVOPS.md)                                           | Current source deployment and gated pipeline cutover |
 | [Real-user SSO and provisioning](REAL_USER_SSO.md)                                            | Runtime configuration, shared registration, reviewed bulk mapping and binding audits                             |
 | [Real-user cutover](REAL_USER_CUTOVER.md)                                                     | Completed cutover evidence, source/audit retention and historical preparation                                    |

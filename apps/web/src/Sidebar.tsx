@@ -98,7 +98,7 @@ export function Sidebar({
           {collapsed ? <ChevronRight size={12} /> : <ChevronLeft size={12} />}
         </button>
       )}
-      <p className="nav-caption">SKILL MANAGEMENT APP</p>
+      <p className="nav-caption">SKILL EDGE APP</p>
       {children(selectDestination)}
     </aside>
   );

@@ -34,7 +34,7 @@ pool:
 
 stages:
   - stage: Build
-    displayName: Test and build Skill Management App
+    displayName: Test and build Skill Edge App
     condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
     jobs:
       - job: BuildApp
@@ -111,7 +111,7 @@ stages:
                 artifacts/coverage/current/*/junit.xml
                 artifacts/e2e/junit.xml
               mergeTestResults: true
-              testRunTitle: Skill Management App regression tests
+              testRunTitle: Skill Edge App regression tests
               failTaskOnFailedTests: true
               failTaskOnFailureToPublishResults: true
               failTaskOnMissingResultsFile: true

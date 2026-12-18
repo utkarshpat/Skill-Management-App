@@ -1,17 +1,18 @@
-import { Megaphone, BarChart3, BookOpen, Compass, ShieldCheck, UserRound } from 'lucide-react';
+import {
+  Megaphone,
+  BarChart3,
+  BookOpen,
+  Compass,
+  Award,
+  ShieldCheck,
+  UserRound,
+} from 'lucide-react';
 
 export const administrationShellFor = (pathname: string, administration: boolean) =>
   pathname === '/access' || administration;
-export function personalPortfolioLabel(
-  capabilities?: Pick<PersonalNavigationCapabilities, 'ownSkills' | 'certifications'>,
-) {
-  if (!capabilities || (capabilities.ownSkills && capabilities.certifications))
-    return 'Skills & Certifications';
-  return capabilities.certifications ? 'Certifications' : 'Skills';
-}
 export const personalPageTitle = (
   pathname: string | undefined,
-  capabilities?: Pick<PersonalNavigationCapabilities, 'ownSkills' | 'certifications'>,
+  _capabilities?: Pick<PersonalNavigationCapabilities, 'ownSkills' | 'certifications'>,
 ) =>
   pathname === '/announcements'
     ? 'Announcements'
@@ -23,15 +24,17 @@ export const personalPageTitle = (
           ? 'Learning & development'
           : pathname === '/skill-reviews'
             ? 'Approvals'
-            : pathname === '/my-skills' || pathname === '/certifications'
-              ? personalPortfolioLabel(capabilities)
-              : pathname === '/profile'
-                ? 'My profile'
-                : pathname === '/skills'
-                  ? 'Skill catalogue'
-                  : pathname === '/workspace'
-                    ? 'My workspace'
-                    : undefined;
+            : pathname === '/my-skills'
+              ? 'Skills'
+              : pathname === '/certifications'
+                ? 'Certifications'
+                : pathname === '/profile'
+                  ? 'My profile'
+                  : pathname === '/skills'
+                    ? 'Skill catalogue'
+                    : pathname === '/workspace'
+                      ? 'My workspace'
+                      : undefined;
 export const catalogueRouteAllowed = (capabilities: { catalogue?: boolean } | undefined) =>
   capabilities?.catalogue === true;
 export const catalogueNavigationVisible = (
@@ -100,15 +103,11 @@ export function personalNavigationItems(
     ...(capabilities.learning
       ? [{ id: 'learning', label: 'Learn & Grow', href: '/learning', icon: BookOpen }]
       : []),
-    ...(capabilities.ownSkills || capabilities.certifications
-      ? [
-          {
-            id: 'my-skills',
-            label: personalPortfolioLabel(capabilities),
-            href: capabilities.ownSkills ? '/my-skills' : '/certifications',
-            icon: Compass,
-          },
-        ]
+    ...(capabilities.ownSkills
+      ? [{ id: 'my-skills', label: 'Skills', href: '/my-skills', icon: Compass }]
+      : []),
+    ...(capabilities.certifications
+      ? [{ id: 'certifications', label: 'Certifications', href: '/certifications', icon: Award }]
       : []),
     ...(capabilities.reviewSkills || capabilities.issuerApprovals
       ? [{ id: 'skill-reviews', label: 'Approvals', href: '/skill-reviews', icon: ShieldCheck }]
@@ -124,8 +123,6 @@ export function personalNavigationItems(
       : []),
   ].map(item => ({
     ...item,
-    active:
-      pathname === item.href ||
-      (item.id === 'my-skills' && ['/my-skills', '/certifications'].includes(pathname ?? '')),
+    active: pathname === item.href,
   }));
 }

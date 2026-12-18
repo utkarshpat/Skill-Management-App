@@ -600,7 +600,7 @@ export function previewBusiness(
       );
     if (losesDefault('skill.view'))
       baselineWarnings.push(
-        'Employees who rely on the default skills grant may lose Skills & Certifications, the published skill catalogue and the ability to submit claims.',
+        'Employees who rely on the default skills grant may lose Skills and Certifications, the published skill catalogue and the ability to submit claims.',
       );
     if (losesDefault('learning.view'))
       baselineWarnings.push(

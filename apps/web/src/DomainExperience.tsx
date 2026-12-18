@@ -518,6 +518,31 @@ function ExperienceDialog({
     </EditDialog>
   );
 }
+export function DomainExperienceClaimDialog({
+  onClose,
+  onSaved,
+}: {
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const { data, error, refresh } = useExperienceData<ExperienceData>(ownPath);
+  if (data?.canClaim && data.terms?.some(term => term.kind === 'DOMAIN')) {
+    return <ExperienceDialog terms={data.terms} onClose={onClose} onSaved={onSaved} />;
+  }
+  return (
+    <FormDialog title="Add domain experience" onClose={onClose} className="dx-editor-dialog">
+      {!data ? (
+        <ReadState error={error} refresh={refresh} />
+      ) : (
+        <p role="status">
+          {data.canClaim
+            ? 'No work domains are published yet. Request a domain from your profile.'
+            : 'You do not have permission to submit domain experience.'}
+        </p>
+      )}
+    </FormDialog>
+  );
+}
 export function experienceDuration(months: number) {
   const years = Math.floor(months / 12),
     rest = months % 12;
@@ -555,7 +580,7 @@ function Dates({ entry }: { entry: Period }) {
 }
 export function ProfileDomainExperience() {
   const { data, error, refresh } = useExperienceData<ExperienceData>(ownPath);
-  const [editor, setEditor] = useState<Experience | 'new' | 'term'>();
+  const [editor, setEditor] = useState<Experience | 'term'>();
   const entries = [...(data?.entries ?? [])].sort((a, b) => b.startOn.localeCompare(a.startOn)),
     terms = data?.terms ?? [];
   const updated = () => {
@@ -569,15 +594,6 @@ export function ProfileDomainExperience() {
           <Briefcase size={19} aria-hidden="true" />
         </span>
         <h3>Domain experience</h3>
-        {data?.canClaim && (
-          <div className="dx-actions">
-            {terms.some(t => t.kind === 'DOMAIN') && (
-              <button type="button" className="primary-button" onClick={() => setEditor('new')}>
-                <Plus size={16} aria-hidden="true" /> Add experience
-              </button>
-            )}
-          </div>
-        )}
       </header>
       {!data ? (
         <ReadState {...{ error, refresh }} />
@@ -586,6 +602,7 @@ export function ProfileDomainExperience() {
           {!entries.length && (
             <div className="dx-profile-empty">
               <p>No domain experience has been submitted.</p>
+              {data.canClaim && <p>Add experience from Skills → Add skill → Domain.</p>}
             </div>
           )}
           {entries.some(e => e.approved) && (
@@ -661,7 +678,7 @@ export function ProfileDomainExperience() {
         editor && (
           <ExperienceDialog
             terms={terms}
-            entry={editor === 'new' ? undefined : editor}
+            entry={editor}
             onClose={() => setEditor(undefined)}
             onSaved={updated}
           />

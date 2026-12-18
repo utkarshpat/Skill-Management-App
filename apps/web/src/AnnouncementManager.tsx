@@ -1761,7 +1761,7 @@ export function AnnouncementManager({
                 </div>
                 <div className={'announcement-preview-stage' + (mobile ? ' is-mobile' : '')}>
                   <div className="announcement-preview-topbar">
-                    <span>Skill Management App</span>
+                    <span>Skill Edge App</span>
                     <small>
                       {mobile ? 'Mobile' : 'Desktop'} · {comparing ? 'Previous design' : 'Preview'}
                     </small>

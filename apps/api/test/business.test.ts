@@ -261,7 +261,7 @@ test('employee permission edits preserve required profile and change only the ba
   );
   assert.match(
     withDependencies.warnings.join(' '),
-    /Skills & Certifications.*ability to submit claims/,
+    /Skills and Certifications.*ability to submit claims/,
   );
   assert.match(
     withDependencies.warnings.join(' '),

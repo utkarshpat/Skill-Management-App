@@ -187,6 +187,7 @@ export function Workspace({
     'announcements',
     'profile',
     'my-skills',
+    'certifications',
     'requests',
     'learning',
     'skills',

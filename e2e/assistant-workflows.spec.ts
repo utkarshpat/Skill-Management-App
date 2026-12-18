@@ -845,7 +845,7 @@ test('assistant: workflow and deployment replies are displayed without code bloc
     return r.fulfill({
       json: {
         reply: String(body.message).includes('factorial')
-          ? 'Main Skill Management App workflows mein madad kar sakta hoon, lekin general code generate nahi kar sakta.'
+          ? 'Main Skill Edge App workflows mein madad kar sakta hoon, lekin general code generate nahi kar sakta.'
           : 'Configured AI provider: azure. Deployment: team-deployment. Yeh server-configured deployment name hai.',
         sources: [],
         conversationId: ids.person,

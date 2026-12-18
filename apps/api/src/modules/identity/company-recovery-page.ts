@@ -4,7 +4,7 @@ export function companyRecoveryPage(failed: boolean, nonce: string) {
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Resume your work | Skill Management App</title>
+  <title>Resume your work | Skill Edge App</title>
   <style nonce="${nonce}">
     :root { color-scheme: light dark; font: 16px system-ui, sans-serif; }
     body { margin: 0; min-height: 100vh; box-sizing: border-box; padding: 1rem; display: grid; place-items: center; }
@@ -16,7 +16,7 @@ export function companyRecoveryPage(failed: boolean, nonce: string) {
 </head>
 <body>
   <main>
-    <p>Skill Management App</p>
+    <p>Skill Edge App</p>
     <h1>${failed ? 'Microsoft sign-in could not finish' : 'Return to your work'}</h1>
     <p id="status" role="status">${
       failed

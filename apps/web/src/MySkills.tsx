@@ -414,14 +414,18 @@ export function MySkills({
       setBusy(false);
     }
   }
-  const showCertificateBulkAction = Boolean(canImportCertificates && certificateContext?.data);
+  const showCertificateBulkAction = Boolean(
+    initialType !== 'skill' && canImportCertificates && certificateContext?.data,
+  );
   const canAddCertificate = Boolean(certificateContext?.data?.canManage);
-  const actions = (state?.canClaim || canAddCertificate || showCertificateBulkAction) && (
+  const showAddSkill = initialType !== 'cert' && state?.canClaim;
+  const showAddCertificate = initialType !== 'skill' && canAddCertificate;
+  const actions = (showAddSkill || showAddCertificate || showCertificateBulkAction) && (
     <>
       {showCertificateBulkAction && (
         <ExcelBulkActions kind="certifications" showImport onImported={certificateContext?.retry} />
       )}
-      {canAddCertificate && (
+      {showAddCertificate && (
         <button
           className="admin-primary"
           disabled={busy || loading}
@@ -434,7 +438,7 @@ export function MySkills({
           Add certificate
         </button>
       )}
-      {state?.canClaim && (
+      {showAddSkill && (
         <button
           className="admin-primary"
           disabled={busy || loading}
@@ -454,6 +458,7 @@ export function MySkills({
       <CapabilitySubmissions onUpdated={() => void load()} />
       {combined && (
         <CapabilityComposer
+          allowDomainClaim={Boolean(state?.canClaim && initialType !== 'cert')}
           submissionId={combinedId}
           initialSkill={intakeEntry?.skill}
           initialSkillDraft={intakeEntry?.draft}

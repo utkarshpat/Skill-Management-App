@@ -71,7 +71,7 @@ test('defaults prioritize daily work across permission combinations and put prof
     ['requests', 'profile'],
   );
 });
-test('portfolio navigation combines both destinations without restoring denied tabs or reviews', () => {
+test('skills and certifications have independent authorized navigation and active states', () => {
   for (const pathname of ['/my-skills', '/certifications']) {
     const capabilities = {
       ownProfile: true,
@@ -80,21 +80,29 @@ test('portfolio navigation combines both destinations without restoring denied t
       reviewSkills: true,
     };
     const items = personalNavigationItems(capabilities, pathname);
-    assert.equal(items.filter(item => item.label === 'Skills & Certifications').length, 1);
-    assert.equal(personalPageTitle(pathname, capabilities), 'Skills & Certifications');
+    assert.equal(items.find(item => item.id === 'my-skills')?.label, 'Skills');
+    assert.equal(items.find(item => item.id === 'certifications')?.label, 'Certifications');
     assert.equal(
-      items.some(item => item.id === 'certifications'),
-      false,
+      personalPageTitle(pathname, capabilities),
+      pathname === '/my-skills' ? 'Skills' : 'Certifications',
     );
-    assert.equal(items.find(item => item.id === 'my-skills')?.active, true);
+    assert.equal(items.find(item => item.id === 'my-skills')?.active, pathname === '/my-skills');
+    assert.equal(
+      items.find(item => item.id === 'certifications')?.active,
+      pathname === '/certifications',
+    );
     assert.equal(items.find(item => item.id === 'skill-reviews')?.label, 'Approvals');
   }
   const limited = personalNavigationItems(
     { ownProfile: true, ownSkills: false, certifications: true, reviewSkills: false },
     '/certifications',
   );
-  assert.equal(limited.find(item => item.id === 'my-skills')?.href, '/certifications');
-  assert.equal(limited.find(item => item.id === 'my-skills')?.label, 'Certifications');
+  assert.equal(
+    limited.some(item => item.id === 'my-skills'),
+    false,
+  );
+  assert.equal(limited.find(item => item.id === 'certifications')?.href, '/certifications');
+  assert.equal(limited.find(item => item.id === 'certifications')?.label, 'Certifications');
   assert.equal(personalPageTitle('/my-skills', { ownSkills: true }), 'Skills');
   assert.equal(
     limited.some(item => item.id === 'skill-reviews'),

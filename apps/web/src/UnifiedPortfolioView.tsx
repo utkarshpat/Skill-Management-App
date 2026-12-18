@@ -104,7 +104,9 @@ export function UnifiedPortfolioView({
   onRenewCertificate?: (record: CertificationRecord) => void;
 }) {
   const today = certificatesToday ?? new Date().toISOString().slice(0, 10);
-  const [typeFilter, setTypeFilter] = useState<PortfolioType>(initialType);
+  const [selectedType, setTypeFilter] = useState<PortfolioType>(initialType);
+  const separate = initialType !== 'all';
+  const typeFilter = separate ? initialType : selectedType;
   const [statusChip, setStatusChip] = useState<StatusChip>('');
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('');
@@ -309,49 +311,59 @@ export function UnifiedPortfolioView({
   return (
     <section
       className="skills-profile"
-      aria-label="My skills and certifications portfolio"
+      aria-label={
+        separate
+          ? typeFilter === 'skill'
+            ? 'My skills portfolio'
+            : 'My certifications portfolio'
+          : 'My skills and certifications portfolio'
+      }
       aria-busy={loading}
     >
-      <div className="skills-metrics">
-        <button
-          type="button"
-          className="skills-metric total"
-          aria-label={`Skills: ${claims.length}. Show skills`}
-          aria-pressed={typeFilter === 'skill' && !status && !statusChip}
-          onClick={() => {
-            reset();
-            setTypeFilter(prev => (prev === 'skill' && !status && !statusChip ? 'all' : 'skill'));
-          }}
-        >
-          <div>
-            <strong>{claims.length}</strong>
-            <span>Skills</span>
-            <small className="skills-metric-sub">In your portfolio</small>
-          </div>
-          <span className="skills-metric-icon">
-            <Layers size={22} aria-hidden="true" />
-          </span>
-        </button>
+      <div className={`skills-metrics${separate ? ' skills-metrics-separated' : ''}`}>
+        {(!separate || typeFilter === 'skill') && (
+          <button
+            type="button"
+            className="skills-metric total"
+            aria-label={`Skills: ${claims.length}. Show skills`}
+            aria-pressed={typeFilter === 'skill' && !status && !statusChip}
+            onClick={() => {
+              reset();
+              setTypeFilter(prev => (prev === 'skill' && !status && !statusChip ? 'all' : 'skill'));
+            }}
+          >
+            <div>
+              <strong>{claims.length}</strong>
+              <span>Skills</span>
+              <small className="skills-metric-sub">In your portfolio</small>
+            </div>
+            <span className="skills-metric-icon">
+              <Layers size={22} aria-hidden="true" />
+            </span>
+          </button>
+        )}
 
-        <button
-          type="button"
-          className="skills-metric reviewed"
-          aria-label={`Certifications: ${activeCertificates.length}. Show certifications`}
-          aria-pressed={typeFilter === 'cert' && !status && !statusChip}
-          onClick={() => {
-            reset();
-            setTypeFilter(prev => (prev === 'cert' && !status && !statusChip ? 'all' : 'cert'));
-          }}
-        >
-          <div>
-            <strong>{activeCertificates.length}</strong>
-            <span>Certifications</span>
-            <small className="skills-metric-sub">Held or in progress</small>
-          </div>
-          <span className="skills-metric-icon">
-            <Award size={22} aria-hidden="true" />
-          </span>
-        </button>
+        {(!separate || typeFilter === 'cert') && (
+          <button
+            type="button"
+            className="skills-metric reviewed"
+            aria-label={`Certifications: ${activeCertificates.length}. Show certifications`}
+            aria-pressed={typeFilter === 'cert' && !status && !statusChip}
+            onClick={() => {
+              reset();
+              setTypeFilter(prev => (prev === 'cert' && !status && !statusChip ? 'all' : 'cert'));
+            }}
+          >
+            <div>
+              <strong>{activeCertificates.length}</strong>
+              <span>Certifications</span>
+              <small className="skills-metric-sub">Held or in progress</small>
+            </div>
+            <span className="skills-metric-icon">
+              <Award size={22} aria-hidden="true" />
+            </span>
+          </button>
+        )}
 
         <button
           type="button"
@@ -388,7 +400,11 @@ export function UnifiedPortfolioView({
           <div>
             <strong>{attentionCount}</strong>
             <span>Needs attention</span>
-            <small className="skills-metric-sub">Drafts, changes or expiring</small>
+            <small className="skills-metric-sub">
+              {separate && typeFilter === 'skill'
+                ? 'Drafts or changes'
+                : 'Drafts, changes or expiring'}
+            </small>
           </div>
           <span className="skills-metric-icon">
             <AlertCircle size={22} aria-hidden="true" />
@@ -405,29 +421,40 @@ export function UnifiedPortfolioView({
       )}
 
       <div className="skills-content-grid">
-        <section className="skills-list-card" aria-label="Your skills and certifications">
+        <section
+          className="skills-list-card"
+          aria-label={
+            separate
+              ? typeFilter === 'skill'
+                ? 'Your skills'
+                : 'Your certifications'
+              : 'Your skills and certifications'
+          }
+        >
           <div className="portfolio-toolbar-top">
-            <div className="portfolio-type-tabs" role="group" aria-label="Portfolio type">
-              {[
-                { id: 'all' as const, label: 'All', count: totalAll },
-                { id: 'skill' as const, label: 'Skills', count: claims.length },
-                {
-                  id: 'cert' as const,
-                  label: 'Certifications',
-                  count: activeCertificates.length,
-                },
-              ].map(item => (
-                <button
-                  key={item.id}
-                  type="button"
-                  aria-pressed={typeFilter === item.id}
-                  onClick={() => selectType(item.id)}
-                >
-                  {item.label}
-                  <span>{item.count}</span>
-                </button>
-              ))}
-            </div>
+            {!separate && (
+              <div className="portfolio-type-tabs" role="group" aria-label="Portfolio type">
+                {[
+                  { id: 'all' as const, label: 'All', count: totalAll },
+                  { id: 'skill' as const, label: 'Skills', count: claims.length },
+                  {
+                    id: 'cert' as const,
+                    label: 'Certifications',
+                    count: activeCertificates.length,
+                  },
+                ].map(item => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    aria-pressed={typeFilter === item.id}
+                    onClick={() => selectType(item.id)}
+                  >
+                    {item.label}
+                    <span>{item.count}</span>
+                  </button>
+                ))}
+              </div>
+            )}
 
             <div className="portfolio-status-chips" role="group" aria-label="Status quick filters">
               <button
@@ -458,7 +485,13 @@ export function UnifiedPortfolioView({
 
           <div className="skills-filters portfolio-filters">
             <PortfolioSearch
-              label="Search skills and certifications"
+              label={
+                separate
+                  ? typeFilter === 'skill'
+                    ? 'Search skills'
+                    : 'Search certifications'
+                  : 'Search skills and certifications'
+              }
               query={query}
               onChange={value => {
                 setQuery(value);
@@ -542,7 +575,13 @@ export function UnifiedPortfolioView({
               <div
                 className="skills-items-container"
                 role="list"
-                aria-label="Your skills and certifications list"
+                aria-label={
+                  separate
+                    ? typeFilter === 'skill'
+                      ? 'Your skills list'
+                      : 'Your certifications list'
+                    : 'Your skills and certifications list'
+                }
               >
                 {rows.map(item => {
                   if (item.kind === 'skill') {
@@ -852,7 +891,11 @@ export function UnifiedPortfolioView({
               <span>{typeFilter === 'cert' ? <Award size={30} /> : <BookOpen size={30} />}</span>
               <h3>
                 {scopedTotal
-                  ? 'No matching skills or certifications'
+                  ? separate
+                    ? typeFilter === 'skill'
+                      ? 'No matching skills'
+                      : 'No matching certifications'
+                    : 'No matching skills or certifications'
                   : typeFilter === 'cert'
                     ? 'Start your credential portfolio'
                     : 'Start building your portfolio'}
@@ -860,7 +903,11 @@ export function UnifiedPortfolioView({
               <p>
                 {scopedTotal
                   ? 'Try another search or clear your filters.'
-                  : 'Add a published skill or certification to track your progress and approvals in one place.'}
+                  : separate
+                    ? typeFilter === 'skill'
+                      ? 'Add a skill to track your proficiency and approvals.'
+                      : 'Add a certification to track your credentials and approvals.'
+                    : 'Add a published skill or certification to track your progress and approvals in one place.'}
               </p>
               {scopedTotal > 0 && (
                 <button type="button" className="secondary-button" onClick={reset}>
@@ -939,7 +986,9 @@ export function UnifiedPortfolioView({
               </div>
             ) : (
               <p className="skills-insight-empty">
-                Your categories will appear as you add skills or certifications.
+                {separate
+                  ? `Your categories will appear as you add ${typeFilter === 'skill' ? 'skills' : 'certifications'}.`
+                  : 'Your categories will appear as you add skills or certifications.'}
               </p>
             )}
             <button
@@ -947,10 +996,14 @@ export function UnifiedPortfolioView({
               className="skills-text-link"
               onClick={() => {
                 reset();
-                setTypeFilter('all');
+                setTypeFilter(initialType);
               }}
             >
-              View full portfolio
+              {separate
+                ? typeFilter === 'skill'
+                  ? 'View all skills'
+                  : 'View all certifications'
+                : 'View full portfolio'}
               <ArrowUpRight size={14} />
             </button>
           </section>
@@ -963,7 +1016,10 @@ export function UnifiedPortfolioView({
               <h3>Your next step</h3>
               <p>
                 {attentionCount} {attentionCount === 1 ? 'item needs' : 'items need'} your
-                attention. Review drafts, feedback or expiring certificates.
+                attention.{' '}
+                {separate && typeFilter === 'skill'
+                  ? 'Review drafts and feedback.'
+                  : 'Review drafts, feedback or expiring certificates.'}
               </p>
               <button
                 type="button"

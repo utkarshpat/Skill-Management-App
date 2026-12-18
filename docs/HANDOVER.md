@@ -1,6 +1,10 @@
-# Skill Management App handover
+# Skill Edge App handover
 
 Version: 2026-12-18. The interactive reader is `/knowledgetransfer`. Repository code and reviewed SQL migrations define implemented behavior. The approved Access Management baseline defines policy. The schema and API inventories describe repository sources. See [current company operations](CURRENT_OPERATIONS.md) for deployment evidence.
+
+## Product branding and personal portfolio
+
+The application is named **Skill Edge App**. The sidebar provides independent Skills (`/my-skills`) and Certifications (`/certifications`) destinations, controlled by their existing capabilities. Each destination shows its own records, filters and primary add action. Linked skill and certification submissions retain their shared intake and approval workflow. In Add skill, Domain opens the dated experience form beside Technical and Functional. Domain submissions use the existing separate N+1 review endpoint. The profile retains the reverse chronological timeline, updates and catalogue requests. Existing URLs and deployment resource names continue to identify the same application.
 
 ## Paged access administration and announcement responses
 
@@ -229,7 +233,7 @@ A detected SQL monthly-quota pause produces a safe 503 response where propagated
 
 ## Product & Business Requirements
 
-The Skill Management App connects employee skills and certification records to governed approvals and authorized analytics. Skill Genie is the in-app assistant. The requirements below include Learn & Grow and Requests & Incidents, which the current release reserves for phase two.
+The Skill Edge App connects employee skills and certification records to governed approvals and authorized analytics. Skill Genie is the in-app assistant. The requirements below include Learn & Grow and Requests & Incidents, which the current release reserves for phase two.
 
 | Requirement                 | Implemented behavior                                                                                                     | Acceptance rule                                                                            |
 | --------------------------- | ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------ |

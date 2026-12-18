@@ -18,6 +18,7 @@ import { prepareSkillEvidenceFile } from '../evidence-image';
 import { ClaimEvidence } from '../ClaimEvidence';
 import type { Claim } from '../MySkills';
 import { FormDialog } from '../FormDialog';
+import { DomainExperienceClaimDialog } from '../DomainExperience';
 import { authenticatedFetch } from '../auth';
 import { readApiResponse } from '../api-response';
 import { toast } from '../toast';
@@ -196,10 +197,12 @@ export function CapabilityComposer({
   submissionId,
   renewal,
   initialCredential,
+  allowDomainClaim = false,
   onClose,
   onSaved,
 }: {
   entry?: 'skill' | 'certificate';
+  allowDomainClaim?: boolean;
   initialSkill?: {
     id?: string;
     name?: string;
@@ -291,6 +294,7 @@ export function CapabilityComposer({
   const loadedCataloguePage = useRef(0);
   const [catalogueAttempt, setCatalogueAttempt] = useState(0);
   const [skillType, setSkillType] = useState<'TECHNICAL' | 'FUNCTIONAL'>('TECHNICAL');
+  const [domainClaimOpen, setDomainClaimOpen] = useState(false);
   const [cataloguePage, setCataloguePage] = useState(1);
   const [catalogueTotal, setCatalogueTotal] = useState(0);
   const [query, setQuery] = useState(''),
@@ -1539,6 +1543,16 @@ export function CapabilityComposer({
                             {type === 'TECHNICAL' ? 'Technical' : 'Functional'}
                           </button>
                         ))}
+                        {allowDomainClaim && (
+                          <button
+                            type="button"
+                            className="secondary-button"
+                            disabled={working}
+                            onClick={() => setDomainClaimOpen(true)}
+                          >
+                            Domain
+                          </button>
+                        )}
                       </div>
                     </div>
                   </header>
@@ -2009,6 +2023,16 @@ export function CapabilityComposer({
           </>
         }
       ></FormDialog>
+      {domainClaimOpen && (
+        <DomainExperienceClaimDialog
+          onClose={() => setDomainClaimOpen(false)}
+          onSaved={() => {
+            setDomainClaimOpen(false);
+            toast.success('Domain experience submitted to your N+1. View it in your profile.');
+            if (!submissionId && !dirty.current && !skills.length && !certs.length) onClose();
+          }}
+        />
+      )}
       {editingSkill &&
         skills
           .filter(s => s.choice.id === editingSkill)

@@ -33,9 +33,10 @@ export function CapabilityPortfolio({
       ) : (
         <SkillCertificates enabled={Boolean(certifications)}>
           <MySkills
+            key={pathname}
             actionsContainer={actionsContainer}
             unified={Boolean(ownSkills && certifications)}
-            initialType={certificateRoute && certifications ? 'cert' : 'all'}
+            initialType={certificateRoute ? 'cert' : 'skill'}
             canImportCertificates={Boolean(
               workspace.capabilities.ownProfile &&
               workspace.capabilities.administration &&

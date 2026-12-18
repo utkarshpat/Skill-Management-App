@@ -2,7 +2,7 @@ import { test, expect, fixture, ids, type State } from './browser-fixture';
 import { certificates, people, plan, request as workforceRequest } from './workforce-data';
 
 test('employee can safely retry a dated domain experience submission', async ({ page }) => {
-  await fixture(page, { role: 'employee' });
+  await fixture(page, { role: 'employee', realistic: true });
   const domainId = '1b69a841-5b6a-4cb1-a18f-cd84fa755d01';
   const industryId = '1b69a841-5b6a-4cb1-a18f-cd84fa755d02';
   const terms = [
@@ -60,9 +60,13 @@ test('employee can safely retry a dated domain experience submission', async ({ 
     expect(submitted.intentId).toBe(firstIntent);
     return route.fulfill({ json: { id: firstIntent } });
   });
-  await page.goto('/profile');
-  const region = page.getByRole('region', { name: 'Domain experience', exact: true });
-  await region.getByRole('button', { name: 'Add experience' }).click();
+  await page.goto('/my-skills');
+  await page.getByRole('button', { name: 'Add skill', exact: true }).click();
+  const composer = page.getByRole('dialog', { name: 'Add skill', exact: true });
+  await composer
+    .getByRole('group', { name: 'Skill type' })
+    .getByRole('button', { name: 'Domain', exact: true })
+    .click();
   const dialog = page.getByRole('dialog', { name: 'Add domain experience' });
   await dialog.getByLabel('Work domain').selectOption(domainId);
   await dialog.getByLabel('Industry (optional)').selectOption(industryId);
@@ -75,6 +79,10 @@ test('employee can safely retry a dated domain experience submission', async ({ 
   );
   await dialog.getByRole('button', { name: 'Submit to N+1' }).click();
   await expect(dialog).toBeHidden();
+  await expect(composer).toBeHidden();
+  await page.goto('/profile');
+  const region = page.getByRole('region', { name: 'Domain experience', exact: true });
+  await expect(region.getByRole('button', { name: 'Add experience' })).toHaveCount(0);
   await expect(region.getByText('Business Analysis · Healthcare', { exact: true })).toHaveCount(1);
   await expect(region).toContainText('SUBMITTED');
   await expect(
@@ -313,7 +321,7 @@ test('one Microsoft button retries a failed sign-in with account selection', asy
     route.fulfill({ contentType: 'text/html', body: '<title>Microsoft sign-in</title>' }),
   );
   await page.goto('/profile?signin=failed');
-  const card = page.getByRole('region', { name: /^(Welcome back|Skill Management App)$/ });
+  const card = page.getByRole('region', { name: /^(Welcome back|Skill Edge App)$/ });
   const signIn = card.getByRole('button', { name: 'Continue with Microsoft' });
   await expect(card.getByRole('button')).toHaveCount(1);
   const login = page.waitForRequest(
@@ -489,7 +497,7 @@ test('workforce: employee filters delivered skills and reads approval feedback',
   await fixture(page, { role: 'employee', realistic: true });
   await page.goto('/my-skills');
   await expect(page.getByRole('button', { name: 'View SQL claim' })).toBeVisible();
-  await page.getByRole('searchbox', { name: 'Search skills and certifications' }).fill('Python');
+  await page.getByRole('searchbox', { name: 'Search skills', exact: true }).fill('Python');
   await expect(page.getByRole('button', { name: 'View SQL claim' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Edit Python draft' })).toBeVisible();
   await page.getByRole('button', { name: 'Clear portfolio filters' }).click();
@@ -597,7 +605,7 @@ test('workforce: expired reviewed credential remains visible with renewal contex
   await expect(dialog.getByRole('button', { name: 'Approve', exact: true })).toHaveCount(0);
 });
 
-test('portfolio combines skills and certificates with one type switch and shared status filters', async ({
+test('separate sidebar destinations show only their portfolio type and retain status filters', async ({
   page,
 }) => {
   await fixture(page, { role: 'employee', realistic: true });
@@ -626,24 +634,29 @@ test('portfolio combines skills and certificates with one type switch and shared
     }),
   );
   await page.goto('/my-skills');
-  const sections = page.getByRole('group', { name: 'Portfolio type' });
-  const all = sections.getByRole('button', { name: /^All\b/ });
-  const certifications = sections.getByRole('button', { name: /^Certifications\b/ });
   const pending = page.getByRole('listitem', { name: 'Pending AWS credential' });
   const skill = page.getByRole('button', { name: 'View SQL claim' });
-  await expect(all).toHaveAttribute('aria-pressed', 'true');
   await expect(skill).toBeVisible();
-  await expect(pending).toBeVisible();
+  await expect(pending).toHaveCount(0);
+  await expect(page.getByRole('group', { name: 'Portfolio type' })).toHaveCount(0);
   const chips = page.getByRole('group', { name: 'Status quick filters' });
   await chips.getByRole('button', { name: /^Needs action/ }).click();
-  await expect(pending).toBeVisible();
   await expect(skill).toHaveCount(0);
   await chips.getByRole('button', { name: /^Approved/ }).click();
   await expect(pending).toHaveCount(0);
   await expect(skill).toBeVisible();
   await page.getByRole('button', { name: 'Clear portfolio filters' }).click();
-  await certifications.click();
-  await expect(certifications).toHaveAttribute('aria-pressed', 'true');
+  if (page.viewportSize()!.width < 600)
+    await page.getByRole('button', { name: 'Open navigation' }).click();
+  const sidebar = page.locator('nav[aria-label="Personal workspace sections"]:visible');
+  await expect(sidebar.getByRole('link', { name: 'Skills', exact: true })).toHaveAttribute(
+    'aria-current',
+    'page',
+  );
+  await sidebar.getByRole('link', { name: 'Certifications', exact: true }).click();
+  await expect(page).toHaveURL(/\/certifications$/);
+  await expect(page.getByRole('heading', { name: 'Certifications', exact: true })).toBeVisible();
+  await expect(pending).toBeVisible();
   await expect(skill).toHaveCount(0);
   const expired = page.getByRole('listitem', { name: 'Microsoft Power BI Data Analyst' });
   await expect(expired.getByText('Expired', { exact: true })).toHaveCount(1);
