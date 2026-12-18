@@ -2,16 +2,9 @@
 
 ## Current delivery path
 
-As of 19 November 2026, Azure App Service `SSSkillmgmtAppWebAppDev` builds from the Azure Repos `production` branch using App Service Build Service. That path deployed `13508c2`. The public landing page, release frontend bundle and API health were verified. The operator reported applying SQL migration `115`. [Current company operations](CURRENT_OPERATIONS.md)
+The December Dev release uses Azure Pipelines from Azure Repos `main` and targets `SSSkillmgmtAppWebAppDev`. The `Deploy to Dev` stage follows a successful build. Apply required SQL migrations before the new runtime starts serving requests. Track the served frontend and authenticated smoke tests separately from the SQL ledger. [Current company operations](CURRENT_OPERATIONS.md)
 
-Azure Repos is the delivery remote. Keep the corresponding `main` and `production` refs aligned with the GitHub mirror after authorized promotions. The `production` branch in this setup targets the company **development** App Service.
-
-```mermaid
-flowchart LR
-    A["Push release to Azure Repos production"] --> B["App Service Deployment Center and Oryx build"]
-    B --> C["Company development App Service"]
-    C --> D["Verify live frontend and API health"]
-```
+The November Deployment Center setup used Azure Repos `production` to serve the company development App Service. Treat that branch mapping as historical. Azure Repos is the delivery remote for the current pipeline. GitHub mirrors approved source pushes.
 
 ## Single-build CI and CD
 
@@ -23,13 +16,13 @@ API and web regression coverage runs alongside Chromium setup and browser tests 
 
 The **Mutation** stage runs Stryker against API proficiency rules, web skill-date validation and team coverage indexing on `main`. It publishes HTML and JSON results and the run log as `mutation-test-reports`. Use the report to find surviving mutations and improve assertions. The initial score is a baseline and has no minimum threshold. Run the same check locally with `npm run test:mutation`.
 
-Once the Dev service connection is configured, approve the Dev deployment from the successful build's run page. The approval job runs without a build agent and expires after 24 hours. Batching holds subsequent push-triggered runs while an approval is pending. After approval, the deployment downloads that run's runtime ZIP and verifies the expected frontend bundle and `/api/ready`. Readiness requires a successful query through the app's runtime SQL identity. `/api/health` continues to report process liveness. [Manual validation in Azure Pipelines](https://learn.microsoft.com/en-us/azure/devops/pipelines/tasks/reference/manual-validation-v1?view=azure-pipelines)
+With the configured Dev service connection, the successful `main` build starts Dev deployment automatically. It downloads that run's runtime ZIP and verifies the expected frontend bundle and `/api/ready`. Readiness requires a successful query through the app's runtime SQL identity. `/api/health` reports process liveness. The optional Production stage has its own manual approval. [Pipeline configuration](../azure-pipelines.yml) · [Deployment jobs](../deploy-appservice.yml)
 
 ```mermaid
 flowchart LR
     A["Azure Repos main"] --> B["ADO tests and build"]
     B --> C["Publish release packages"]
-    C --> D["Approve and deploy to Dev"]
+    C --> D["Deploy to Dev"]
     D --> E["Verify expected bundle and SQL readiness"]
     E --> F["Optional Production approval"]
     C -. "Same runtime ZIP" .-> F
@@ -44,12 +37,12 @@ set, the server uses the existing OIDC client secret for compatibility. Hosted
 demo deployments require a 16–256 character access code and limit failed
 attempts per client on each instance.
 
-The Dev deployment stage is disabled by default. The existing Deployment Center path continues serving deployments until cutover.
+Use these cutover steps when setting up a new Dev environment or replacing a Deployment Center connection. The repository currently defaults the Dev service connection to `skill-management-app-dev`.
 
 1. Create an Azure Resource Manager service connection using workload identity federation, for example `skill-management-app-dev`. Scope access to the development App Service where feasible and authorize the delivery pipeline. [Microsoft service connection setup](https://learn.microsoft.com/en-us/azure/devops/pipelines/library/connect-to-azure?view=azure-devops)
-2. Confirm the target resource group `SS_SkillMgmtApp_Dev`, App Service `SSSkillmgmtAppWebAppDev` and current source deployment settings. Set the `appServiceConnection` default to the authorized connection and confirm the resulting `main` run publishes its release and reaches the Dev approval.
+2. Confirm the target resource group `SS_SkillMgmtApp_Dev`, App Service `SSSkillmgmtAppWebAppDev` and current source deployment settings. Set the `appServiceConnection` default to the authorized connection and confirm the `main` run publishes the release and reaches the Dev stage.
 3. During the cutover window, disconnect the Azure Repos source in Deployment Center and disable remote build by setting `SCM_DO_BUILD_DURING_DEPLOYMENT` and `ENABLE_ORYX_BUILD` to `false`. Keep the existing runtime identity, application startup and SQL/AI settings. [App Service ZIP deployment](https://learn.microsoft.com/en-us/azure/app-service/deploy-zip)
-4. Apply any required SQL migration ZIP scripts separately before approving the existing run. Approve Dev on that run to deploy its package. Verify sign-in and representative employee, manager, Business Analytics and Admin workflows.
+4. Apply required SQL migration ZIP scripts before the deployment runs. Verify the expected frontend and `/api/ready`, then check sign-in and representative employee, manager, Business Analytics and Admin workflows. [Migration runbook](AZURE_MIGRATION_RUNBOOK.md#19-apply-performance-migrations-136-through-138)
 
 If the `production` branch still carries the old pipeline YAML, its next promotion must include the new YAML so it stops triggering its own CI.
 

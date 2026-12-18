@@ -313,3 +313,25 @@ Do not fire every integration fixture at production automatically. Inspect each 
 Fill privately: operator; chosen path; source freeze UTC; source/target tenant/subscription/server/database; pinned Git commit; BACPAC hash/time; per-table manifest; Blob name/byte/hash manifest; approved identity mapping; runtime permission diff and binding remap; schema versions; preview/production deployments; each acceptance result; rollback and retention owner; remaining free allowance.
 
 **No-paid decision stays in force.** This guide prepares a legitimate eligible free target and a data-preserving process. It does not enable paid usage, create new identities/resources, access a paused database, recover unexported records or certify a completed migration.
+
+## 19. Apply performance migrations 136 through 138
+
+Use the ordered migration ZIP from the same release as the app. For SSMS, run the packaged scripts in order against the intended database. The wrapper checks the target and predecessor, runs the DDL in a transaction, records the version and returns `INSTALLED` or `ALREADY_INSTALLED`.
+
+1. `49_136_response_notification_roster_reads.sql`
+2. `50_137_bulk_role_assignment_reads.sql`
+3. `51_138_assignment_paging_and_receipts.sql`
+
+Check the connected target and all four versions before and after applying the package.
+
+```sql
+SELECT SERVERPROPERTY('ServerName') AS server_name, DB_NAME() AS database_name;
+SELECT version
+FROM dbo.SchemaMigration
+WHERE version BETWEEN 135 AND 138
+ORDER BY version;
+```
+
+If a preceding migration is unrecorded, check whether its raw DDL was installed. Compare the affected procedure/function definitions, index keys and runtime grants against the exact release applied to an isolated reference database. Record a missing version only after verifying its full effects. If anything differs, resolve the schema drift before proceeding. A procedure name or a successful app sign-in alone cannot establish that a release migration completed.
+
+In Dev on 18 December 2026, 136 and 137 were fully present with missing ledger entries. The verified reconciliation recorded both versions without replaying the DDL. The guarded 138 wrapper then returned `INSTALLED`, and the ledger read-back reached 138. After deployment, match the served frontend to the release, confirm `/api/ready`, and run the authenticated [assignment and announcement smoke tests](HANDOVER.md#paged-access-administration-and-announcement-responses).

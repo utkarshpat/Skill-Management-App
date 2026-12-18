@@ -1,8 +1,20 @@
-# Current company operations — 20 November 2026
+# Current company operations
 
 This is the current operational entry point. It supersedes old demo/deferred-SSO instructions for this company environment. Historical reports retain their original dates and evidence. Documentation is not enterprise go-live certification.
 
-## Release status
+## 18 December 2026 — Assignment and announcement performance release
+
+| Area                   | Verified evidence                                                                                                                                                                                                                                                                                                                                           |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Source                 | Commit `dab2007` is on GitHub and Azure DevOps `main`. [Azure DevOps run 266157](https://dev.azure.com/soprasteria/Skill%20Management%20App/_build/results?buildId=266157) builds and deploys the release to Dev.                                                                                                                                           |
+| Dev SQL                | On `SS-SkillMgmtApp-SQL-Dev`, the ledger initially showed 135. The installed 136/137 definitions matched the release references, including the announcement response index and runtime procedure grants. Versions 136/137 were recorded without rerunning their DDL. The guarded 138 script returned `INSTALLED`, and a read-back showed the ledger at 138. |
+| Local tests            | 545 API, 698 web and 10 infrastructure tests passed. Ten targeted desktop/mobile browser tests passed for announcements, People & Access and templates. Typecheck, web build and generated documentation checks passed.                                                                                                                                     |
+| Local SQL measurements | With 15,000 synthetic employees and 10,000 stored responses, cursor pages 2, 50 and 100 took 65–110 ms and matched the offset results. A 500-person preview selection read took 3.84 s. These measurements cover SQL execution in a local fixture.                                                                                                          |
+| Hosted acceptance      | At the documentation checkpoint, Dev readiness returned HTTP 200 and the site still served the preceding frontend bundle. Confirm the matching deployment and authenticated assignment/announcement flows before recording hosted acceptance.                                                                                                               |
+
+See [implementation and smoke tests](HANDOVER.md#paged-access-administration-and-announcement-responses) and [manual migration guidance](AZURE_MIGRATION_RUNBOOK.md#19-apply-performance-migrations-136-through-138).
+
+## 19 November 2026 release checkpoint
 
 | Area | Evidence as of 19 November 2026 |
 | --- | --- |
@@ -38,7 +50,7 @@ The explicit initial Admin has no manager; the designated Manager reports to the
 - `HOSTED_DEMO_LOGIN=false`, `DEV_DIRECT_LOGIN=false`; remove old demo access-code/session-secret settings. The server rejects Entra combined with temporary demo login.
 - Keep existing account, restricted managed-identity SQL/AI, SQL storage and same-origin hosting settings. Merge partial settings files; do not overwrite unrelated settings.
 - Keep `KNOWLEDGE_TRANSFER_ENABLED=true`; retiring KT requires a later instruction.
-- Deploy the API and frontend together through the current Azure Repos production source. Use the [deployment runbook](AZURE_DEVOPS.md) for the planned switch to Azure Pipelines.
+- Deploy the API and frontend together. The December Dev release uses the Azure Pipelines `Deploy to Dev` stage. See the [deployment runbook](AZURE_DEVOPS.md) for environment-specific delivery.
 
 ## Application logs
 
