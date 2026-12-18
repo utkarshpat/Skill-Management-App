@@ -56,7 +56,7 @@ foreach($level in $Levels){
    $body=$cmd.ExecuteScalar()
    $cn.Close()
    $obj=ConvertFrom-Json -InputObject $body
-   if($obj.total -ne $case.total -or ($case.name -eq 'directory' ? $obj.items.Count -ne 10 : $obj.rows.Count -ne 25) -or ($case.name -eq 'matching' -and $obj.eligibleTotal -ne 14997)){throw "Unexpected $($case.name) total $($obj.total)"}
+   if(($case.name -eq 'analytics' -and $obj.summary.certified -ne 14997) -or $obj.total -ne $case.total -or ($case.name -eq 'directory' ? $obj.items.Count -ne 10 : $obj.rows.Count -ne 25) -or ($case.name -eq 'matching' -and $obj.eligibleTotal -ne 14997)){throw "Unexpected $($case.name) total $($obj.total)"}
    [pscustomobject]@{name=$case.name;ms=$watch.ElapsedMilliseconds;error=$null}
   } catch {[pscustomobject]@{name=$case.name;ms=$watch.ElapsedMilliseconds;error=$_.Exception.Message}} finally {$cn.Dispose()}
  } -ThrottleLimit $level

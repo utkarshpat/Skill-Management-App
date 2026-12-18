@@ -31,6 +31,7 @@ export function templateFeatureFallbackActive(administration: Record<string, unk
   );
 }
 export interface BusinessQuery {
+  section?: 'community' | 'records' | 'skills' | 'certifications';
   skillType?: 'TECHNICAL' | 'FUNCTIONAL';
   vendor?: string;
   skillName?: string;
@@ -210,7 +211,11 @@ export interface BusinessStore {
   ): Promise<Record<string, unknown> | null>;
   context(actor: string): Promise<BusinessContext>;
   dashboard(actor: string, query: BusinessQuery, exporting?: boolean): Promise<BusinessDashboard>;
-  administration(actor: string, personId?: string): Promise<Record<string, unknown>>;
+  administration(
+    actor: string,
+    personId?: string,
+    directory?: { page: number; search: string },
+  ): Promise<Record<string, unknown>>;
   change(actor: string, change: BusinessChange): Promise<void>;
   workflow(
     actor: string,

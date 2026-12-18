@@ -54,6 +54,7 @@ const migrations = [
   [131, '131_access_projection_performance.sql'],
   [132, '132_parallel_workspace_reads.sql'],
   [133, '133_analytics_read_performance.sql'],
+  [134, '134_incremental_analytics.sql'],
 ];
 const literal = value => "N'" + value.replaceAll("'", "''") + "'";
 export function transactionMigration(
@@ -74,7 +75,7 @@ IF DB_NAME()<>${literal(database)} OR LOWER(CONVERT(nvarchar(128),SERVERPROPERTY
 IF @@TRANCOUNT<>0 THROW 51000,'Use a fresh session without an existing transaction.',1;
 IF OBJECT_ID(N'dbo.SchemaMigration',N'U') IS NULL THROW 51000,'Install the existing application baseline first.',1;
 IF NOT EXISTS(SELECT 1 FROM dbo.SchemaMigration WHERE version=${version - 1}) THROW 51000,'The preceding migration is not recorded. Follow the ordered release instructions.',1;
-SET NOCOUNT ON;SET XACT_ABORT ON;SET TRANSACTION ISOLATION LEVEL SERIALIZABLE;
+${version === 134 ? 'SET ANSI_NULLS ON; SET QUOTED_IDENTIFIER ON; SET ANSI_PADDING ON; SET ANSI_WARNINGS ON; SET ARITHABORT ON; SET CONCAT_NULL_YIELDS_NULL ON; SET NUMERIC_ROUNDABORT OFF;\n' : ''}SET NOCOUNT ON;SET XACT_ABORT ON;SET TRANSACTION ISOLATION LEVEL SERIALIZABLE;
 BEGIN TRY
  BEGIN TRANSACTION;
  IF EXISTS(SELECT 1 FROM dbo.SchemaMigration WITH(UPDLOCK,HOLDLOCK) WHERE version=${version}) BEGIN
@@ -177,7 +178,8 @@ complete, run 04_091_search_people_administration.sql first.
 44. Apply 44_131_access_projection_performance.sql after 130 to optimize access administration and reporting lookups.
 45. Apply 45_132_parallel_workspace_reads.sql after 131 to permit concurrent read-only workspace transactions.
 46. Apply 46_133_analytics_read_performance.sql after 132 to optimize scoped analytics and hierarchy reads.
-40. Deploy the matching application ZIP, restore traffic and verify SSO, scoped totals/export,
+47. Apply 47_134_incremental_analytics.sql after 133 before deploying the section-aware analytics API.
+48. Deploy the matching application ZIP, restore traffic and verify SSO, scoped totals/export,
    module audiences, request topic/recipient discovery, assigned-manager review and People & Access search.
 
 Publishing follows existing effective Business Analytics or Admin assignments. Select an eligible concrete audience when publishing.

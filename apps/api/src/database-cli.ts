@@ -166,6 +166,7 @@ if (command !== 'check' && command !== 'migrate') {
           [131, '131_access_projection_performance.sql'],
           [132, '132_parallel_workspace_reads.sql'],
           [133, '133_analytics_read_performance.sql'],
+          [134, '134_incremental_analytics.sql'],
         ] as const) {
           const transaction = new sql.Transaction(pool);
           await transaction.begin();

@@ -225,11 +225,39 @@ export function VisualTree({ items, roots, selected, onSelect, onEdit, fitOnSear
     }
   }
 
+  // Retain one viewport of overscan so ordinary pans reuse mounted nodes.
+  const tileX = view?.width ? Math.floor(-camera.x / view.width) : 0;
+  const tileY = view?.height ? Math.floor(-camera.y / view.height) : 0;
+  const windowed = useMemo(() => {
+    if (diagram.positions.length < 300 || !view?.width || !view.height) return diagram;
+    const left = ((tileX - 1) * view.width) / camera.zoom,
+      right = ((tileX + 3) * view.width) / camera.zoom;
+    const top = ((tileY - 1) * view.height) / camera.zoom,
+      bottom = ((tileY + 3) * view.height) / camera.zoom;
+    return {
+      positions: diagram.positions.filter(
+        ({ item, x, y }) =>
+          item.id === selected ||
+          (x + width >= left && x <= right && y + height >= top && y <= bottom),
+      ),
+      edges: diagram.edges.filter(edge => {
+        const from = diagram.byId.get(edge.from)!,
+          to = diagram.byId.get(edge.to)!;
+        return (
+          from.x + width <= right &&
+          to.x >= left &&
+          Math.min(from.y, to.y) <= bottom &&
+          Math.max(from.y, to.y) + height >= top
+        );
+      }),
+    };
+  }, [diagram, view, tileX, tileY, camera.zoom, selected]);
+
   const branches = useMemo(
     () => (
       <>
         <svg width={diagram.width} height={diagram.height} aria-hidden="true">
-          {diagram.edges.map(edge => {
+          {windowed.edges.map(edge => {
             const from = diagram.byId.get(edge.from)!,
               to = diagram.byId.get(edge.to)!;
             const x1 = from.x + width,
@@ -248,7 +276,7 @@ export function VisualTree({ items, roots, selected, onSelect, onEdit, fitOnSear
             );
           })}
         </svg>
-        {diagram.positions.map(({ item, x, y }) => {
+        {windowed.positions.map(({ item, x, y }) => {
           const Icon = item.person ? UserRound : item.children.length ? Building2 : Users;
           return (
             <div
@@ -282,7 +310,7 @@ export function VisualTree({ items, roots, selected, onSelect, onEdit, fitOnSear
         })}
       </>
     ),
-    [diagram, selected, onSelect, onEdit],
+    [diagram, windowed, selected, onSelect, onEdit],
   );
 
   const empty = diagram.positions.length === 0;

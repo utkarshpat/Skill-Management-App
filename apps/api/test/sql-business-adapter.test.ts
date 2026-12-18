@@ -175,3 +175,33 @@ test('business file projection binds scope and refuses changed access before pri
     await f.finish();
   }
 });
+test('identical overlapping analytics reads share SQL but each caller rechecks current scope', async () => {
+  const f = sqlAdapterFixture(),
+    store = new SqlBusinessStore(account);
+  const query = businessQuery({ dataset: 'people' });
+  try {
+    f.reply('dbo.BusinessDashboard', [{ json: JSON.stringify({ context }) }]);
+    f.reply('dbo.BusinessContext', [{ json: JSON.stringify(context) }]);
+    f.reply('dbo.BusinessContext', [{ json: JSON.stringify({ ...context, canView: false }) }]);
+    const reads = await Promise.allSettled([
+      store.dashboard(actor, query),
+      store.dashboard(actor, { ...query }),
+    ]);
+    assert.equal(reads.filter(r => r.status === 'fulfilled').length, 1);
+    assert.ok(reads.some(r => r.status === 'rejected' && r.reason.status === 403));
+    assert.equal(f.calls.filter(c => c.procedure === 'dbo.BusinessDashboard').length, 1);
+    f.reply('dbo.BusinessDashboard', [{ json: JSON.stringify({ context }) }]);
+    f.reply('dbo.BusinessContext', [{ json: JSON.stringify(context) }]);
+    await store.dashboard(actor, query);
+    assert.equal(f.calls.filter(c => c.procedure === 'dbo.BusinessDashboard').length, 2);
+    f.reply('dbo.BusinessAdministration', [
+      { json: JSON.stringify({ revision: 4, directoryTotal: 100 }) },
+    ]);
+    f.reply('dbo.BusinessContext', [{ json: JSON.stringify(context) }]);
+    await store.administration(actor, undefined, { page: 2, search: 'Example' });
+    assert.equal(f.calls.at(-2)?.inputs.directory_page, 2);
+    assert.equal(f.calls.at(-2)?.inputs.directory_search, 'Example');
+  } finally {
+    await f.finish();
+  }
+});

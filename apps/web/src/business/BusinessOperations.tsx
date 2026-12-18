@@ -1,5 +1,5 @@
 import { displayProficiencyName } from '../proficiency';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { organizationKindLabel } from '../organization-labels';
 import { Navigate, useSearchParams } from 'react-router';
 import {
@@ -214,8 +214,14 @@ function Insights({ context }: { context: BusinessContext }) {
     return () => window.removeEventListener('workspace-access-updated', closeCard);
   }, []);
 
-  const data = experienceView ? undefined : loaded?.data;
-  const pending = loaded ? loaded.key !== key : !error;
+  const readKey = analyticalView + ':' + key;
+  const data =
+    !experienceView && loaded?.key.startsWith(analyticalView + ':') ? loaded.data : undefined;
+  const pending = loaded ? loaded.key !== readKey : !error;
+  const skillOptions = useMemo(
+    () => Array.from(new Map(data?.coverage.map(c => [c.id, c])).values()),
+    [data?.coverage],
+  );
   const [search, setSearch] = useState(params.get('search') ?? '');
 
   useEffect(() => setSearch(params.get('search') ?? ''), [params.get('search')]);
@@ -247,10 +253,13 @@ function Insights({ context }: { context: BusinessContext }) {
     if (experienceView) return;
     const abort = new AbortController();
     setError('');
-    authenticatedFetch('/api/business/dashboard?' + key, { signal: abort.signal })
+    authenticatedFetch('/api/business/dashboard?' + key, {
+      signal: abort.signal,
+      headers: { 'X-Analytics-Section': analyticalView },
+    })
       .then(r => readApiResponse<BusinessDashboard>(r, 'Analytics could not be loaded.'))
       .then(v => {
-        if (!abort.signal.aborted) setLoaded({ key, data: v });
+        if (!abort.signal.aborted) setLoaded({ key: readKey, data: v });
       })
       .catch(e => {
         if (!abort.signal.aborted) {
@@ -259,7 +268,7 @@ function Insights({ context }: { context: BusinessContext }) {
         }
       });
     return () => abort.abort();
-  }, [key, attempt, experienceView]);
+  }, [readKey, attempt, experienceView]);
 
   const change = (patch: Record<string, string>) => {
     navigateFilters(
@@ -761,17 +770,11 @@ function Insights({ context }: { context: BusinessContext }) {
                       className="bo-select"
                     >
                       <option value="">All skills</option>
-                      {Array.from(
-                        new Set(
-                          data.coverage.map(c => JSON.stringify({ id: c.id, label: c.label })),
-                        ),
-                      )
-                        .map(jsonStr => JSON.parse(jsonStr))
-                        .map(item => (
-                          <option key={item.id} value={item.id}>
-                            {item.label}
-                          </option>
-                        ))}
+                      {skillOptions.map(item => (
+                        <option key={item.id} value={item.id}>
+                          {item.label}
+                        </option>
+                      ))}
                     </select>
                   </label>
                 )}

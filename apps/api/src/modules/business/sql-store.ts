@@ -84,6 +84,35 @@ export class SqlBusinessStore implements BusinessStore {
       fileId,
     );
   }
+  // Share only concurrent, identical read operations inside this account.
+  // Each consumer below must still recheck its scope after SQL returns.
+  private readonly inFlight = new Map<string, Promise<unknown>>();
+  private async readOnce<T>(
+    actor: string,
+    procedure: string,
+    payload: object,
+    exporting?: boolean,
+  ): Promise<T> {
+    const run = () =>
+      this.execute<T>(
+        actor,
+        procedure,
+        payload,
+        exporting === undefined
+          ? undefined
+          : request => request.input('export', sql.Bit, exporting),
+      );
+    if (exporting) return run();
+    const key = JSON.stringify([actor, procedure, payload]);
+    let pending = this.inFlight.get(key);
+    if (!pending) {
+      if (this.inFlight.size >= 64) return run();
+      pending = run().finally(() => this.inFlight.delete(key));
+      this.inFlight.set(key, pending);
+    }
+    return structuredClone((await pending) as T);
+  }
+
   private async execute<T>(
     actor: string,
     procedure: string,
@@ -140,14 +169,23 @@ export class SqlBusinessStore implements BusinessStore {
       ['scopes', 'hierarchy'],
     );
   }
-  async administration(actor: string, personId?: string) {
+  async administration(
+    actor: string,
+    personId?: string,
+    directory?: { page: number; search: string },
+  ) {
     const result = await this.execute<Record<string, unknown>>(
       actor,
       'dbo.BusinessAdministration',
       undefined,
       personId
         ? request => request.input('person_id', sql.UniqueIdentifier, identifier(personId))
-        : undefined,
+        : directory
+          ? request =>
+              request
+                .input('directory_page', sql.Int, directory.page)
+                .input('directory_search', sql.NVarChar(150), directory.search || null)
+          : undefined,
     );
     const fresh = await this.context(actor);
     if (!fresh.canManage) throw new AccessError(403, 'Administration access changed.');
@@ -156,11 +194,11 @@ export class SqlBusinessStore implements BusinessStore {
     return normalizeBusinessAdministration(result);
   }
   async dashboard(actor: string, query: BusinessQuery, exporting = false) {
-    const result = await this.execute<BusinessDashboard>(
+    const result = await this.readOnce<BusinessDashboard>(
       actor,
       'dbo.BusinessDashboard',
       query,
-      request => request.input('export', sql.Bit, exporting),
+      exporting,
     );
     result.context = normalizeBusinessCollections(result.context, ['scopes', 'hierarchy']);
     assertBusinessScope(result.context, await this.context(actor), exporting);
@@ -199,7 +237,7 @@ export class SqlBusinessStore implements BusinessStore {
     includeTerms = false,
   ) {
     type Result = Awaited<ReturnType<NonNullable<BusinessStore['domainExperience']>>>;
-    const { revision, scopes, ...result } = await this.execute<
+    const { revision, scopes, ...result } = await this.readOnce<
       Result & Pick<BusinessContext, 'revision' | 'scopes'>
     >(actor, 'dbo.BusinessDomainExperience', { ...query, includeTerms });
     const current = await this.context(actor);
@@ -216,11 +254,11 @@ export class SqlBusinessStore implements BusinessStore {
     };
   }
   async peopleSearch(actor: string, query: PeopleSearchQuery, exporting = false) {
-    const result = await this.execute<PeopleSearchResult>(
+    const result = await this.readOnce<PeopleSearchResult>(
       actor,
       'dbo.BusinessPeopleSearch',
       query,
-      request => request.input('export', sql.Bit, exporting),
+      exporting,
     );
     result.context = normalizeBusinessCollections(result.context, ['scopes', 'hierarchy']);
     const fresh = await this.context(actor);

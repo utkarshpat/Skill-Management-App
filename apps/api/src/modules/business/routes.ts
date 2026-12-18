@@ -85,7 +85,16 @@ export function registerBusinessRoutes(
   });
   app.get('/api/business/dashboard', async (req, res, next) => {
     try {
-      res.json(await deps!.business!.dashboard(res.locals.businessActor, businessQuery(req.query)));
+      const query = businessQuery(req.query);
+      const section = req.get('X-Analytics-Section');
+      if (
+        section === 'community' ||
+        section === 'records' ||
+        section === 'skills' ||
+        section === 'certifications'
+      )
+        query.section = section;
+      res.json(await deps!.business!.dashboard(res.locals.businessActor, query));
     } catch (error) {
       next(error);
     }
@@ -264,12 +273,25 @@ export function registerBusinessRoutes(
   });
   app.get('/api/business/administration', async (req, res, next) => {
     try {
-      if (Object.keys(req.query).some(k => k !== 'personId'))
+      if (Object.keys(req.query).some(k => !['personId', 'search'].includes(k)))
         throw new AccessError(400, 'Unsupported administration filter.');
       const actor: string = res.locals.businessActor;
       const personId =
         req.query.personId === undefined ? undefined : identifier(req.query.personId);
-      const savedAdministration = await deps!.business!.administration(actor, personId);
+      const page = req.get('X-People-Page');
+      const search = req.query.search ?? '';
+      if (
+        (page !== undefined && (personId || !/^[1-9]\d{0,4}$/.test(page))) ||
+        typeof search !== 'string' ||
+        search.length > 150 ||
+        (req.query.search !== undefined && !page)
+      )
+        throw new AccessError(400, 'Invalid directory filter.');
+      const savedAdministration = await deps!.business!.administration(
+        actor,
+        personId,
+        page ? { page: Number(page), search: search.trim() } : undefined,
+      );
       const administration = {
         ...savedAdministration,
         ...(Array.isArray(savedAdministration.employeePermissions) && {

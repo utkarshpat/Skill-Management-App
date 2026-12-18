@@ -12,6 +12,7 @@ let slots = [],
   handler,
   featureTemplate;
 const react = {
+  useMemo: factory => factory(),
   useState(initial) {
     const i = cursor++;
     if (!(i in slots)) slots[i] = initial;

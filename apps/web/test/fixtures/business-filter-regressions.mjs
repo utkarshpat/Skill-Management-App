@@ -12,6 +12,7 @@ let slots = [],
   events = [],
   handler;
 const react = {
+  useMemo: factory => factory(),
   useState(initial) {
     const i = cursor++;
     if (!(i in slots)) slots[i] = initial;
@@ -94,6 +95,12 @@ globalThis.__probe = {
   auth: {
     authenticatedFetch: async (url, options) => {
       calls.push(url);
+      if (calls.length <= 3) {
+        assert.equal(
+          options.headers['X-Analytics-Section'],
+          calls.length === 2 ? 'community' : 'records',
+        );
+      }
       if (calls.length === 1) return json(dashboard('Initial employee'));
       return await new Promise(resolve => deferred.push({ resolve, signal: options.signal }));
     },
@@ -239,6 +246,10 @@ assert.ok(nodes(section(tree)).some(n => n.props['aria-hidden'] === true));
 dataset(tree).props.onChange({ target: { value: 'skills' } });
 tree = render();
 await tick();
+for (const previous of deferred.splice(0, 2)) {
+  assert.equal(previous.signal.aborted, true);
+  previous.resolve(json(dashboard('Stale section')));
+}
 assert.equal(deferred[0].signal.aborted, true);
 deferred[0].resolve(json(dashboard('Late stale employee')));
 await tick();

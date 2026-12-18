@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useMemo, useEffect, useRef, useState } from 'react';
 import { authenticatedFetch } from '../auth';
 import { readApiResponse } from '../api-response';
 import { organizationKindLabel } from '../organization-labels';
@@ -8,6 +8,8 @@ import type { BusinessContext } from './business-model';
 import { Search, ChevronDown, Plus, ShieldCheck } from 'lucide-react';
 import './business-administration.css';
 interface Administration {
+  directoryTotal?: number;
+  directoryPage?: number;
   revision: number;
   personalBaseline: boolean;
   employeePermissions?: string[];
@@ -102,6 +104,7 @@ export function BusinessAdministration({
           : 'RESPONSIBILITY',
     ),
     [search, setSearch] = useState(''),
+    [directory, setDirectory] = useState({ page: 1, search: '' }),
     [id, setId] = useState(''),
     [person, setPerson] = useState(selectedPersonId ?? ''),
     [project, setProject] = useState(''),
@@ -137,6 +140,12 @@ export function BusinessAdministration({
     setPreview(undefined);
   };
   useEffect(() => () => previewRequest.current?.abort(), []);
+  const paged = kind === 'RESPONSIBILITY' && !featureTemplate && !selectedPersonId;
+  useEffect(() => {
+    if (!paged || directory.search === search.trim()) return;
+    const timer = setTimeout(() => setDirectory({ page: 1, search: search.trim() }), 250);
+    return () => clearTimeout(timer);
+  }, [paged, search, directory.search]);
   const leadConfig = state?.capabilityLead;
   const leadLoadError = state?.capabilityLeadError;
   useEffect(() => {
@@ -144,8 +153,15 @@ export function BusinessAdministration({
     setLoadError('');
     authenticatedFetch(
       '/api/business/administration' +
-        (selectedPersonId ? '?personId=' + encodeURIComponent(selectedPersonId) : ''),
-      { signal: abort.signal },
+        (selectedPersonId
+          ? '?personId=' + encodeURIComponent(selectedPersonId)
+          : paged && directory.search
+            ? '?search=' + encodeURIComponent(directory.search)
+            : ''),
+      {
+        signal: abort.signal,
+        ...(paged ? { headers: { 'X-People-Page': String(directory.page) } } : {}),
+      },
     )
       .then(r =>
         readApiResponse<Administration>(r, 'Project and access configuration is unavailable.'),
@@ -161,7 +177,7 @@ export function BusinessAdministration({
         }
       });
     return () => abort.abort();
-  }, [attempt, selectedPersonId]);
+  }, [attempt, selectedPersonId, paged, directory]);
   const changeKind = (value: string) => {
     invalidatePreview();
     setKind(value);
@@ -402,6 +418,11 @@ export function BusinessAdministration({
       setBusy(false);
     }
   }
+  const personById = useMemo(() => new Map(state?.people.map(p => [p.id, p])), [state?.people]);
+  const projectById = useMemo(
+    () => new Map(state?.projects.map(p => [p.id, p])),
+    [state?.projects],
+  );
   const people = state?.people.filter(p => p.active || p.id === person) ?? [],
     projects = state?.projects.filter(p => p.active || p.id === project || p.id === scope) ?? [],
     nodes =
@@ -542,6 +563,7 @@ export function BusinessAdministration({
                       className="bo-search-input"
                       type="search"
                       value={search}
+                      maxLength={150}
                       onChange={e => setSearch(e.target.value)}
                       placeholder="Find person by name or employee code…"
                       aria-label="Find person"
@@ -768,6 +790,33 @@ export function BusinessAdministration({
                   </tbody>
                 </table>
               </div>
+              {paged &&
+                state.directoryPage &&
+                (state.directoryPage > 1 || (state.directoryTotal ?? 0) > 50) && (
+                  <nav className="bo-access-toolbar" aria-label="People pages">
+                    <button
+                      type="button"
+                      className="secondary-button"
+                      disabled={directory.page <= 1}
+                      onClick={() => setDirectory(d => ({ ...d, page: d.page - 1 }))}
+                    >
+                      Previous
+                    </button>
+                    <span aria-live="polite">
+                      Page {state.directoryPage} of{' '}
+                      {Math.max(1, Math.ceil((state.directoryTotal ?? 0) / 50))} ·{' '}
+                      {state.directoryTotal} people
+                    </span>
+                    <button
+                      type="button"
+                      className="secondary-button"
+                      disabled={directory.page * 50 >= (state.directoryTotal ?? 0)}
+                      onClick={() => setDirectory(d => ({ ...d, page: d.page + 1 }))}
+                    >
+                      Next
+                    </button>
+                  </nav>
+                )}
             </>
           )}
           <div className="bo-admin-form-card">
@@ -871,6 +920,11 @@ export function BusinessAdministration({
                     disabled={busy || Boolean(selectedPersonId)}
                   >
                     <option value="">Choose employee</option>
+                    {person && !personById.has(person) && (
+                      <option value={person} disabled>
+                        Outside this page · choose an employee
+                      </option>
+                    )}
                     {people.map(p => (
                       <option key={p.id} value={p.id}>
                         {p.name} · {p.employeeCode}
@@ -1163,7 +1217,12 @@ export function BusinessAdministration({
                   placeholder="Why is this change needed?"
                 />
               </label>
-              <button className="primary-button" disabled={busy || unchangedBaseline}>
+              <button
+                className="primary-button"
+                disabled={
+                  busy || unchangedBaseline || Boolean(paged && person && !personById.has(person))
+                }
+              >
                 {busy ? 'Checking…' : 'Preview change'}
               </button>
             </form>
@@ -1182,8 +1241,8 @@ export function BusinessAdministration({
                 <tbody>
                   {state.memberships.map(m => (
                     <tr key={m.personId + m.projectId}>
-                      <td>{state.people.find(p => p.id === m.personId)?.name}</td>
-                      <td>{state.projects.find(p => p.id === m.projectId)?.name}</td>
+                      <td>{personById.get(m.personId)?.name}</td>
+                      <td>{projectById.get(m.projectId)?.name}</td>
                       <td>{m.active ? 'Active' : 'Inactive'}</td>
                       <td>
                         <button

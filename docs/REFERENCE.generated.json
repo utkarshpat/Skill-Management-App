@@ -1,6 +1,6 @@
 {
   "version": "2026-11-20",
-  "revision": "1b50bbf57c4f64fb",
+  "revision": "9f1e57d84412007c",
   "basis": "Repository source and migrations; not live introspection",
   "schema": {
     "migrations": [
@@ -135,7 +135,8 @@
       "130_employee_excel_organization.sql",
       "131_access_projection_performance.sql",
       "132_parallel_workspace_reads.sql",
-      "133_analytics_read_performance.sql"
+      "133_analytics_read_performance.sql",
+      "134_incremental_analytics.sql"
     ],
     "tables": {
       "SchemaMigration": {
@@ -2562,6 +2563,18 @@
             ],
             "filter": "INCLUDE(claimed_rank,submitted_at,reviewed_at)",
             "source": "060_business_operations.sql"
+          },
+          {
+            "name": "IX_SkillClaimDraft_ApprovedMatch",
+            "unique": false,
+            "columns": [
+              "account_id",
+              "skill_id",
+              "person_id",
+              "claimed_rank"
+            ],
+            "filter": "INCLUDE(definition_revision) WHERE status='APPROVED'",
+            "source": "134_incremental_analytics.sql"
           }
         ],
         "domain": "Skills & claims"
@@ -7784,6 +7797,36 @@
             "nullable": true,
             "declaration": "approved nvarchar(max) NULL CHECK(approved IS NULL OR ISJSON(approved)=1)",
             "source": "125_domain_experience.sql"
+          },
+          "analytics_domain": {
+            "type": "AS",
+            "nullable": true,
+            "declaration": "analytics_domain AS TRY_CONVERT(uniqueidentifier,JSON_VALUE(approved,'$.domainId')) PERSISTED",
+            "source": "134_incremental_analytics.sql"
+          },
+          "analytics_industry": {
+            "type": "AS",
+            "nullable": true,
+            "declaration": "analytics_industry AS TRY_CONVERT(uniqueidentifier,JSON_VALUE(approved,'$.industryId')) PERSISTED",
+            "source": "134_incremental_analytics.sql"
+          },
+          "analytics_rank": {
+            "type": "AS",
+            "nullable": true,
+            "declaration": "analytics_rank AS TRY_CONVERT(tinyint,JSON_VALUE(approved,'$.rank')) PERSISTED",
+            "source": "134_incremental_analytics.sql"
+          },
+          "analytics_start": {
+            "type": "AS",
+            "nullable": true,
+            "declaration": "analytics_start AS TRY_CONVERT(date,JSON_VALUE(approved,'$.startOn'),126) PERSISTED",
+            "source": "134_incremental_analytics.sql"
+          },
+          "analytics_end": {
+            "type": "AS",
+            "nullable": true,
+            "declaration": "analytics_end AS TRY_CONVERT(date,JSON_VALUE(approved,'$.endOn'),126) PERSISTED",
+            "source": "134_incremental_analytics.sql"
           }
         },
         "pk": [
@@ -7890,6 +7933,19 @@
             ],
             "filter": "",
             "source": "125_domain_experience.sql"
+          },
+          {
+            "name": "IX_DomainExperience_ApprovedAnalytics",
+            "unique": false,
+            "columns": [
+              "account_id",
+              "analytics_domain",
+              "person_id",
+              "analytics_start",
+              "id"
+            ],
+            "filter": "INCLUDE(analytics_industry,analytics_rank,analytics_end) WHERE approved IS NOT NULL",
+            "source": "134_incremental_analytics.sql"
           }
         ],
         "domain": "Domain experience"
@@ -9431,6 +9487,18 @@
       "kind": "FUNCTION",
       "signature": "(@account uniqueidentifier) RETURNS TABLE",
       "source": "database/migrations/131_access_projection_performance.sql"
+    },
+    {
+      "name": "AnalyticsCredentialIdentity",
+      "kind": "VIEW",
+      "signature": "WITH SCHEMABINDING",
+      "source": "database/migrations/134_incremental_analytics.sql"
+    },
+    {
+      "name": "ApprovedSkillTotals",
+      "kind": "VIEW",
+      "signature": "WITH SCHEMABINDING",
+      "source": "database/migrations/134_incremental_analytics.sql"
     }
   ],
   "groups": {
