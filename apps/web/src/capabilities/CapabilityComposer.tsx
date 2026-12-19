@@ -1417,7 +1417,9 @@ export function CapabilityComposer({
   }
   const title = isRenewal
     ? 'Renew certificate'
-    : entry === 'certificate'
+    : entry === 'certificate' ||
+        Boolean(initialCredential) ||
+        (Boolean(submissionId) && draftReady && certs.length > 0 && skills.length === 0)
       ? 'Add certificate'
       : 'Add skill';
   return (
