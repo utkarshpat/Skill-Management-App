@@ -733,9 +733,14 @@ test('assistant mascot loads its artwork and respects reduced motion', async ({
   const head = launcher.locator('.assistant-mascot-head');
   const body = launcher.locator('.assistant-mascot-body');
   const greeting = launcher.getByText('May I help you?');
-  await expect(greeting).toBeVisible();
-  await expect(body).toHaveCSS('width', '104px');
-  await expect(greeting).toHaveCSS('animation-name', 'assistant-type-greeting');
+  const compact = page.viewportSize()!.width <= 560;
+  await expect(body).toHaveCSS('width', compact ? '56px' : '104px');
+  if (compact) {
+    await expect(greeting).toBeHidden();
+  } else {
+    await expect(greeting).toBeVisible();
+    await expect(greeting).toHaveCSS('animation-name', 'assistant-type-greeting');
+  }
   await expect(launcher.locator('img')).toHaveCount(4);
   const brand = launcher.locator('.assistant-mascot-brand');
   await expect(brand.locator('img')).toHaveAttribute('src', '/brand/skill-genie-badge.webp');
@@ -779,7 +784,7 @@ test('assistant mascot loads its artwork and respects reduced motion', async ({
     return { early: frame(600), settled: frame(2500), next: frame(8600) };
   });
   expect(timing.next).toEqual(timing.early);
-  expect(timing.early.text).not.toBe(timing.settled.text);
+  if (!compact) expect(timing.early.text).not.toBe(timing.settled.text);
   expect(timing.early.hand).not.toBe(timing.settled.hand);
   expect(timing.early.head).not.toBe(timing.settled.head);
   expect(timing.early.body).toBe(timing.settled.body);

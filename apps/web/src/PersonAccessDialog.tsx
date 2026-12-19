@@ -780,7 +780,7 @@ export function PersonAccessDialog({
         {activeTab === 'audit' && canViewAudit && (
           <div className="access-tab-content">
             <AccessAudit
-              key={person.id + revision}
+              key={person.id + ':' + revision}
               endpoint={endpoint}
               personId={person.id}
               revision={revision}

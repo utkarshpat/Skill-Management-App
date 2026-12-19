@@ -2852,3 +2852,20 @@ dialog.company-session-recovery::backdrop {
 body:has(.company-session-recovery[open]) dialog[open]:not(.company-session-recovery) {
   visibility: hidden;
 }
+
+/* Keep the launcher clear of open Analytics filter controls. */
+html:has(.bo-toolbar-dropdown[open]) .assistant-launcher {
+  visibility: hidden;
+}
+
+@media (max-width: 560px) {
+  .assistant-launcher {
+    --mascot-width: 56px;
+    height: calc(var(--mascot-width) * 1.225);
+    right: max(8px, env(safe-area-inset-right));
+  }
+
+  .assistant-launcher-greeting {
+    display: none;
+  }
+}

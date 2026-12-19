@@ -275,7 +275,7 @@ export function UnifiedPortfolioView({
     for (const record of scopedCerts) {
       if (
         needle &&
-        `${record.certificationName} ${record.provider} ${record.category} ${record.credentialId}`
+        !`${record.certificationName} ${record.provider} ${record.category} ${record.credentialId}`
           .toLocaleLowerCase()
           .includes(needle)
       )

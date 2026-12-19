@@ -352,6 +352,8 @@ export function AssistantWidget({ accessRevision }: { accessRevision?: number } 
     setPendingAnalytics(undefined);
     setRecordContext(undefined);
     recordActionController.current?.abort();
+    analyticsContext.current = undefined;
+    peopleContext.current = undefined;
   }, [location.key]);
 
   async function runRecordAction(action: AssistantRecordAction) {
@@ -629,17 +631,19 @@ export function AssistantWidget({ accessRevision }: { accessRevision?: number } 
   async function send(prompt?: string) {
     if (busy || historyBusy || actionBusy || !(prompt ?? text).trim() || !status?.configured)
       return;
-    const outgoing = peopleContext.current
-      ? `${peopleContext.current}\nThe initial question has already been asked. Use these requirements now; clarify only essential missing details.\nUser requirements:\n${(prompt ?? text).trim()}`
-      : currentRecord && !prompt
-        ? `${text.trim()}${recordFactsSeparator}${currentRecord.facts}\n\nExplain the recorded facts first, then give the next step. Clearly identify anything the record does not establish.`
-        : (prompt ?? text).trim();
+    const outgoing =
+      !prompt && peopleContext.current
+        ? `${peopleContext.current}\nThe initial question has already been asked. Use these requirements now; clarify only essential missing details.\nUser requirements:\n${(prompt ?? text).trim()}`
+        : currentRecord && !prompt
+          ? `${text.trim()}${recordFactsSeparator}${currentRecord.facts}\n\nExplain the recorded facts first, then give the next step. Clearly identify anything the record does not establish.`
+          : (prompt ?? text).trim();
     if (outgoing.length > 2000) {
       setError('This message is too long. Shorten it before sending.');
       return;
     }
     if (!prompt && currentRecord && !(await checkRecordForSend())) return;
     const analytics = prompt ? undefined : analyticsContext.current;
+    if (prompt) peopleContext.current = undefined;
     input.current?.focus({ preventScroll: true });
     const next: ChatMessage[] = [...messages, { role: 'user', content: (prompt ?? text).trim() }];
     setPendingContext(undefined);

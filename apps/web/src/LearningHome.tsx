@@ -109,7 +109,7 @@ export function LearningHome({
       ),
     [plans, minute],
   );
-  const [full, setFull] = useState<Plan>(),
+  const [fullId, setFull] = useState<string>(),
     [weekIndex, setWeekIndex] = useState(0),
     [taskPage, setTaskPage] = useState(0),
     [queuePage, setQueuePage] = useState(0),
@@ -181,8 +181,11 @@ export function LearningHome({
   useEffect(() => {
     setQueuePage(p => Math.min(p, Math.max(0, Math.ceil(pending.length / 4) - 1)));
   }, [pending.length]);
+  useEffect(() => {
+    setRecentPage(p => Math.min(p, Math.max(0, Math.ceil(recent.length / 3) - 1)));
+  }, [recent.length]);
   function viewPlan(plan: Plan) {
-    setFull(plan);
+    setFull(plan.id);
     setWeekIndex(0);
     setTaskPage(0);
   }
@@ -198,6 +201,7 @@ export function LearningHome({
       setPlanParams(next, { replace: true });
     }
   }, [planParams, plans]);
+  const full = plans.find(plan => plan.id === fullId);
   const weeks = full ? planWeeks(full) : [],
     week = weeks[weekIndex];
   const completion = (plan: Plan) => planProgress.get(plan.id)?.percent ?? 0;

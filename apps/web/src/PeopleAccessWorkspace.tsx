@@ -975,7 +975,12 @@ function PersonEditor({
         />
       )}
       {tab === 'activity' && canViewAudit && (
-        <AccessAudit endpoint={endpoint} personId={detail.person.id} revision={detail.revision} />
+        <AccessAudit
+          key={detail.person.id + ':' + detail.revision}
+          endpoint={endpoint}
+          personId={detail.person.id}
+          revision={detail.revision}
+        />
       )}
       <details>
         <summary>Advanced</summary>

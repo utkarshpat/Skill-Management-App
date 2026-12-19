@@ -65,9 +65,9 @@ test('templates show Employee, Business Analytics and Admin and create/edit cust
   );
   await page.goto('/access?view=overview');
   await expect(page.getByRole('heading', { name: 'Dashboard', exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Templates 0 Manage permissions' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Templates 3 Manage permissions' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Create template', exact: true })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Templates 0 Manage permissions' }).click();
+  await page.getByRole('button', { name: 'Templates 3 Manage permissions' }).click();
   const cards = page.getByRole('region', { name: 'Access templates' });
   await expect(cards.getByRole('heading', { name: '3 templates' })).toBeVisible();
   await expect(cards.locator('article')).toHaveCount(3);

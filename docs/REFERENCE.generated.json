@@ -1,6 +1,6 @@
 {
   "version": "2026-12-18",
-  "revision": "02bd4ded62008022",
+  "revision": "fa97d63bcf78c754",
   "basis": "Repository source and migrations; not live introspection",
   "schema": {
     "migrations": [
@@ -144,7 +144,9 @@
       "139_assignment_and_response_recovery.sql",
       "140_optional_certificate_skill_links.sql",
       "141_personal_portfolio_paging.sql",
-      "142_domain_activity_labels.sql"
+      "142_domain_activity_labels.sql",
+      "143_audit_owner_and_read_transactions.sql",
+      "144_ai_template_token_limits.sql"
     ],
     "tables": {
       "SchemaMigration": {
@@ -9059,7 +9061,7 @@
       "name": "ReadAccessAuditPage",
       "kind": "PROCEDURE",
       "signature": "@account_id uniqueidentifier,@actor_id uniqueidentifier,@before int=NULL,@person_id uniqueidentifier=NULL,\n @query nvarchar(100)=N'',@page_size int=25,@include_details bit=0",
-      "source": "database/migrations/142_domain_activity_labels.sql"
+      "source": "database/migrations/143_audit_owner_and_read_transactions.sql"
     },
     {
       "name": "SkillEvidence",
@@ -9544,8 +9546,8 @@
     {
       "name": "AiTokenBudget",
       "kind": "PROCEDURE",
-      "signature": "@account_id uniqueidentifier, @actor_id uniqueidentifier, @reservation_id uniqueidentifier,\n @operation varchar(8), @tokens bigint, @actor_limit int, @account_limit int",
-      "source": "database/migrations/119_ai_token_budgets.sql"
+      "signature": "@account_id uniqueidentifier, @actor_id uniqueidentifier, @reservation_id uniqueidentifier,\n @operation varchar(8), @tokens bigint, @template_limits nvarchar(max),\n @account_limit int=NULL",
+      "source": "database/migrations/144_ai_template_token_limits.sql"
     },
     {
       "name": "ReadProfileManager",

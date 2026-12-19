@@ -2949,3 +2949,10 @@
     height: 44px;
   }
 }
+
+@media (max-width: 560px) {
+  .an-navigation-actions {
+    max-width: 100%;
+    flex-wrap: wrap;
+  }
+}

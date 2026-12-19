@@ -55,7 +55,7 @@ Do not add an anonymous AI diagnostic endpoint, grant the model direct database 
 
 ## Token budgets and reply checks
 
-Apply migration `119_ai_token_budgets.sql` after 118 before deploying the matching API. The existing request limits still apply. Set `AI_ACTOR_DAILY_TOKEN_LIMIT` and `AI_ACCOUNT_DAILY_TOKEN_LIMIT` to tune the default daily limits of 350,000 per employee and 5,000,000 per workspace. Both reset at midnight UTC.
+Apply migration `144_ai_template_token_limits.sql` after 143 before deploying the matching API. Set `AI_TEMPLATE_DAILY_TOKEN_LIMITS` to a JSON object, for example `{"EMPLOYEE":350000,"BUSINESS_OPERATIONS":750000,"SYSTEM_ADMIN":1000000}`. Include `EMPLOYEE` and use template UUIDs for custom templates. SQL applies the highest matching limit per eligible active person and sums those limits for the shared workspace budget. Set the optional `AI_ACCOUNT_DAILY_TOKEN_LIMIT` to impose a lower workspace ceiling. Daily usage resets at midnight UTC. Template settings affect quota only. Existing access and request-rate checks still apply.
 
 Model calls reserve an estimate before dispatch and settle against provider-reported input and output tokens. The estimate remains charged when usage is unavailable. Document inputs use an estimate because their token count depends on the provider. A call can exceed its reservation when actual usage is higher. Later calls use the settled total.
 

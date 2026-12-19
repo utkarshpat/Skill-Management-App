@@ -7,23 +7,27 @@ import { LocalAccessStore } from '../src/modules/access/local-access-store.js';
 import { sqlAdapterFixture } from './sql-adapter-fixture.js';
 const limited = (e: unknown) => (e as { status?: number }).status === 429;
 
-test('blank SQL token limits use defaults and a lock timeout differs from exhausted quota', async () => {
+test('SQL token limits require configuration and distinguish a lock timeout from exhausted quota', async () => {
   const fixture = sqlAdapterFixture();
   const id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
   try {
+    const unconfigured = new SqlAiBudget(id, {});
+    await assert.rejects(unconfigured.reserveTokens(id, 42), { status: 503 });
     const budget = new SqlAiBudget(id, {
-      AI_ACTOR_DAILY_TOKEN_LIMIT: '',
-      AI_ACCOUNT_DAILY_TOKEN_LIMIT: '   ',
+      AI_TEMPLATE_DAILY_TOKEN_LIMITS: '{"employee":120000,"system_admin":500000}',
     });
     fixture.reject('dbo.AiTokenBudget', { number: 51029, message: 'AI token budget busy.' });
     await assert.rejects(budget.reserveTokens(id, 42), { status: 503 });
     fixture.reject('dbo.AiTokenBudget', { number: 51029, message: 'AI token budget exhausted.' });
     await assert.rejects(budget.reserveTokens(id, 42), { status: 429 });
-    assert.equal(fixture.calls[0].inputs.actor_limit, 350_000);
-    assert.equal(fixture.calls[0].inputs.account_limit, 5_000_000);
+    assert.equal(fixture.calls[0].inputs.account_limit, null);
+    assert.equal(
+      fixture.calls[0].inputs.template_limits,
+      '{"EMPLOYEE":120000,"SYSTEM_ADMIN":500000}',
+    );
     assert.throws(
-      () => new SqlAiBudget(id, { AI_ACTOR_DAILY_TOKEN_LIMIT: '0' }),
-      /Invalid AI_ACTOR/,
+      () => new SqlAiBudget(id, { AI_TEMPLATE_DAILY_TOKEN_LIMITS: '{"SYSTEM_ADMIN":500000}' }),
+      /EMPLOYEE limit is required/,
     );
   } finally {
     await fixture.finish();

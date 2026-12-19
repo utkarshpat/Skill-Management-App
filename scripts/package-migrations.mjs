@@ -63,6 +63,8 @@ const migrations = [
   [140, '140_optional_certificate_skill_links.sql'],
   [141, '141_personal_portfolio_paging.sql'],
   [142, '142_domain_activity_labels.sql'],
+  [143, '143_audit_owner_and_read_transactions.sql'],
+  [144, '144_ai_template_token_limits.sql'],
 ];
 const literal = value => "N'" + value.replaceAll("'", "''") + "'";
 export function transactionMigration(
@@ -195,7 +197,9 @@ complete, run 04_091_search_people_administration.sql first.
 53. Apply 53_140_optional_certificate_skill_links.sql after 139 before allowing certificate-only requests.
 54. Apply 54_141_personal_portfolio_paging.sql after 140 for filtered personal portfolio pages and aggregate counts.
 55. Apply 55_142_domain_activity_labels.sql after 141 for readable domain experience and catalogue audit labels.
-56. Deploy the matching application ZIP, restore traffic and verify SSO, scoped totals/export,
+56. Apply 56_143_audit_owner_and_read_transactions.sql after 142.
+57. Apply 57_144_ai_template_token_limits.sql after 143.
+58. Deploy the matching application ZIP, restore traffic and verify SSO, scoped totals/export,
    module audiences, request topic/recipient discovery, assigned-manager review and People & Access search.
 
 Publishing follows existing effective Business Analytics or Admin assignments. Select an eligible concrete audience when publishing.

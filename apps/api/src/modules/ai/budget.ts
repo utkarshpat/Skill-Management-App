@@ -135,26 +135,60 @@ export class MemoryAiBudget implements AiBudget {
   }
 }
 export class SqlAiBudget implements AiBudget {
-  private tokenLimits: typeof defaults;
+  private accountLimit: number | null;
+  private templateLimits: string | undefined;
   constructor(
     private accountId: string,
     env: NodeJS.ProcessEnv = process.env,
   ) {
-    const limit = (key: string, fallback: number) => {
-      const configured = env[key]?.trim();
-      if (!configured) return fallback;
-      const value = Number(configured);
-      if (!Number.isSafeInteger(value) || value < 1 || value > 2_000_000_000)
+    const limit = (key: string, configured: unknown) => {
+      const value =
+        typeof configured === 'string' && /^\d+$/.test(configured)
+          ? Number(configured)
+          : configured;
+      if (
+        typeof value !== 'number' ||
+        !Number.isSafeInteger(value) ||
+        value < 1 ||
+        value > 2_000_000_000
+      )
         throw Error(`Invalid ${key}: expected a positive whole token limit.`);
       return value;
     };
-    this.tokenLimits = {
-      actor: limit('AI_ACTOR_DAILY_TOKEN_LIMIT', defaults.actor),
-      account: limit('AI_ACCOUNT_DAILY_TOKEN_LIMIT', defaults.account),
-    };
+    const accountLimit = env.AI_ACCOUNT_DAILY_TOKEN_LIMIT?.trim();
+    this.accountLimit = accountLimit ? limit('AI_ACCOUNT_DAILY_TOKEN_LIMIT', accountLimit) : null;
+    const key = 'AI_TEMPLATE_DAILY_TOKEN_LIMITS';
+    const templateConfig = env[key]?.trim();
+    if (!templateConfig) return;
+    let configured: unknown;
+    try {
+      configured = JSON.parse(templateConfig);
+    } catch {
+      throw Error(`Invalid ${key}: expected a JSON object.`);
+    }
+    if (!configured || typeof configured !== 'object' || Array.isArray(configured))
+      throw Error(`Invalid ${key}: expected a JSON object.`);
+    const limits = new Map<string, number>();
+    for (const [template, value] of Object.entries(configured)) {
+      const normalized = template.toUpperCase();
+      if (
+        !/^(EMPLOYEE|BUSINESS_OPERATIONS|SYSTEM_ADMIN|[0-9A-F]{8}(?:-[0-9A-F]{4}){3}-[0-9A-F]{12})$/.test(
+          normalized,
+        ) ||
+        limits.has(normalized)
+      )
+        throw Error(
+          `Invalid ${key}: expected unique built-in template codes or custom template IDs.`,
+        );
+      limits.set(normalized, limit(key, value));
+    }
+    if (!limits.has('EMPLOYEE')) throw Error(`Invalid ${key}: EMPLOYEE limit is required.`);
+    this.templateLimits = JSON.stringify(Object.fromEntries(limits));
   }
   async reserveTokens(actor: string, estimate: number) {
     const id = randomUUID();
+    if (!this.templateLimits)
+      throw new AccessError(503, 'AI template token limits are not configured.');
     const run = (operation: string, tokens: number) =>
       withRuntimeDatabase(pool =>
         pool
@@ -164,8 +198,8 @@ export class SqlAiBudget implements AiBudget {
           .input('reservation_id', sql.UniqueIdentifier, id)
           .input('operation', sql.VarChar(8), operation)
           .input('tokens', sql.BigInt, tokens)
-          .input('actor_limit', sql.Int, this.tokenLimits.actor)
-          .input('account_limit', sql.Int, this.tokenLimits.account)
+          .input('account_limit', sql.Int, this.accountLimit)
+          .input('template_limits', sql.NVarChar(sql.MAX), this.templateLimits)
           .execute('dbo.AiTokenBudget'),
       );
     try {

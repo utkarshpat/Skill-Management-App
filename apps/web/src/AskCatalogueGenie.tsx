@@ -8,7 +8,7 @@ export function AskCatalogueGenie({
   kind: 'skill' | 'certificate';
   search: string;
 }) {
-  const [error, setError] = useState('');
+  const [failedSearch, setFailedSearch] = useState<string>();
   if (!search.trim()) return null;
   return (
     <>
@@ -21,12 +21,14 @@ export function AskCatalogueGenie({
           const accepted = !window.dispatchEvent(
             new CustomEvent('assistant-context-request', { cancelable: true, detail: { prompt } }),
           );
-          setError(accepted ? '' : 'Skill Genie is unavailable or busy. Try again in a moment.');
+          setFailedSearch(accepted ? undefined : search);
         }}
       >
         <Sparkles size={16} aria-hidden="true" /> Find matches with Skill Genie
       </button>
-      {error && <p role="alert">{error}</p>}
+      {failedSearch === search && (
+        <p role="alert">Skill Genie is unavailable or busy. Try again in a moment.</p>
+      )}
     </>
   );
 }
