@@ -200,11 +200,11 @@ test('editable credential opens the combined editor from details and the submit 
   await mount();
   await click('View Azure Fundamentals credential');
   await click('Edit details');
-  let editor = await waitForEditor('Add skill');
+  let editor = await waitForEditor('Add certificate');
   assert.match(editor.textContent!, /Azure Fundamentals/);
   await click('Cancel', editor);
   await click('Submit Azure Fundamentals for approval');
-  editor = await waitForEditor('Add skill');
+  editor = await waitForEditor('Add certificate');
   assert.match(editor.textContent!, /Azure Fundamentals/);
   await click('Cancel', editor);
   assert.equal(document.querySelector('dialog'), null);
@@ -246,7 +246,7 @@ test('dashboard edit deep link opens the editor only for a currently editable ce
   canManage = true;
   records[0] = { ...record, status: 'CHANGES_REQUESTED', canEdit: true };
   await mount('/certifications?editRecord=' + record.id);
-  const editor = await waitForEditor('Add skill');
+  const editor = await waitForEditor('Add certificate');
   assert.match(editor.textContent!, /Azure Fundamentals/);
   await click('Cancel', editor);
   assert.equal(document.querySelector('dialog'), null);
@@ -254,7 +254,7 @@ test('dashboard edit deep link opens the editor only for a currently editable ce
   records[0] = { ...record, status: 'SUBMITTED', canEdit: false };
   await mount('/certifications?editRecord=' + record.id);
   assert.ok(document.querySelector('dialog[aria-label="Azure Fundamentals"]'));
-  assert.equal(document.querySelector('dialog[aria-label="Add skill"]'), null);
+  assert.equal(document.querySelector('dialog[aria-label="Add certificate"]'), null);
 });
 
 test('credential pagination, status tabs and renewal attention apply independent filters', async () => {

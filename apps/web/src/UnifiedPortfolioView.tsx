@@ -142,22 +142,23 @@ export function UnifiedPortfolioView({
   );
   const previousType = useRef(initialType);
   const previousStatus = useRef(initialStatus);
+  const lastRequestedSearch = useRef(serverPage?.query.search ?? '');
   useEffect(() => {
     if (!onServerQuery) return;
-    const timer = window.setTimeout(
-      () =>
-        onServerQuery({
-          page,
-          size,
-          search: query.trim(),
-          category,
-          status,
-          rank,
-          validity,
-          chip: statusChip,
-        }),
-      160,
-    );
+    const delay = lastRequestedSearch.current === query.trim() ? 0 : 160;
+    const timer = window.setTimeout(() => {
+      lastRequestedSearch.current = query.trim();
+      onServerQuery({
+        page,
+        size,
+        search: query.trim(),
+        category,
+        status,
+        rank,
+        validity,
+        chip: statusChip,
+      });
+    }, delay);
     return () => window.clearTimeout(timer);
   }, [onServerQuery, page, size, query, category, status, rank, validity, statusChip]);
 

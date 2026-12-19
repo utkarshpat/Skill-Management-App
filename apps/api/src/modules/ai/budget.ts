@@ -155,25 +155,25 @@ export class SqlAiBudget implements AiBudget {
     private accountId: string,
     env: NodeJS.ProcessEnv = process.env,
   ) {
-    const limit = (key: string, configured: unknown) => {
+    const limit = (key: string, configured: unknown, max = 2_000_000_000) => {
       const value =
         typeof configured === 'string' && /^\d+$/.test(configured)
           ? Number(configured)
           : configured;
-      if (
-        typeof value !== 'number' ||
-        !Number.isSafeInteger(value) ||
-        value < 1 ||
-        value > 2_000_000_000
-      )
+      if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 1 || value > max)
         throw Error(`Invalid ${key}: expected a positive whole token limit.`);
       return value;
     };
     const accountLimit = env.AI_ACCOUNT_DAILY_TOKEN_LIMIT?.trim();
-    this.accountLimit = accountLimit ? limit('AI_ACCOUNT_DAILY_TOKEN_LIMIT', accountLimit) : null;
+    this.accountLimit = accountLimit
+      ? limit('AI_ACCOUNT_DAILY_TOKEN_LIMIT', accountLimit, Number.MAX_SAFE_INTEGER)
+      : null;
     const key = 'AI_TEMPLATE_DAILY_TOKEN_LIMITS';
     const templateConfig = env[key]?.trim();
-    if (!templateConfig) return;
+    if (!templateConfig) {
+      logEvent('warn', 'ai.budget.configuration_missing');
+      return;
+    }
     let configured: unknown;
     try {
       configured = JSON.parse(templateConfig);
@@ -212,7 +212,7 @@ export class SqlAiBudget implements AiBudget {
           .input('reservation_id', sql.UniqueIdentifier, id)
           .input('operation', sql.VarChar(8), operation)
           .input('tokens', sql.BigInt, tokens)
-          .input('account_limit', sql.Int, this.accountLimit)
+          .input('account_limit', sql.BigInt, this.accountLimit)
           .input('template_limits', sql.NVarChar(sql.MAX), this.templateLimits)
           .execute('dbo.AiTokenBudget'),
       );

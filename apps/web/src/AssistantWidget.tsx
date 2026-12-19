@@ -528,15 +528,7 @@ export function AssistantWidget({ accessRevision }: { accessRevision?: number } 
       const body = await historyRequest('/' + id, 'GET', pending.signal);
       if (pending.signal.aborted || !session.current.completion(epoch).current) return;
       conversationId.current = id;
-      peopleContext.current = [...(body.messages as ChatMessage[])]
-        .reverse()
-        .find(
-          m =>
-            m.role === 'user' &&
-            m.content.startsWith('Find people') &&
-            m.content.includes('Use conversational search, not a saved demand form.'),
-        )
-        ?.content.split('\nThe initial question')[0];
+      peopleContext.current = undefined;
       setMessages(body.messages);
       setError(
         body.contextReset
@@ -675,6 +667,7 @@ export function AssistantWidget({ accessRevision }: { accessRevision?: number } 
         const completion = session.current.completion(epoch);
         if (completion.current) {
           if (analyticsContext.current === analytics) analyticsContext.current = undefined;
+          peopleContext.current = undefined;
           conversationId.current = body.conversationId;
           setShowHistory(false);
           const reply: ChatMessage = {

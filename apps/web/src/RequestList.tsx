@@ -50,12 +50,14 @@ export function RequestList({
     urlKind = params.get('kind') ?? '',
     urlInbox = params.get('inbox');
   const [result, setResult] = useState<{ key: string; list: List }>(),
-    [inbox, setInbox] = useState(false),
+    [inbox, setInbox] = useState(urlInbox === 'true'),
     [page, setPage] = useState(1),
     [query, setQuery] = useState(''),
     [search, setSearch] = useState(''),
-    [kind, setKind] = useState(''),
-    [status, setStatus] = useState(''),
+    [kind, setKind] = useState(['REQUEST', 'INCIDENT'].includes(urlKind) ? urlKind : ''),
+    [status, setStatus] = useState(
+      ['SUBMITTED', 'IN_PROGRESS', 'RESOLVED', 'CANCELLED'].includes(urlStatus) ? urlStatus : '',
+    ),
     [priority, setPriority] = useState(''),
     [category, setCategory] = useState(''),
     [busy, setBusy] = useState(false),
@@ -183,7 +185,6 @@ export function RequestList({
             className={'request-summary-card ' + tone}
             aria-label={label + (value !== undefined ? ', ' + value : '')}
             aria-pressed={selectedCard(key)}
-            disabled={!s}
             onClick={() => chooseCard(key)}
           >
             <span className="request-summary-icon">

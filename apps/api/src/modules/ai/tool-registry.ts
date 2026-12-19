@@ -647,7 +647,10 @@ export class ToolRegistry {
           },
           read: async ({ person, args }) => {
             const { employeeCode, ...filters } = args;
-            const query = businessQuery(filters);
+            const query = {
+              ...businessQuery(filters),
+              ...(typeof employeeCode === 'string' ? { exactEmployeeCode: employeeCode } : {}),
+            };
             const result = await business.dashboard(person.id, query);
             const rows =
               typeof employeeCode === 'string'
@@ -693,7 +696,7 @@ export class ToolRegistry {
                     rows,
                     ...(name === 'credential_expiry' ? { expiry: result.expiry } : {}),
                   }),
-              ...(employeeCode === undefined
+              ...(employeeCode === undefined || rows.length === result.rows.length
                 ? { total: result.total }
                 : result.page === 1 && !hasMore
                   ? { total: rows.length }

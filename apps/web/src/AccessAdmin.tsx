@@ -1285,7 +1285,7 @@ export function AccessAdmin({
               {!personalTitle && tab === 'audit' && state.canViewAudit && (
                 <section className="profile-panel">
                   <AccessAudit
-                    key={state.revision + ':' + search}
+                    key={state.revision}
                     endpoint={endpoint}
                     query={search}
                     revision={state.revision}

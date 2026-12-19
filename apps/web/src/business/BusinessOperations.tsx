@@ -361,6 +361,10 @@ function Insights({ context }: { context: BusinessContext }) {
   const setQuickPeriod = (preset: 'all' | '30' | '90' | 'ytd') => {
     change(businessPeriod(preset));
   };
+  const periodActive = (preset: 'all' | '30' | '90' | 'ytd') => {
+    const period = businessPeriod(preset);
+    return (params.get('from') ?? '') === period.from && (params.get('to') ?? '') === period.to;
+  };
 
   const cards = [
     [
@@ -714,28 +718,32 @@ function Insights({ context }: { context: BusinessContext }) {
                   <div className="bo-period-quick-bar">
                     <button
                       type="button"
-                      className={`bo-period-pill ${!params.get('from') && !params.get('to') ? 'active' : ''}`}
+                      className={`bo-period-pill ${periodActive('all') ? 'active' : ''}`}
+                      aria-pressed={periodActive('all')}
                       onClick={() => setQuickPeriod('all')}
                     >
                       All time
                     </button>
                     <button
                       type="button"
-                      className="bo-period-pill"
+                      className={`bo-period-pill ${periodActive('30') ? 'active' : ''}`}
+                      aria-pressed={periodActive('30')}
                       onClick={() => setQuickPeriod('30')}
                     >
                       Last 30d
                     </button>
                     <button
                       type="button"
-                      className="bo-period-pill"
+                      className={`bo-period-pill ${periodActive('90') ? 'active' : ''}`}
+                      aria-pressed={periodActive('90')}
                       onClick={() => setQuickPeriod('90')}
                     >
                       Last 90d
                     </button>
                     <button
                       type="button"
-                      className="bo-period-pill"
+                      className={`bo-period-pill ${periodActive('ytd') ? 'active' : ''}`}
+                      aria-pressed={periodActive('ytd')}
                       onClick={() => setQuickPeriod('ytd')}
                     >
                       YTD

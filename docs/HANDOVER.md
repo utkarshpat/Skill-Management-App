@@ -589,7 +589,7 @@ Permanent schema/API/SQL inventory is retained in `docs/REFERENCE.generated.json
 
 The KT reader/AI guide is a temporary, isolated feature. It requires no database migration, new permissions, business tables, scheduled job, seed record or sidebar-order change. Its request budget is the existing shared AI budget. Discussion stays in the current page memory, is bounded to recent turns and is not written to durable employee conversations.
 
-Quick disable: set server `KNOWLEDGE_TRANSFER_ENABLED=false` and redeploy. The default is enabled for this requested handover deployment. Both content and explain endpoints return a disabled-feature 404; the page shows the unavailable state and Back to workspace. Disabling the guide does not disable the normal application assistant. Do not remove shared AI budget tables or alter access grants when retiring KT.
+Enable the temporary guide explicitly with server `KNOWLEDGE_TRANSFER_ENABLED=true`. Reading and explaining the internal handover require effective permission-management and audit access plus own profile access. Set the feature flag to false and redeploy to return a disabled-feature 404 from both endpoints. The page shows the unavailable state and Back to workspace. Disabling the guide does not disable the normal application assistant. Keep the shared AI budget tables and access grants when retiring KT.
 
 | Removal location                         | Exact action                                                                                                                                        |
 | ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |

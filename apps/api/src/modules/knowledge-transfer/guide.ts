@@ -134,7 +134,12 @@ export class KnowledgeTransferService {
   private async authorize(actor: string) {
     const s = await readActorAccess(this.access, actor),
       p = s.people.find(p => p.id === actor && p.active);
-    if (!p || !can(s, p, 'profile.view', true))
+    if (
+      !p ||
+      !can(s, p, 'profile.view', true) ||
+      !can(s, p, 'permissions.manage', false) ||
+      !can(s, p, 'audit.view', false)
+    )
       throw new AccessError(403, 'Project handover access is unavailable.');
   }
   async read(actor: string) {

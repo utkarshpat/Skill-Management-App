@@ -381,7 +381,7 @@ function SkillDefinitions({
         <ExcelBulkActions
           kind="catalogue"
           showImport
-          filter={'?' + new URLSearchParams({ search, status })}
+          filter={'?' + new URLSearchParams({ search, status, skillType })}
           onImported={() => setAttempt(value => value + 1)}
         />
       )}

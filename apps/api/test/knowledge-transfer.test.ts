@@ -142,6 +142,20 @@ test('KT denies unauthorized readers and does not call provider or consume capac
   await assert.rejects(guide.read('foreign-person'), forbidden);
 });
 
+test('KT rejects profile-only readers even when their employee access remains active', async () => {
+  const store = await LocalAccessStore.open();
+  const state = store.snapshot();
+  const actor = state.people[0].id;
+  state.people[0].overrides.push({
+    permission: 'audit.view',
+    scope: 'ORGANIZATION',
+    effect: 'DENY',
+  });
+  store.snapshot = () => structuredClone(state);
+  const guide = new KnowledgeTransferService(store, new MemoryAiBudget());
+  await assert.rejects(guide.read(actor), forbidden);
+});
+
 test('KT explanation is bounded, has no tools/employee records and releases the shared lease', async () => {
   const store = await LocalAccessStore.open(),
     actor = store.snapshot().people[0].id,

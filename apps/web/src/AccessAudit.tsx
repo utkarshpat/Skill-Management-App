@@ -84,7 +84,12 @@ export function AccessAudit({
     [previous, setPrevious] = useState<(number | undefined)[]>([]),
     [attempt, setAttempt] = useState(0),
     [selected, setSelected] = useState<Entry>();
-  // Remounting at a filter/revision change makes stale page/history responses impossible.
+  // Reset pagination when the filter or target changes, before starting the next read.
+  useEffect(() => {
+    setCursor(undefined);
+    setPrevious([]);
+    setSelected(undefined);
+  }, [endpoint, personId, query, recent, revision]);
   useEffect(() => {
     const c = new AbortController();
     setPage(undefined);

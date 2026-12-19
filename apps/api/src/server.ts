@@ -122,7 +122,7 @@ const certificateAutofill =
       )
     : undefined;
 const knowledgeTransfer =
-  access && aiBudget && process.env.KNOWLEDGE_TRANSFER_ENABLED !== 'false'
+  access && aiBudget && process.env.KNOWLEDGE_TRANSFER_ENABLED === 'true'
     ? new KnowledgeTransferService(access, aiBudget, provider)
     : undefined;
 const assistant = access

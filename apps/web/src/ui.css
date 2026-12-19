@@ -2921,6 +2921,13 @@ dialog.company-session-recovery {
 }
 
 @media (max-width: 520px) {
+  dialog.company-session-recovery {
+    --recovery-peek-width: 36px;
+    width: calc(100vw - 48px);
+  }
+  .company-session-recovery > .form-dialog-message {
+    transform: translate(calc(-100% + 16px), -50%);
+  }
   .company-session-recovery .form-dialog-body,
   .company-session-recovery .form-dialog-footer {
     padding-inline: 16px;

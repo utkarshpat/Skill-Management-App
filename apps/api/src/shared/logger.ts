@@ -12,7 +12,8 @@ const threshold =
 const privateField =
   /authorization|cookie|secret|password|token|email|upn|tenant|object.?id|employee|person|actor|prompt|body|payload|query|credential|client.?id|login.?hint|logout.?hint/i;
 const reservedField = /^(timestamp|level|service|event)$/i;
-const tokenCount = /^(inputTokens|outputTokens|thinkingTokens|cachedInputTokens|totalTokens)$/;
+const tokenCount =
+  /^(inputTokens|outputTokens|thinkingTokens|cachedInputTokens|totalTokens|estimatedTokens|actualTokens)$/;
 
 function clean(value: unknown, depth = 0): unknown {
   if (value === null || typeof value === 'boolean' || typeof value === 'number') return value;

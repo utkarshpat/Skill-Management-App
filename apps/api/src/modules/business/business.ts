@@ -39,6 +39,7 @@ export interface BusinessQuery {
   hierarchyId?: string;
   dataset: 'people' | 'skills' | 'certifications' | 'submissions';
   search: string;
+  exactEmployeeCode?: string;
   status: string;
   validity:
     | ''

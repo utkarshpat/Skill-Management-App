@@ -545,7 +545,7 @@ test('late skill options keep inherited links on the original certificate only',
   });
   try {
     await page.goto(`/certifications?editRecord=${record.id}`);
-    const dialog = page.getByRole('dialog', { name: 'Add skill', exact: true });
+    const dialog = page.getByRole('dialog', { name: 'Add certificate', exact: true });
     await dialog.getByRole('button', { name: 'Add another certificate' }).click();
     await dialog.getByLabel('Certification name').last().fill('Unrelated credential');
     const saved = page.waitForRequest(

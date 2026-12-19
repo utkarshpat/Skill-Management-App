@@ -175,6 +175,7 @@ test('an invalid matching call is recoverable as an exact employee record lookup
     dashboard: async (actorId, query): Promise<BusinessDashboard> => {
       assert.equal(actorId, actor.id);
       assert.equal(query.search, code);
+      assert.equal(query.exactEmployeeCode, code);
       reads.push(query.dataset);
       return {
         context,

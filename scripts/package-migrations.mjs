@@ -65,6 +65,8 @@ const migrations = [
   [142, '142_domain_activity_labels.sql'],
   [143, '143_audit_owner_and_read_transactions.sql'],
   [144, '144_ai_template_token_limits.sql'],
+  [145, '145_ai_quota_eligible_roster.sql'],
+  [146, '146_functional_skill_workbooks.sql'],
 ];
 const literal = value => "N'" + value.replaceAll("'", "''") + "'";
 export function transactionMigration(
@@ -199,7 +201,9 @@ complete, run 04_091_search_people_administration.sql first.
 55. Apply 55_142_domain_activity_labels.sql after 141 for readable domain experience and catalogue audit labels.
 56. Apply 56_143_audit_owner_and_read_transactions.sql after 142.
 57. Apply 57_144_ai_template_token_limits.sql after 143.
-58. Deploy the matching application ZIP, restore traffic and verify SSO, scoped totals/export,
+58. Apply 58_145_ai_quota_eligible_roster.sql after 144.
+59. Apply 59_146_functional_skill_workbooks.sql after 145.
+60. Deploy the matching application ZIP, restore traffic and verify SSO, scoped totals/export,
    module audiences, request topic/recipient discovery, assigned-manager review and People & Access search.
 
 Publishing follows existing effective Business Analytics or Admin assignments. Select an eligible concrete audience when publishing.

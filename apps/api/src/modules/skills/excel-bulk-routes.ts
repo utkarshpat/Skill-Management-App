@@ -21,6 +21,7 @@ const catalogueSheets = [
     name: 'Skills',
     legacyLeadingColumn: 'Action',
     legacyHeadings: { Beginner: 'Foundation' },
+    optionalTrailingColumns: 2,
     columns: [
       'ID',
       'Name',
@@ -31,6 +32,8 @@ const catalogueSheets = [
       'Autonomous',
       'Experienced',
       'Expert',
+      'Skill Type',
+      'Vendor',
     ],
   },
   {
@@ -298,6 +301,12 @@ function normalizeRow(kind: Kind, sheet: string, { row, values }: ExcelRow) {
     throw Error('Use a catalogue ID from the export, or leave it blank for a new entry.');
   const name = text('Name', 100, true);
   if (sheet === 'Skills') {
+    const skillType = text('Skill Type', 12).toUpperCase();
+    const vendor = text('Vendor', 100);
+    if (skillType && !['TECHNICAL', 'FUNCTIONAL'].includes(skillType))
+      throw Error('Use TECHNICAL or FUNCTIONAL for Skill Type.');
+    if ((skillType === 'FUNCTIONAL' && !vendor) || (vendor && skillType !== 'FUNCTIONAL'))
+      throw Error('Enter a vendor for a FUNCTIONAL skill.');
     const status = text('Status', 20, true).toUpperCase();
     if (!['DRAFT', 'PUBLISHED', 'ARCHIVED'].includes(status)) throw Error('Check Status.');
     const published = status === 'PUBLISHED';
@@ -311,6 +320,7 @@ function normalizeRow(kind: Kind, sheet: string, { row, values }: ExcelRow) {
         status,
         category: text('Category', 80, true),
         description: text('Description', 2000, published),
+        ...(skillType ? { skillType, vendor } : {}),
         levels: commonLevels().map(level => ({
           ...level,
           description: text(level.name, 1000, published),
@@ -385,7 +395,7 @@ export function registerExcelBulkRoutes(app: Express, dependencies?: BulkDepende
     const scope = req.query.scope;
     const hierarchy = req.query.hierarchy;
     const view = req.query.view ?? 'mine';
-    const { category, issuer, status, validity, skillId, from, to } = req.query;
+    const { category, issuer, status, validity, skillId, from, to, skillType } = req.query;
     const day = (value: unknown) => {
       if (value === undefined) return true;
       if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
@@ -394,6 +404,7 @@ export function registerExcelBulkRoutes(app: Express, dependencies?: BulkDepende
     };
     if (
       search.length > 100 ||
+      (skillType !== undefined && !['', 'TECHNICAL', 'FUNCTIONAL'].includes(String(skillType))) ||
       (view !== 'scope' && view !== 'mine') ||
       [scope, hierarchy, skillId].some(
         value => value !== undefined && (typeof value !== 'string' || !uuid.test(value)),
@@ -430,6 +441,7 @@ export function registerExcelBulkRoutes(app: Express, dependencies?: BulkDepende
             status,
             validity,
             skillId,
+            skillType,
             from,
             to,
           });

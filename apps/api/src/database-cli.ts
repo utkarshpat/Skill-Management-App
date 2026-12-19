@@ -177,6 +177,8 @@ if (command !== 'check' && command !== 'migrate') {
           [142, '142_domain_activity_labels.sql'],
           [143, '143_audit_owner_and_read_transactions.sql'],
           [144, '144_ai_template_token_limits.sql'],
+          [145, '145_ai_quota_eligible_roster.sql'],
+          [146, '146_functional_skill_workbooks.sql'],
         ] as const) {
           const transaction = new sql.Transaction(pool);
           await transaction.begin();

@@ -21,7 +21,8 @@
   transform: none;
 }
 .company-session-recovery > .app-toast-stack {
-  top: calc(100% + 12px);
+  position: static;
+  order: 2;
   right: 0;
   width: 100%;
 }

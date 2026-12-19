@@ -221,7 +221,7 @@ export function ExcelBulkActions({
                 <h3>Import workbook</h3>
                 <p>
                   {kind === 'catalogue'
-                    ? 'Keep the ID when renaming an existing entry. Rows without an ID are matched by name and issuer where applicable.'
+                    ? 'Keep the ID when renaming an existing entry. Rows without an ID are matched by name and issuer where applicable. Skill proficiency criteria follow the published framework. Use Skill Type and Vendor for functional skills.'
                     : kind === 'employees'
                       ? 'Enter an employee code and full name. Existing employee codes update the matching record, and blank optional fields keep their saved values. Review new organization placements in the preview. Primary Skill must match a published skill. To link Microsoft sign-in, enter the company sign-in email and Entra Object ID you verified in Microsoft Entra.'
                       : 'Import approved history using the employee code and a unique record ID from the source system.'}
