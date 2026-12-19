@@ -2845,8 +2845,91 @@ html[data-theme] :is(.assistant-mascot, .assistant-side-genie) img {
   box-shadow: 0 4px 16px #0002;
 }
 dialog.company-session-recovery::backdrop {
-  background: var(--bg, #141d2d);
+  background: radial-gradient(ellipse at 48% 34%, #302752, #141d2d 72%);
   backdrop-filter: none;
+}
+
+dialog.company-session-recovery {
+  --recovery-peek-width: clamp(42px, 11vw, 124px);
+  width: min(520px, calc(100vw - 2 * var(--recovery-peek-width) - 16px));
+  height: fit-content;
+  max-height: calc(100dvh - 32px);
+  border-radius: 22px;
+  overflow: visible;
+}
+
+.company-session-recovery .form-dialog-header {
+  display: none;
+}
+
+.company-session-recovery .form-dialog-body {
+  flex: 0 1 auto;
+  padding: 24px;
+  scrollbar-gutter: auto;
+}
+
+.company-session-recovery > .form-dialog-message {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  z-index: 1;
+  width: var(--recovery-peek-width);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  pointer-events: none;
+  transform: translate(calc(-100% + 8px), -50%);
+}
+
+.recovery-art img {
+  display: block;
+  width: 100%;
+  height: auto;
+  filter: drop-shadow(0 8px 10px #30275233);
+}
+
+.recovery-copy h2 {
+  margin: 0;
+  font-size: clamp(1.45rem, 4vw, 1.9rem);
+  line-height: 1.18;
+}
+
+.recovery-copy p {
+  margin: 10px 0 0;
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+.company-session-recovery .form-dialog-footer {
+  justify-content: flex-end;
+  padding: 14px 24px;
+  border-radius: 0 0 22px 22px;
+}
+
+.company-session-recovery .form-dialog-footer a {
+  min-height: 40px;
+  justify-content: center;
+}
+
+.recovery-error {
+  margin: 16px 0 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+@media (max-width: 520px) {
+  .company-session-recovery .form-dialog-body,
+  .company-session-recovery .form-dialog-footer {
+    padding-inline: 16px;
+  }
+
+  .company-session-recovery .form-dialog-footer {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 body:has(.company-session-recovery[open]) dialog[open]:not(.company-session-recovery) {

@@ -20,6 +20,11 @@
   left: auto;
   transform: none;
 }
+.company-session-recovery > .app-toast-stack {
+  top: calc(100% + 12px);
+  right: 0;
+  width: 100%;
+}
 .app-toast {
   --tone: #147b70;
   display: flex;

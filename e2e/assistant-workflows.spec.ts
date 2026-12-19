@@ -711,7 +711,23 @@ test('company sign-in recovery resumes in place for the original account and kee
   await page.evaluate(() => window.dispatchEvent(new Event('workspace-access-updated')));
   const recovery = page.getByRole('dialog', { name: 'Sign in to resume your work' });
   await expect(recovery).toBeVisible();
+  await expect(
+    recovery.getByRole('heading', { name: 'Sign in to resume your work' }),
+  ).toBeVisible();
+  const mascot = recovery.locator('.recovery-art img');
+  await expect(mascot).toBeVisible();
+  await expect
+    .poll(() => mascot.evaluate((image: HTMLImageElement) => image.naturalWidth))
+    .toBeGreaterThan(0);
+  const cardBounds = (await recovery.boundingBox())!;
+  const mascotBounds = (await mascot.boundingBox())!;
+  const viewport = page.viewportSize()!;
+  expect(cardBounds.height).toBeLessThan(viewport.height * 0.85);
+  expect(Math.abs(cardBounds.x + cardBounds.width / 2 - viewport.width / 2)).toBeLessThan(10);
+  expect(mascotBounds.x).toBeGreaterThanOrEqual(0);
+  expect(mascotBounds.x + mascotBounds.width / 2).toBeLessThan(cardBounds.x);
   const signIn = recovery.getByRole('link', { name: 'Sign in with Microsoft' });
+  await expect(signIn).toBeFocused();
   await expect(signIn).toHaveAttribute('target', '_blank');
   const [wrongAccount] = await Promise.all([page.waitForEvent('popup'), signIn.click()]);
   await expect(wrongAccount.getByRole('link', { name: 'Open a new workspace' })).toBeVisible();

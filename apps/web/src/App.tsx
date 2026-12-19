@@ -242,25 +242,33 @@ export function App() {
       channel?.close();
     };
   }, [resumePath]);
+  const recoveryTitle = 'Sign in to resume your work';
   const recovery = resumePath && (
     <FormDialog
-      title="Sign in to resume your work"
+      title={recoveryTitle}
       className="company-session-recovery"
+      compact
+      initialFocus=".recovery-sign-in"
       busy
       onClose={() => {}}
+      message={
+        <div className="recovery-art" aria-hidden="true">
+          <img src="/brand/assistant-side-peek.webp" alt="" width={174} height={256} />
+        </div>
+      }
       footer={
         <>
           <a
             href={resumePath}
             target="_blank"
             rel="noopener noreferrer"
-            className="secondary-button"
+            className="primary-button recovery-sign-in"
           >
             Sign in with Microsoft
           </a>
           <button
             type="button"
-            className="primary-button"
+            className="secondary-button"
             onClick={() => void resumeWorkspace(true)}
             disabled={resuming}
           >
@@ -269,11 +277,16 @@ export function App() {
         </>
       }
     >
-      <p>
-        Sign in with the same work account. This tab will reopen your work when sign-in finishes.
-      </p>
-      <p>If it stays paused, select Resume workspace.</p>
-      {resumeError && <p role="alert">{resumeError}</p>}
+      <div className="recovery-copy">
+        <h2>{recoveryTitle}</h2>
+        <p>Use the same Microsoft work account. Your work will reopen in this tab.</p>
+        <p>If the tab stays paused, select Resume workspace.</p>
+      </div>
+      {resumeError && (
+        <p className="recovery-error" role="alert">
+          {resumeError}
+        </p>
+      )}
     </FormDialog>
   );
   if (pathname === '/preview') return <Overview />;
