@@ -37,7 +37,10 @@ export async function completeWithinBudget(
     ) +
     messages.reduce((total, message) => total + 32_000 * (message.attachments?.length ?? 0), 0) +
     (options?.maxOutputTokens ?? 1800);
+  const quotaStart = performance.now();
   const settle = await budget.reserveTokens?.(actor, estimate);
+  const quotaMs = performance.now() - quotaStart;
+  const providerStart = performance.now();
   let actual: number | undefined;
   let observed = false;
   const observe = (usage: TokenUsage) => {
@@ -68,7 +71,18 @@ export async function completeWithinBudget(
     }
     return result;
   } finally {
+    const providerMs = performance.now() - providerStart;
+    const settlementStart = performance.now();
     await settle?.(actual ?? estimate);
+    logEvent('info', 'ai.model_round', {
+      requestId: currentRequestId(),
+      quotaMs: Math.round(quotaMs),
+      providerMs: Math.round(providerMs),
+      settlementMs: Math.round(performance.now() - settlementStart),
+      estimatedTokens: estimate,
+      actualTokens: actual ?? null,
+      aborted: signal.aborted,
+    });
   }
 }
 // Local/test fallback only. Hosted runtime injects SqlAiBudget.

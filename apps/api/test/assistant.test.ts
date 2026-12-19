@@ -15,6 +15,26 @@ const call = (name: string, args = '{}') => ({
   type: 'function' as const,
   function: { name, arguments: args },
 });
+test('assistant returns a retryable timeout when the deadline expires outside the provider', async () => {
+  const store = await LocalAccessStore.open();
+  const actor = store.snapshot().people[0].id;
+  const controller = new AbortController();
+  const service = new AssistantService(store, undefined, {
+    name: 'test',
+    complete: async () => {
+      controller.abort(new DOMException('Deadline elapsed', 'TimeoutError'));
+      return { content: 'Late response', calls: [] };
+    },
+  });
+  await assert.rejects(
+    service.chat(
+      actor,
+      { messages: [{ role: 'user', content: 'My skill status' }] },
+      controller.signal,
+    ),
+    { status: 504 },
+  );
+});
 test('legacy message requests discard answers when other permissions change during generation', async () => {
   const store = await LocalAccessStore.open(),
     actor = store.snapshot().people[0].id;

@@ -696,34 +696,37 @@ export class AssistantService {
       let prepared: ReturnType<ConversationMemory['prepare']> | undefined;
       let saved: SavedConversation | undefined;
       let request = input;
-      if (input && typeof input === 'object' && !('messages' in input)) {
-        const state = await readActorAccess(this.store, actorId),
-          person = state.people.find(item => item.id === actorId);
-        if (!person || !this.registry.permits(state, person, 'own_profile'))
-          throw new AccessError(403, 'Assistant access is not assigned.');
-        const policy = JSON.stringify({
-          capabilities: assistantCapabilities(state, person),
-          tools: this.registry.available(state, person),
-        });
-        const id = (input as { conversationId?: unknown }).conversationId;
-        if (this.conversations && id !== undefined) {
-          saved = await this.conversations.read(actorId, conversationReference(id));
-          this.memory.restore(saved.id, saved.context);
-        }
-        prepared = this.memory.prepare(actorId, input, policy);
-        request = { messages: prepared.history };
-      }
-      const history = conversation(request);
-      if (!this.provider) throw new AccessError(503, 'AI model is not connected yet.');
       const quotaState = await readActorAccess(this.store, actorId),
         quotaPerson = quotaState.people.find(p => p.id === actorId);
       if (!quotaPerson || !this.registry.permits(quotaState, quotaPerson, 'own_profile'))
         throw new AccessError(403, 'Assistant access is not assigned.');
-      const capabilities = assistantCapabilities(quotaState, quotaPerson);
       const initialPolicy = JSON.stringify({
-        capabilities,
+        capabilities: assistantCapabilities(quotaState, quotaPerson),
         tools: this.registry.available(quotaState, quotaPerson),
       });
+      if (input && typeof input === 'object' && !('messages' in input)) {
+        const id = (input as { conversationId?: unknown }).conversationId;
+        if (this.conversations && id !== undefined) {
+          saved = await this.conversations.read(actorId, conversationReference(id));
+          const fresh = await readActorAccess(this.store, actorId);
+          const person = fresh.people.find(item => item.id === actorId);
+          if (
+            !person ||
+            !this.registry.permits(fresh, person, 'own_profile') ||
+            initialPolicy !==
+              JSON.stringify({
+                capabilities: assistantCapabilities(fresh, person),
+                tools: this.registry.available(fresh, person),
+              })
+          )
+            throw new AccessError(403, 'Access changed while preparing this reply. Please retry.');
+          this.memory.restore(saved.id, saved.context);
+        }
+        prepared = this.memory.prepare(actorId, input, initialPolicy);
+        request = { messages: prepared.history };
+      }
+      const history = conversation(request);
+      if (!this.provider) throw new AccessError(503, 'AI model is not connected yet.');
       signal.throwIfAborted();
       release = await this.budget.acquire(actorId);
       const result = await this.respond(
@@ -754,7 +757,7 @@ export class AssistantService {
             'Access changed during this reply. Please ask again with your current permissions.',
           );
       };
-      await recheckDelivery();
+      if (prepared && this.conversations) await recheckDelivery();
       if (
         result.artifact?.kind === 'announcement_draft' &&
         !(await this.canDraftAnnouncement(actorId))
@@ -821,6 +824,9 @@ export class AssistantService {
           : {}),
         usage: meter.snapshot(),
       };
+    } catch (error) {
+      if (signal.aborted) throw new AccessError(504, 'AI took too long. Please try again.');
+      throw error;
     } finally {
       this.active.delete(actorId);
       await release?.();
