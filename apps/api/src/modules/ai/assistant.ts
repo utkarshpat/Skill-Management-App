@@ -41,7 +41,7 @@ import {
   isOwnSkillDraftRequest,
   type AnalyticsContext,
 } from './context.js';
-import { UsageMeter, type TokenUsage } from './usage.js';
+import { responsesUsage, UsageMeter, type TokenUsage } from './usage.js';
 import {
   conversationReference,
   type ConversationsStore,
@@ -825,7 +825,8 @@ export class AssistantService {
         usage: meter.snapshot(),
       };
     } catch (error) {
-      if (signal.aborted) throw new AccessError(504, 'AI took too long. Please try again.');
+      if (!(error instanceof AccessError) && signal.aborted)
+        throw new AccessError(504, 'AI took too long. Please try again.');
       throw error;
     } finally {
       this.active.delete(actorId);
@@ -1385,7 +1386,8 @@ export function configuredProvider(
   return {
     name,
     deployment: model,
-    async complete(messages, available, signal) {
+    async complete(messages, available, signal, options) {
+      let dispatched = false;
       try {
         const body =
           name === 'ollama'
@@ -1411,15 +1413,26 @@ export function configuredProvider(
                 messages: messages.map(({ tool_name, ...message }) => message),
                 tools: available,
               };
-        const response = await transport(endpoint, {
+        const request: RequestInit = {
           method: 'POST',
           headers,
           body: JSON.stringify(body),
           signal,
           redirect: 'error',
-        });
+        };
+        signal.throwIfAborted();
+        dispatched = true;
+        const response = await transport(endpoint, request);
+        if (response.status >= 400 && response.status < 500 && response.status !== 408)
+          options?.onUsage?.(responsesUsage({ total_tokens: 0 }));
         if (!response.ok) throw new Error('Provider failure');
         const data = await response.json();
+        const usage = responsesUsage({
+          input_tokens: name === 'ollama' ? data.prompt_eval_count : data.usage?.prompt_tokens,
+          output_tokens: name === 'ollama' ? data.eval_count : data.usage?.completion_tokens,
+          total_tokens: data.usage?.total_tokens,
+        });
+        options?.onUsage?.(usage);
         const message = name === 'ollama' ? data.message : data.choices?.[0]?.message;
         if (!message || (!message.content && !message.tool_calls?.length))
           throw new Error('Missing provider answer');
@@ -1442,8 +1455,13 @@ export function configuredProvider(
             };
           },
         );
-        return { content: typeof message.content === 'string' ? message.content : '', calls };
+        return {
+          content: typeof message.content === 'string' ? message.content : '',
+          calls,
+          usage,
+        };
       } catch (error) {
+        if (!dispatched) options?.onUsage?.(responsesUsage({ total_tokens: 0 }));
         if (signal.aborted) throw new AccessError(504, 'AI took too long. Please try again.');
         throw new AccessError(
           502,

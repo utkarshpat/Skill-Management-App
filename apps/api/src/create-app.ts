@@ -509,6 +509,16 @@ export function createApp(
       });
       return;
     }
+    if (error instanceof DOMException && error.name === 'TimeoutError') {
+      res.status(504).json({
+        error: {
+          code: 'REQUEST_TIMEOUT',
+          message: 'The request took too long. Please try again.',
+          requestId: res.locals.requestId,
+        },
+      });
+      return;
+    }
     const malformed = error instanceof SyntaxError && 'body' in error;
     const tooLarge = error?.type === 'entity.too.large';
     if (!malformed && !tooLarge)

@@ -74,6 +74,39 @@ test('provider failures with usage still spend tokens and unknown usage keeps th
   await assert.rejects(run('b'), limited);
   assert.equal(calls, 2);
 });
+test('tokenized text reserves less than its byte count and a rejected request settles at zero', async () => {
+  let reserved = 0;
+  let charged: number | undefined;
+  const text = 'Explain my current approved technical skills. '.repeat(40);
+  await assert.rejects(
+    completeWithinBudget(
+      {
+        acquire: async () => async () => {},
+        reserveTokens: async (_actor, estimate) => {
+          reserved = estimate;
+          return async actual => {
+            charged = actual;
+          };
+        },
+      },
+      'employee',
+      {
+        name: 'test',
+        complete: async (_messages, _tools, _signal, options) => {
+          options?.onUsage?.(responsesUsage({ total_tokens: 0 }));
+          throw Error('Rejected before generation');
+        },
+      },
+      [{ role: 'user', content: text }],
+      [],
+      new AbortController().signal,
+      { maxOutputTokens: 100 },
+    ),
+    /Rejected before generation/,
+  );
+  assert.ok(reserved > 100 && reserved < Buffer.byteLength(text));
+  assert.equal(charged, 0);
+});
 test('shared budget rejects overlapping replies and shares quotas between service instances', async () => {
   const budget = new MemoryAiBudget(),
     store = await LocalAccessStore.open(),

@@ -1,6 +1,6 @@
 {
   "version": "2026-12-18",
-  "revision": "c8bf32f9a7477fe0",
+  "revision": "a98bfc09052b2755",
   "basis": "Repository source and migrations; not live introspection",
   "schema": {
     "migrations": [
@@ -148,7 +148,8 @@
       "143_audit_owner_and_read_transactions.sql",
       "144_ai_template_token_limits.sql",
       "145_ai_quota_eligible_roster.sql",
-      "146_functional_skill_workbooks.sql"
+      "146_functional_skill_workbooks.sql",
+      "147_ai_quota_lock_duration.sql"
     ],
     "tables": {
       "SchemaMigration": {
@@ -9549,7 +9550,7 @@
       "name": "AiTokenBudget",
       "kind": "PROCEDURE",
       "signature": "@account_id uniqueidentifier, @actor_id uniqueidentifier, @reservation_id uniqueidentifier,\n @operation varchar(8), @tokens bigint, @template_limits nvarchar(max),\n @account_limit bigint=NULL",
-      "source": "database/migrations/145_ai_quota_eligible_roster.sql"
+      "source": "database/migrations/147_ai_quota_lock_duration.sql"
     },
     {
       "name": "ReadProfileManager",

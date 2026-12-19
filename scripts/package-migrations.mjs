@@ -67,6 +67,7 @@ const migrations = [
   [144, '144_ai_template_token_limits.sql'],
   [145, '145_ai_quota_eligible_roster.sql'],
   [146, '146_functional_skill_workbooks.sql'],
+  [147, '147_ai_quota_lock_duration.sql'],
 ];
 const literal = value => "N'" + value.replaceAll("'", "''") + "'";
 export function transactionMigration(
@@ -203,7 +204,8 @@ complete, run 04_091_search_people_administration.sql first.
 57. Apply 57_144_ai_template_token_limits.sql after 143.
 58. Apply 58_145_ai_quota_eligible_roster.sql after 144.
 59. Apply 59_146_functional_skill_workbooks.sql after 145.
-60. Deploy the matching application ZIP, restore traffic and verify SSO, scoped totals/export,
+60. Apply 60_147_ai_quota_lock_duration.sql after 146.
+61. Deploy the matching application ZIP, restore traffic and verify SSO, scoped totals/export,
    module audiences, request topic/recipient discovery, assigned-manager review and People & Access search.
 
 Publishing follows existing effective Business Analytics or Admin assignments. Select an eligible concrete audience when publishing.

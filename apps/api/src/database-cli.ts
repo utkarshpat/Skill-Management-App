@@ -179,6 +179,7 @@ if (command !== 'check' && command !== 'migrate') {
           [144, '144_ai_template_token_limits.sql'],
           [145, '145_ai_quota_eligible_roster.sql'],
           [146, '146_functional_skill_workbooks.sql'],
+          [147, '147_ai_quota_lock_duration.sql'],
         ] as const) {
           const transaction = new sql.Transaction(pool);
           await transaction.begin();

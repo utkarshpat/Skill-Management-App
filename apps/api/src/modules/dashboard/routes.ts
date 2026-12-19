@@ -103,6 +103,30 @@ export function registerDashboardRoutes(
       });
       res.end();
     };
+    let batch: { frames: { card: CardId; result: unknown }[]; ready: Promise<void> } | undefined;
+    const streamCard = async (card: CardId, result: unknown) => {
+      if (failed || res.destroyed) return;
+      if (!batch) {
+        const frames: { card: CardId; result: unknown }[] = [];
+        // Only batch completed cards. Later cards need a fresh delivery check.
+        const ready = new Promise<void>(resolve => setTimeout(resolve, 8)).then(async () => {
+          batch = undefined;
+          if (failed || res.destroyed) return;
+          try {
+            await recheck(
+              res,
+              frames.map(frame => frame.card),
+            );
+            if (!failed) for (const frame of frames) write(frame);
+          } catch (error) {
+            streamFailure(error);
+          }
+        });
+        batch = { frames, ready };
+      }
+      batch.frames.push({ card, result });
+      return batch.ready;
+    };
     try {
       const { dashboardPerson: person, dashboardState: state } = res.locals;
       if (stream) {
@@ -116,18 +140,9 @@ export function registerDashboardRoutes(
         person,
         deps ?? {},
         new Date(),
-        stream
-          ? async (card, result) => {
-              if (failed || res.destroyed) return;
-              try {
-                await recheck(res, [card]);
-                write({ card, result });
-              } catch (error) {
-                streamFailure(error);
-              }
-            }
-          : undefined,
+        stream ? streamCard : undefined,
       );
+      if (failed || res.destroyed) return;
       await recheck(
         res,
         result.cards.map(card => card.id),

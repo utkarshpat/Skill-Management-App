@@ -143,21 +143,28 @@ export function UnifiedPortfolioView({
   const previousType = useRef(initialType);
   const previousStatus = useRef(initialStatus);
   const lastRequestedSearch = useRef(serverPage?.query.search ?? '');
+  const lastRequestedQuery = useRef(
+    serverPage ? portfolioQueryString(serverPage.query) : undefined,
+  );
   useEffect(() => {
     if (!onServerQuery) return;
+    const nextQuery = {
+      page,
+      size,
+      search: query.trim(),
+      category,
+      status,
+      rank,
+      validity,
+      chip: statusChip,
+    };
+    const nextKey = portfolioQueryString(nextQuery);
+    if (lastRequestedQuery.current === nextKey) return;
     const delay = lastRequestedSearch.current === query.trim() ? 0 : 160;
     const timer = window.setTimeout(() => {
-      lastRequestedSearch.current = query.trim();
-      onServerQuery({
-        page,
-        size,
-        search: query.trim(),
-        category,
-        status,
-        rank,
-        validity,
-        chip: statusChip,
-      });
+      lastRequestedQuery.current = nextKey;
+      lastRequestedSearch.current = nextQuery.search;
+      onServerQuery(nextQuery);
     }, delay);
     return () => window.clearTimeout(timer);
   }, [onServerQuery, page, size, query, category, status, rank, validity, statusChip]);

@@ -11,6 +11,7 @@ export interface AiBudget {
   reserveTokens?(actor: string, estimate: number): Promise<(actual: number) => Promise<void>>;
 }
 const defaults = { actor: 350_000, account: 5_000_000 };
+let tokenizer: Promise<import('js-tiktoken/lite').Tiktoken> | undefined;
 const exhausted = () =>
   new AccessError(429, 'Daily AI token budget reached. Try a shorter request or come back later.');
 
@@ -25,16 +26,22 @@ export async function completeWithinBudget(
 ) {
   signal.throwIfAborted();
   const { onDispatch, ...generation } = options ?? { maxOutputTokens: 1800 };
-  // Meter model input, excluding opaque transport bytes. File tokens vary by provider.
+  // Deployment aliases can hide the exact tokenizer. Reserve tokenized text plus
+  // framing headroom, and settle against reported usage when available.
+  const prompt = JSON.stringify({
+    messages: messages.map(({ attachments, providerParts, ...message }) => message),
+    tools,
+    schema: options?.responseSchema,
+  });
+  tokenizer ??= Promise.all([
+    import('js-tiktoken/lite'),
+    import('js-tiktoken/ranks/o200k_base'),
+  ]).then(([{ Tiktoken }, { default: encoding }]) => new Tiktoken(encoding));
+  const encoder = await tokenizer;
+  signal.throwIfAborted();
   const estimate =
-    Buffer.byteLength(
-      JSON.stringify({
-        messages: messages.map(({ attachments, providerParts, ...message }) => message),
-        tools,
-        schema: options?.responseSchema,
-      }),
-      'utf8',
-    ) +
+    Math.ceil(encoder.encode(prompt, [], []).length * 1.2) +
+    8 * messages.length +
     messages.reduce((total, message) => total + 32_000 * (message.attachments?.length ?? 0), 0) +
     (options?.maxOutputTokens ?? 1800);
   const quotaStart = performance.now();
@@ -56,7 +63,12 @@ export async function completeWithinBudget(
       actual = 0;
       signal.throwIfAborted();
     }
-    onDispatch?.();
+    try {
+      onDispatch?.();
+    } catch (error) {
+      actual = 0;
+      throw error;
+    }
     const result = await provider.complete(messages, tools, signal, {
       ...generation,
       onUsage: usage => {
@@ -198,6 +210,9 @@ export class SqlAiBudget implements AiBudget {
     }
     if (!limits.has('EMPLOYEE')) throw Error(`Invalid ${key}: EMPLOYEE limit is required.`);
     this.templateLimits = JSON.stringify(Object.fromEntries(limits));
+  }
+  get configured() {
+    return this.templateLimits !== undefined;
   }
   async reserveTokens(actor: string, estimate: number) {
     const id = randomUUID();

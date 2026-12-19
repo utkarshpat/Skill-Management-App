@@ -309,7 +309,6 @@ function normalizeRow(kind: Kind, sheet: string, { row, values }: ExcelRow) {
       throw Error('Enter a vendor for a FUNCTIONAL skill.');
     const status = text('Status', 20, true).toUpperCase();
     if (!['DRAFT', 'PUBLISHED', 'ARCHIVED'].includes(status)) throw Error('Check Status.');
-    const published = status === 'PUBLISHED';
     return {
       row,
       targetId,
@@ -318,13 +317,10 @@ function normalizeRow(kind: Kind, sheet: string, { row, values }: ExcelRow) {
         name,
         active: status !== 'ARCHIVED',
         status,
-        category: text('Category', 80, true),
-        description: text('Description', 2000, published),
+        category: skillType === 'FUNCTIONAL' ? 'Functional skills' : text('Category', 80, true),
+        description: text('Description', 2000),
         ...(skillType ? { skillType, vendor } : {}),
-        levels: commonLevels().map(level => ({
-          ...level,
-          description: text(level.name, 1000, published),
-        })),
+        levels: commonLevels(),
       },
     };
   }

@@ -103,8 +103,8 @@ const workflows = access ? new SqlWorkflowStore(process.env.ACCESS_ACCOUNT_ID!) 
 const business = process.env.ACCESS_ACCOUNT_ID
   ? new SqlBusinessStore(process.env.ACCESS_ACCOUNT_ID, fileStorage)
   : undefined;
-const provider = configuredProvider(process.env),
-  aiBudget = access ? new SqlAiBudget(process.env.ACCESS_ACCOUNT_ID!) : undefined;
+const aiBudget = access ? new SqlAiBudget(process.env.ACCESS_ACCOUNT_ID!) : undefined;
+const provider = aiBudget?.configured ? configuredProvider(process.env) : undefined;
 const announcements = process.env.ACCESS_ACCOUNT_ID
   ? new SqlAnnouncements(process.env.ACCESS_ACCOUNT_ID, provider, aiBudget)
   : undefined;

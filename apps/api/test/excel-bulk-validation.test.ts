@@ -128,7 +128,8 @@ test('Excel boundaries reject invalid filters, malformed previews and invalid hi
   skills.getRow(2).values = ['', 'SQL', 'Data', 'Query data', 'UNKNOWN'];
   await rejectCatalogue(/Status/);
   skills.getRow(2).getCell(5).value = 'PUBLISHED';
-  await rejectCatalogue(/Beginner/);
+  skills.getRow(2).getCell(4).value = null;
+  assert.equal((await send('catalogue', catalogue)).status, 200);
   skills.getRow(2).values = [
     '',
     'SQL',
@@ -164,11 +165,13 @@ test('Excel boundaries reject invalid filters, malformed previews and invalid hi
   skills.getRow(2).getCell(10).value = 'FUNCTIONAL';
   await rejectCatalogue(/vendor/);
   skills.getRow(2).getCell(11).value = 'Oracle';
+  skills.getRow(2).getCell(3).value = null;
   assert.equal((await send('catalogue', catalogue)).status, 200);
   const functional = operations.filter(x => x.operation === 'PREVIEW').at(-1)!.payload.rows[1]
     .definition;
   assert.equal(functional.skillType, 'FUNCTIONAL');
   assert.equal(functional.vendor, 'Oracle');
+  assert.equal(functional.category, 'Functional skills');
   skills.getRow(1).getCell(6).value = 'Foundation';
   assert.equal((await send('catalogue', catalogue)).status, 200);
   assert.equal(

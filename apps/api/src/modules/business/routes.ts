@@ -51,16 +51,21 @@ export function registerBusinessRoutes(
         actor = await deps.resolveAccess(identity);
       }
       if (!actor) throw new AccessError(403, 'Workspace access unavailable.');
-      const state = await readActorAccess(deps?.access ?? store, actor);
-      if (!state?.people.some(p => p.id === actor && p.active))
-        throw new AccessError(403, 'Active workspace required.');
       if (!deps?.business)
         throw new AccessError(503, 'Business Operations storage is not configured.');
       res.locals.businessActor = actor;
+      const sqlRead = deps.business instanceof SqlBusinessStore && req.method === 'GET';
+      if (sqlRead && /^\/dashboard\/?$/i.test(req.path)) {
+        // Dashboard SQL checks active profile access at admission and scope again at delivery.
+        next();
+        return;
+      }
+      const state = await readActorAccess(deps?.access ?? store, actor);
+      if (!state?.people.some(p => p.id === actor && p.active))
+        throw new AccessError(403, 'Active workspace required.');
       if (
-        deps.business instanceof SqlBusinessStore &&
-        req.method === 'GET' &&
-        /^\/(dashboard|administration|workflow\/masters|domain-experience|people\/[^/]+\/card)\/?$/i.test(
+        sqlRead &&
+        /^\/(administration|workflow\/masters|domain-experience|people\/[^/]+\/card)\/?$/i.test(
           req.path,
         )
       ) {

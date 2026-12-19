@@ -97,6 +97,7 @@ export function azureResponsesProvider(
     deployment: model,
     supportsCertificateFiles: true,
     async complete(messages, tools, signal, options) {
+      let dispatched = false;
       try {
         signal.throwIfAborted();
         const headers: Record<string, string> = { 'Content-Type': 'application/json' };
@@ -112,7 +113,7 @@ export function azureResponsesProvider(
           }
         }
         signal.throwIfAborted();
-        const response = await transport(endpoint, {
+        const request: RequestInit = {
           method: 'POST',
           headers,
           signal,
@@ -135,7 +136,11 @@ export function azureResponsesProvider(
               strict: false,
             })),
           }),
-        });
+        };
+        dispatched = true;
+        const response = await transport(endpoint, request);
+        if (response.status >= 400 && response.status < 500 && response.status !== 408)
+          options?.onUsage?.(responsesUsage({ total_tokens: 0 }));
         if (response.status === 429)
           throw new AccessError(
             429,
@@ -192,6 +197,7 @@ export function azureResponsesProvider(
         // relying on stored upstream responses. Never return these to the UI.
         return { content, calls, providerParts: data.output, usage };
       } catch (error) {
+        if (!dispatched) options?.onUsage?.(responsesUsage({ total_tokens: 0 }));
         if (signal.aborted) throw new AccessError(504, 'AI took too long. Please try again.');
         if (error instanceof AccessError) throw error;
         throw new AccessError(

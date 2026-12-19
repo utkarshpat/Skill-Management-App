@@ -254,13 +254,18 @@ test('Azure quota, identity, upstream and cancellation failures have safe status
       async () => new Response('private upstream token diagnostics', { status: http }),
       async () => 'private-token',
     );
+    const charged: (number | null)[] = [];
     await assert.rejects(
-      provider!.complete([{ role: 'user', content: 'Help' }], [], AbortSignal.timeout(5000)),
+      provider!.complete([{ role: 'user', content: 'Help' }], [], AbortSignal.timeout(5000), {
+        maxOutputTokens: 100,
+        onUsage: usage => charged.push(usage.totalTokens),
+      }),
       e =>
         e instanceof AccessError &&
         e.status === status &&
         !/private|token diagnostics/.test(e.message),
     );
+    assert.deepEqual(charged, http === 500 ? [] : [0]);
   }
   let requests = 0;
   const provider = configuredProvider(
