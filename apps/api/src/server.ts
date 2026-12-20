@@ -111,6 +111,9 @@ const announcements = process.env.ACCESS_ACCOUNT_ID
 const capabilitySubmissions = process.env.ACCESS_ACCOUNT_ID
   ? new SqlCapabilitySubmissionStore(process.env.ACCESS_ACCOUNT_ID, fileStorage)
   : undefined;
+const domainExperience = process.env.ACCESS_ACCOUNT_ID
+  ? new SqlDomainExperience(process.env.ACCESS_ACCOUNT_ID)
+  : undefined;
 const certificateAutofill =
   access && claims && aiBudget && provider
     ? new CertificateAutofillService(
@@ -156,6 +159,7 @@ const assistant = access
               })
             ).canPublish === true
         : undefined,
+      domainExperience,
     )
   : undefined;
 const learningGenerator: QuizGenerator | undefined = assistant
@@ -204,9 +208,7 @@ const app = createApp(
       : undefined,
     announcements,
     claims,
-    domainExperience: process.env.ACCESS_ACCOUNT_ID
-      ? new SqlDomainExperience(process.env.ACCESS_ACCOUNT_ID)
-      : undefined,
+    domainExperience,
     certifications,
     capabilitySubmissions,
     capabilityLeads: process.env.ACCESS_ACCOUNT_ID

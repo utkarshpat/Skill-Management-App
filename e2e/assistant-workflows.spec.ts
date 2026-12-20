@@ -3,6 +3,9 @@ import type { Locator, Page } from '@playwright/test';
 import { commonLevels } from '../apps/web/src/proficiency';
 import { certificates } from './workforce-data';
 import { companyRecoveryPage } from '../apps/api/src/modules/identity/company-recovery-page';
+import { AssistantService } from '../apps/api/src/modules/ai/assistant';
+import { LocalAccessStore } from '../apps/api/src/modules/access/local-access-store';
+import type { SkillClaim } from '../apps/api/src/modules/skills/index';
 async function assistant(page: Page, role: 'employee' | 'manager' | 'admin' = 'employee') {
   await fixture(page, { role, realistic: true });
   await page.route('**/api/announcements/feed*', route =>
@@ -43,6 +46,76 @@ async function expectClearOfLauncherAtEnd(page: Page, content: Locator) {
     })
     .toBeGreaterThanOrEqual(12);
 }
+
+test('Genie answers personal skill and domain lookups with current records', async ({ page }) => {
+  await assistant(page);
+  const store = await LocalAccessStore.open();
+  const state = store.snapshot();
+  const person = state.people[0];
+  person.overrides.push({ permission: 'skill.view', scope: 'OWN', effect: 'ALLOW' });
+  store.snapshot = () => structuredClone(state);
+  const service = new AssistantService(
+    store,
+    undefined,
+    {
+      name: 'test',
+      complete: async () => {
+        throw new Error('Unexpected model call');
+      },
+    },
+    {
+      read: async (_, pageNumber, query) => ({
+        claims: [
+          { skillName: query?.search, levelName: 'Autonomous', status: 'SUBMITTED' } as SkillClaim,
+        ],
+        total: 1,
+        page: pageNumber,
+        pageSize: 25,
+        canClaim: true,
+      }),
+      options: async () => ({ skills: [], total: 0, page: 1, pageSize: 25 }),
+      save: async () => {
+        throw new Error('Unexpected write');
+      },
+    },
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    {
+      readOwn: async () => [
+        { domain: 'Bid Management and Presales', startOn: '2025-01-01', rank: 2, endOn: undefined },
+      ],
+    },
+  );
+  await page.route('**/api/assistant', async route => {
+    const result = await service.chat(person.id, route.request().postDataJSON());
+    expect(result.usage.modelCalls).toBe(0);
+    await route.fulfill({ json: result });
+  });
+  await page.goto('/my-skills');
+  await page.getByRole('button', { name: 'Open AI assistant' }).click();
+  const chat = page.getByRole('dialog', { name: 'AI assistant' });
+  const composer = chat.getByRole('textbox', { name: 'Message AI assistant' });
+  await composer.fill('Show my Apache Spark skill claim and its current approval status.');
+  await chat.getByRole('button', { name: 'Send AI message' }).click();
+  await expect(chat.getByText(/Apache Spark · Pending approval/)).toBeVisible();
+  await composer.fill(
+    'What is the approval status of my Apache Spark and Adobe Commerce Catalogue Management skill claims? Also, do I have any approved Bid Management and Presales domain experience?',
+  );
+  await chat.getByRole('button', { name: 'Send AI message' }).click();
+  await expect(
+    chat.getByText(/Adobe Commerce Catalogue Management · Pending approval/),
+  ).toBeVisible();
+  await expect(chat.getByText(/Bid Management and Presales · Approved/)).toBeVisible();
+});
 
 test('workspace end content can scroll above the floating Skill Genie launcher', async ({
   page,

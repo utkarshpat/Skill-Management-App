@@ -13,8 +13,10 @@ import type {
   SkillClaim,
   CertificationStore,
   CapabilitySubmissionStore,
+  SqlDomainExperience,
 } from '../skills/index.js';
 import { MatchingCriteriaError, ToolRegistry, type ToolDefinition } from './tool-registry.js';
+import { personalLookup } from './personal-lookup.js';
 import type { OrganizationStore, OwnOrganization } from '../organization/index.js';
 import { azureResponsesProvider } from './azure.js';
 import {
@@ -217,6 +219,7 @@ export class AssistantService {
     ownOrganization?: (actor: string) => Promise<OwnOrganization>,
     capabilitySubmissions?: CapabilitySubmissionStore,
     private announcementPublishAccess?: (actor: string) => Promise<boolean>,
+    domainExperience?: Pick<SqlDomainExperience, 'readOwn'>,
   ) {
     this.registry = new ToolRegistry(
       store,
@@ -229,6 +232,7 @@ export class AssistantService {
       certifications,
       ownOrganization,
       capabilitySubmissions,
+      domainExperience,
     );
   }
   private async canDraftAnnouncement(actor: string) {
@@ -700,9 +704,10 @@ export class AssistantService {
         quotaPerson = quotaState.people.find(p => p.id === actorId);
       if (!quotaPerson || !this.registry.permits(quotaState, quotaPerson, 'own_profile'))
         throw new AccessError(403, 'Assistant access is not assigned.');
+      const availableTools = this.registry.available(quotaState, quotaPerson);
       const initialPolicy = JSON.stringify({
         capabilities: assistantCapabilities(quotaState, quotaPerson),
-        tools: this.registry.available(quotaState, quotaPerson),
+        tools: availableTools,
       });
       if (input && typeof input === 'object' && !('messages' in input)) {
         const id = (input as { conversationId?: unknown }).conversationId;
@@ -728,17 +733,29 @@ export class AssistantService {
       const history = conversation(request);
       if (!this.provider) throw new AccessError(503, 'AI model is not connected yet.');
       signal.throwIfAborted();
-      release = await this.budget.acquire(actorId);
-      const result = await this.respond(
-        actorId,
-        request,
-        signal,
-        meter,
-        prepared?.task,
-        internal?.workflowDraft === true,
-        prepared?.currentPage,
-        prepared?.analyticsFilters,
-      );
+      const lookup =
+        !internal?.workflowDraft && !prepared?.analyticsFilters
+          ? await personalLookup(
+              this.registry,
+              actorId,
+              history.at(-1)!.content,
+              availableTools,
+              signal,
+            )
+          : undefined;
+      if (!lookup) release = await this.budget.acquire(actorId);
+      const result =
+        lookup ??
+        (await this.respond(
+          actorId,
+          request,
+          signal,
+          meter,
+          prepared?.task,
+          internal?.workflowDraft === true,
+          prepared?.currentPage,
+          prepared?.analyticsFilters,
+        ));
       const recheckDelivery = async () => {
         signal.throwIfAborted();
         const fresh = await readActorAccess(this.store, actorId),
@@ -879,6 +896,7 @@ export class AssistantService {
         role: 'system',
         content:
           coreInstructions +
+          ' For a named claim belonging to the signed-in user, use my_skill_status. For their own approved domain experience, use my_domain_experience. Use these instead of workspace analytics for personal questions.' +
           ' If a tool result has contextOmitted, its listed collections are partial samples. Preserve stated totals and scope, and do not infer missing items from those samples.' +
           ' ' +
           workflowOnlyInstructions +

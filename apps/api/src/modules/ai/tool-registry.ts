@@ -33,7 +33,9 @@ import {
   type CatalogueStore,
   type CertificationStore,
   type CapabilitySubmissionStore,
+  type SqlDomainExperience,
   certificationAccess,
+  personalPortfolioQuery,
   skillType,
 } from '../skills/index.js';
 
@@ -164,6 +166,7 @@ export class ToolRegistry {
     certifications?: CertificationStore,
     ownOrganization?: (actor: string) => Promise<OwnOrganization>,
     capabilitySubmissions?: CapabilitySubmissionStore,
+    domainExperience?: Pick<SqlDomainExperience, 'readOwn'>,
   ) {
     if (business?.peopleSearch)
       this.entries.set('business_people_search', {
@@ -1379,6 +1382,63 @@ export class ToolRegistry {
             },
             onlyClaim ? `/my-skills?claim=${encodeURIComponent(onlyClaim.id)}` : undefined,
           );
+        },
+      });
+
+    if (claims)
+      this.entries.set('my_skill_status', {
+        definition: {
+          type: 'function',
+          function: {
+            name: 'my_skill_status',
+            description:
+              'Look up a named skill claim belonging to the signed-in user, including its current approval status and claimed level. Search one skill name per call. Use this for named personal claims rather than workspace analytics or the first-page portfolio preview.',
+            parameters: searchSchema,
+          },
+        },
+        validate: searchArguments,
+        permission: (state, person) => can(state, person, 'skill.view', true),
+        source: { label: 'My skill claims', url: '/my-skills' },
+        read: async ({ person, args }) => {
+          const page = Number(args.page);
+          const result = await claims.read(
+            person.id,
+            page,
+            personalPortfolioQuery({ search: args.search, page: String(page) }),
+          );
+          const skills = result.claims.map(claim => ({
+            name: claim.skillName,
+            level: claim.levelName,
+            status: claim.status,
+          }));
+          return { skills, hasMore: page * result.pageSize < result.total };
+        },
+      });
+
+    if (domainExperience)
+      this.entries.set('my_domain_experience', {
+        definition: {
+          type: 'function',
+          function: {
+            name: 'my_domain_experience',
+            description:
+              'Read the signed-in user’s approved work-domain experience, including previously approved facts when an edit is under review. Filter by a domain name. This works without workspace analytics permissions.',
+            parameters: searchSchema,
+          },
+        },
+        validate: searchArguments,
+        permission: (state, person) => can(state, person, 'skill.view', true),
+        source: { label: 'My domain experience', url: '/profile' },
+        read: async ({ person, args }) => {
+          const search = String(args.search).toLowerCase();
+          const domains = (await domainExperience.readOwn(person.id)).filter(entry =>
+            entry.domain.toLowerCase().includes(search),
+          );
+          const offset = (Number(args.page) - 1) * 25;
+          return {
+            domains: domains.slice(offset, offset + 25),
+            hasMore: offset + 25 < domains.length,
+          };
         },
       });
 

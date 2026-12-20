@@ -9,11 +9,97 @@ import {
 } from '../src/modules/ai/assistant.js';
 import { LocalAccessStore, AccessError } from '../src/modules/access/local-access-store.js';
 import { createApp } from '../src/create-app.js';
+import type { ClaimsStore, SkillClaim } from '../src/modules/skills/index.js';
+import { SqlDomainExperience } from '../src/modules/skills/domain-experience.js';
 
 const call = (name: string, args = '{}') => ({
   id: 'test-call',
   type: 'function' as const,
   function: { name, arguments: args },
+});
+
+test('named personal skill and domain prompts read current records without calling the model', async () => {
+  const store = await LocalAccessStore.open();
+  const state = store.snapshot();
+  const person = state.people[0];
+  person.overrides.push({ permission: 'skill.view', scope: 'OWN', effect: 'ALLOW' });
+  store.snapshot = () => structuredClone(state);
+  const actor = person.id;
+  const searches: string[] = [];
+  const claims: ClaimsStore = {
+    read: async (person, page, query) => {
+      assert.equal(person, actor);
+      assert.ok(query?.search);
+      searches.push(query.search);
+      const claim = {
+        skillName: query.search,
+        levelName: query.search === 'Apache Spark' ? 'Autonomous' : 'Beginner',
+        status: 'SUBMITTED',
+      } as SkillClaim;
+      return { claims: [claim], total: 1, page, pageSize: 25, canClaim: true };
+    },
+    options: async () => ({ skills: [], total: 0, page: 1, pageSize: 25 }),
+    save: async () => assert.fail('Personal lookups must be read-only'),
+  };
+  const domains = new SqlDomainExperience('workspace');
+  domains.run = async (person, operation) => {
+    assert.equal(person, actor);
+    assert.equal(operation, 'OWN');
+    return {
+      terms: [
+        { id: '1', name: 'Bid Management and Presales' },
+        { id: '2', name: 'Testing' },
+      ],
+      entries: [
+        {
+          domainId: '2',
+          status: 'SUBMITTED',
+          approved: { domainId: '1', startOn: '2025-01-01', rank: 2 },
+        },
+        { domainId: '2', status: 'SUBMITTED' },
+      ],
+    };
+  };
+  const service = new AssistantService(
+    store,
+    undefined,
+    { name: 'test', complete: async () => assert.fail('Personal lookups need no model call') },
+    claims,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    domains,
+  );
+  const chat = (message: string) => service.chat(actor, { message });
+  const skill = await chat('Show my Apache Spark skill claim and its current approval status.');
+  assert.match(skill.reply, /Apache Spark · Pending approval · Claimed level: Autonomous/);
+  const mixed = await chat(
+    'What is the approval status of my Apache Spark and Adobe Commerce Catalogue Management skill claims? Also, do I have any approved Bid Management and Presales domain experience?',
+  );
+  assert.match(mixed.reply, /Apache Spark · Pending approval/);
+  assert.match(mixed.reply, /Adobe Commerce Catalogue Management · Pending approval/);
+  assert.match(mixed.reply, /Bid Management and Presales · Approved · 2025-01-01 to present/);
+  assert.deepEqual(
+    mixed.sources.map(source => source.url),
+    ['/my-skills', '/profile'],
+  );
+  assert.match(
+    (await chat('Do I have approved Testing domain experience?')).reply,
+    /No approved domain experience found/,
+  );
+  assert.deepEqual(searches.sort(), [
+    'Adobe Commerce Catalogue Management',
+    'Apache Spark',
+    'Apache Spark',
+  ]);
 });
 test('assistant returns a retryable timeout when the deadline expires outside the provider', async () => {
   const store = await LocalAccessStore.open();

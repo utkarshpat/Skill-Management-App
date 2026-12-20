@@ -92,6 +92,21 @@ function payload(operation: Operation, req: Request) {
 
 export class SqlDomainExperience {
   constructor(private accountId: string) {}
+  async readOwn(actor: string) {
+    const result = (await this.run(actor, 'OWN', {})) as {
+      terms?: { id: string; name: string }[];
+      entries?: {
+        approved?: { domainId: string; rank: number; startOn: string; endOn?: string };
+      }[];
+    };
+    const names = new Map((result.terms ?? []).map(term => [term.id, term.name]));
+    return (result.entries ?? []).flatMap(entry => {
+      const approved = entry.approved;
+      const domain = approved && names.get(approved.domainId);
+      if (!approved || !domain) return [];
+      return [{ domain, rank: approved.rank, startOn: approved.startOn, endOn: approved.endOn }];
+    });
+  }
   async run(actor: string, operation: Operation, data: object) {
     try {
       return await withRuntimeDatabase(async pool => {
