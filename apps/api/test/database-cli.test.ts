@@ -94,7 +94,7 @@ test('database operator checks are read-only; migrations select reviewed files, 
     await run('check');
     assert.equal(roleRead, true);
     assert.ok(logs.some(s => s.includes('1, 87')));
-    missing = new Set([86, 87, 148, 149]);
+    missing = new Set([86, 87, 148, 149, 150]);
     await run('migrate');
     assert.equal(process.exitCode, 0);
     assert.ok(commits > 80);
@@ -104,9 +104,12 @@ test('database operator checks are read-only; migrations select reviewed files, 
     assert.ok(batches.some(s => s.includes('CREATE OR ALTER PROCEDURE dbo.ReadOwnSkillStatus')));
     assert.ok(batches.some(s => s.includes('GRANT EXECUTE ON dbo.ReadOwnSkillStatus')));
     assert.ok(batches.some(s => s.includes('CREATE OR ALTER PROCEDURE dbo.AiTokenBudget')));
-    assert.deepEqual(recorded, [86, 87, 148, 149]);
+    assert.ok(batches.some(s => s.includes('COALESCE(NULLIF(assigned.token_limit,0),@employee)')));
+    assert.ok(batches.some(s => s.includes('#demandCertHits')));
+    assert.deepEqual(recorded, [86, 87, 148, 149, 150]);
     assert.ok(logs.some(s => s.includes('Migration 148 applied.')));
     assert.ok(logs.some(s => s.includes('Migration 149 applied.')));
+    assert.ok(logs.some(s => s.includes('Migration 150 applied.')));
     const before = commits;
     missing = new Set([2]);
     rejectBatch = true;
@@ -123,4 +126,43 @@ test('database operator checks are read-only; migrations select reviewed files, 
     for (const key of Object.keys(process.env)) if (!(key in env)) delete process.env[key];
     Object.assign(process.env, env);
   }
+});
+
+test('migration 150 preserves Employee fallback for non-baseline profile.view grants and matches BusinessWorkflow anchor', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const [m078, m150] = await Promise.all([
+    readFile(
+      new URL(
+        '../../../database/migrations/078_credential_skill_master_mappings.sql',
+        import.meta.url,
+      ),
+      'utf8',
+    ),
+    readFile(
+      new URL(
+        '../../../database/migrations/150_non_baseline_quotas_and_demand_matching.sql',
+        import.meta.url,
+      ),
+      'utf8',
+    ),
+  ]);
+  assert.ok(m150.includes('COALESCE(NULLIF(assigned.token_limit,0),@employee)'));
+  assert.ok(!m150.includes('CASE WHEN @baseline=1 THEN @employee ELSE 0 END'));
+  const installedWorkflow = m078
+    .replaceAll('\r', '')
+    .replaceAll(
+      'dbo.BusinessMatchRequirements(@account_id,p.person_id,@requirements)',
+      'dbo.BusinessScopedMatchRequirements(@account_id,@actor_id,p.person_id,@requirements)',
+    );
+  const anchorMatch = /DECLARE @old nvarchar\(max\)=REPLACE\(N'([\s\S]+?)',CHAR\(13\),N''\);/.exec(
+    m150.replaceAll('\r', ''),
+  );
+  assert.ok(anchorMatch, 'Expected @old anchor in migration 150');
+  const unescapedOld = anchorMatch[1].replaceAll("''", "'");
+  assert.ok(
+    installedWorkflow.includes(unescapedOld),
+    'Migration 150 @old anchor must match installed BusinessWorkflow definition',
+  );
+  assert.ok(m150.includes('CREATE OR ALTER PROCEDURE dbo.ReadOwnSkillClaims'));
+  assert.ok(m150.includes('AND cert.supersededById IS NULL) AS linkedCertifications'));
 });

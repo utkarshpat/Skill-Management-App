@@ -79,7 +79,13 @@ export function Sidebar({
           title={collapsed ? 'SkillEDGE' : undefined}
         >
           {collapsed ? (
-            <img className="sidebar-brand-mark" src="/brand/skilledge-mark.webp" alt="" />
+            <img
+              className="sidebar-brand-mark"
+              src="/brand/skilledge-mark.webp"
+              alt=""
+              width={256}
+              height={160}
+            />
           ) : (
             <img src="/brand/skilledge-lockup.webp" alt="" width={1000} height={215} />
           )}

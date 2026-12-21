@@ -70,6 +70,7 @@ const migrations = [
   [147, '147_ai_quota_lock_duration.sql'],
   [148, '148_exact_personal_skill_status.sql'],
   [149, '149_effective_quotas_and_matching.sql'],
+  [150, '150_non_baseline_quotas_and_demand_matching.sql'],
 ];
 const literal = value => "N'" + value.replaceAll("'", "''") + "'";
 export function transactionMigration(
@@ -209,7 +210,8 @@ complete, run 04_091_search_people_administration.sql first.
 60. Apply 60_147_ai_quota_lock_duration.sql after 146.
 61. Apply 61_148_exact_personal_skill_status.sql after 147.
 62. Apply 62_149_effective_quotas_and_matching.sql after 148.
-63. Deploy the matching application ZIP, restore traffic and verify SSO, scoped totals/export,
+63. Apply 63_150_non_baseline_quotas_and_demand_matching.sql after 149.
+64. Deploy the matching application ZIP, restore traffic and verify SSO, scoped totals/export,
    module audiences, request topic/recipient discovery, assigned-manager review and People & Access search.
 
 Publishing follows existing effective Business Analytics or Admin assignments. Select an eligible concrete audience when publishing.

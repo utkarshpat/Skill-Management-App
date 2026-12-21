@@ -4,6 +4,7 @@ import { BlockBlobClient, ContainerClient } from '@azure/storage-blob';
 import {
   PrivateFileStorage,
   contentDigest,
+  deterministicUploadFileId,
   verifyFileContent,
   privateStorageConfig,
 } from '../src/shared/private-files.js';
@@ -202,5 +203,86 @@ test('durable upload assembly verifies every chunk and exact total independently
       'proof.pdf',
       5 * 1024 * 1024,
     ),
+  );
+});
+test('azure-blob save aligns skill extensions with SQL and recovers verified BlobAlreadyExists retries', async t => {
+  const storage = new PrivateFileStorage(account, {
+    provider: 'azure-blob',
+    connection: 'UseDevelopmentStorage=true',
+    container: 'private',
+  });
+  const uploadedKeys: string[] = [];
+  let blobBytes = Buffer.from('plain text evidence');
+  let conflict = false;
+  t.mock.method(ContainerClient.prototype, 'getProperties', async () => ({}));
+  const realGetBlob = ContainerClient.prototype.getBlockBlobClient;
+  t.mock.method(
+    ContainerClient.prototype,
+    'getBlockBlobClient',
+    function (this: ContainerClient, key: string) {
+      uploadedKeys.push(key);
+      return realGetBlob.call(this, key);
+    },
+  );
+  t.mock.method(BlockBlobClient.prototype, 'uploadData', async () => {
+    if (conflict)
+      throw Object.assign(Error('BlobAlreadyExists'), {
+        code: 'BlobAlreadyExists',
+        statusCode: 409,
+      });
+    return {} as any;
+  });
+  t.mock.method(BlockBlobClient.prototype, 'downloadToBuffer', async () => blobBytes);
+  let sqlCommits = 0;
+  t.mock.method(storage as any, 'execute', async () => {
+    sqlCommits++;
+    return [];
+  });
+  const detId = deterministicUploadFileId(['skill', actor, record, 1, 'upload-1']);
+  assert.match(detId, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+  assert.equal(detId, deterministicUploadFileId(['skill', actor, record, 1, 'upload-1']));
+  await storage.save(
+    { actor, context: 'skill', record },
+    { id: detId, revision: 1, data: blobBytes, mimeType: 'text/plain', fileName: 'notes.txt' },
+  );
+  assert.ok(uploadedKeys[0].endsWith(`/${detId}.txt`));
+  await storage.save(
+    { actor, context: 'skill', record },
+    {
+      id,
+      revision: 1,
+      data: blobBytes,
+      mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      fileName: 'notes.docx',
+    },
+  );
+  assert.ok(uploadedKeys[1].endsWith(`/${id}.docx`));
+  await assert.rejects(
+    storage.save(
+      { actor, context: 'skill', record },
+      { id, revision: 1, data: blobBytes, mimeType: 'application/zip', fileName: 'bad.zip' },
+    ),
+    { status: 400 },
+  );
+  assert.equal(uploadedKeys.length, 2);
+  conflict = true;
+  await storage.save(
+    { actor, context: 'skill', record },
+    { id: detId, revision: 1, data: blobBytes, mimeType: 'text/plain', fileName: 'notes.txt' },
+  );
+  assert.equal(sqlCommits, 3);
+  blobBytes = Buffer.from('different bytes!!');
+  await assert.rejects(
+    storage.save(
+      { actor, context: 'skill', record },
+      {
+        id: detId,
+        revision: 1,
+        data: Buffer.from('plain text evidence'),
+        mimeType: 'text/plain',
+        fileName: 'notes.txt',
+      },
+    ),
+    { status: 409 },
   );
 });

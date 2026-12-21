@@ -23,7 +23,12 @@ export async function assembleBlobUpload(
   maxBytes: number,
 ): Promise<Buffer | undefined> {
   if (
+    part.bytes < 1 ||
     part.bytes > maxBytes ||
+    part.count !== Math.ceil(part.bytes / uploadChunkBytes) ||
+    !Number.isInteger(part.index) ||
+    part.index < 0 ||
+    part.index >= part.count ||
     data.length !== Math.min(uploadChunkBytes, part.bytes - part.index * uploadChunkBytes)
   )
     throw new AccessError(400, 'Invalid file size or incomplete upload part.');
@@ -46,12 +51,18 @@ export async function assembleBlobUpload(
       },
     );
   } catch {
+    const recovered = await blob.downloadToBuffer(0, part.bytes + 1).catch(() => undefined);
+    if (
+      recovered?.length === part.bytes &&
+      recovered.subarray(part.index * uploadChunkBytes).equals(data)
+    )
+      return recovered;
     throw new AccessError(
       409,
       'The complete upload was not confirmed. Start the file upload again.',
     );
   }
-  const complete = await blob.downloadToBuffer(0, part.bytes);
+  const complete = await blob.downloadToBuffer(0, part.bytes + 1);
   if (complete.length !== part.bytes)
     throw new AccessError(503, 'The complete upload is unavailable.');
   // Private staging objects are retained: cleanup remains dry-run only.

@@ -7,6 +7,8 @@ import { AccessError } from '../../shared/errors.js';
 import { assembleUpload, type UploadChunk } from './upload-chunks.js';
 import {
   PrivateFileStorage,
+  contentDigest,
+  deterministicUploadFileId,
   privateStorageConfig,
   type PrivateStorageConfig,
 } from '../../shared/private-files.js';
@@ -262,7 +264,21 @@ export class SqlBlobEvidenceStore implements EvidenceStore {
       (this.kind === 'skill' ? 10 : 5) * 1024 * 1024,
     );
     if (!source) return { pending: true as const };
-    return this.upload(actor, claim, revision, source, file);
+    return this.upload(
+      actor,
+      claim,
+      revision,
+      source,
+      file,
+      deterministicUploadFileId([
+        this.account.toLowerCase(),
+        this.kind,
+        actor,
+        claim,
+        revision,
+        part.id,
+      ]),
+    );
   }
   async upload(
     actor: string,
@@ -270,10 +286,11 @@ export class SqlBlobEvidenceStore implements EvidenceStore {
     revision: number,
     data: Buffer,
     file?: { mimeType: string; fileName: string },
+    uploadId?: string,
   ) {
     await this.run(actor, claim, 'CHECK', revision);
     const attachment = await prepareEvidenceAttachment(this.kind, data, file);
-    const id = crypto.randomUUID(),
+    const id = uploadId ?? crypto.randomUUID(),
       extension =
         this.kind === 'certification'
           ? ''
@@ -285,13 +302,33 @@ export class SqlBlobEvidenceStore implements EvidenceStore {
     const properties = await this.container.getProperties();
     if (properties.blobPublicAccess)
       throw new AccessError(503, 'Evidence storage must be private.');
-    await blob.uploadData(attachment.data, {
-      blobHTTPHeaders: {
-        blobContentType: attachment.mimeType,
-        blobCacheControl: 'private, no-store',
-      },
-      conditions: { ifNoneMatch: '*' },
-    });
+    try {
+      await blob.uploadData(attachment.data, {
+        blobHTTPHeaders: {
+          blobContentType: attachment.mimeType,
+          blobCacheControl: 'private, no-store',
+        },
+        conditions: { ifNoneMatch: '*' },
+      });
+    } catch (error) {
+      const failure = error as {
+        code?: string;
+        statusCode?: number;
+        details?: { errorCode?: string };
+      };
+      if (
+        failure.code !== 'BlobAlreadyExists' &&
+        failure.details?.errorCode !== 'BlobAlreadyExists' &&
+        failure.statusCode !== 409
+      )
+        throw error;
+      const existing = await blob.downloadToBuffer(0, attachment.data.length + 1);
+      if (
+        existing.length !== attachment.data.length ||
+        !contentDigest(existing).equals(contentDigest(attachment.data))
+      )
+        throw new AccessError(409, 'Claim changed. Refresh before uploading.');
+    }
     try {
       return await this.run(actor, claim, 'ADD', revision, {
         id,
@@ -350,10 +387,11 @@ export class ManagedEvidenceStore extends SqlBlobEvidenceStore {
     revision: number,
     data: Buffer,
     file?: { mimeType: string; fileName: string },
+    uploadId?: string,
   ) {
     await this.run(actor, claim, 'CHECK', revision);
     const prepared = await prepareEvidenceAttachment(this.fileKind, data, file);
-    const id = crypto.randomUUID();
+    const id = uploadId ?? crypto.randomUUID();
     try {
       await this.files.save(
         { actor, context: this.fileKind, record: claim },
@@ -386,7 +424,14 @@ export class ManagedEvidenceStore extends SqlBlobEvidenceStore {
       (this.fileKind === 'skill' ? 10 : 5) * 1024 * 1024,
     );
     if (!complete) return { pending: true as const };
-    return this.upload(actor, claim, revision, complete, file);
+    return this.upload(
+      actor,
+      claim,
+      revision,
+      complete,
+      file,
+      deterministicUploadFileId([this.fileKind, actor, claim, revision, part.id]),
+    );
   }
   override async image(actor: string, claim: string, id: string) {
     const before = await this.read(actor, claim),

@@ -111,6 +111,7 @@ export interface AccessStore {
 const accountId = 'local-demo-workspace';
 const codes = new Set<string>(permissionCatalogue.map(item => item[0]));
 const bootstrapId = '00000000-0000-4000-8000-000000000001';
+export const localAuditLimit = 1000;
 function bootstrap(): LocalAccessState {
   const roleId = randomUUID();
   return {
@@ -279,6 +280,7 @@ export class LocalAccessStore {
           throw new Error('Local access configuration could not be loaded.');
       }
     }
+    if (state.audit.length > localAuditLimit) state.audit = state.audit.slice(-localAuditLimit);
     const store = new LocalAccessStore(path, state);
     if (path) await store.persist(state);
     return store;
@@ -407,6 +409,7 @@ export class LocalAccessStore {
           )
         )
           throw new AccessError(400, 'Keep at least one active access administrator.');
+        if (state.audit.length > localAuditLimit) state.audit = state.audit.slice(-localAuditLimit);
         await this.persist(state);
         this.state = state;
         return this.snapshot();
@@ -514,6 +517,7 @@ export class LocalAccessStore {
         ...(before ? { before } : {}),
         ...(after ? { after } : {}),
       });
+      if (state.audit.length > localAuditLimit) state.audit = state.audit.slice(-localAuditLimit);
       await this.persist(state);
       this.state = state;
       return this.snapshot();

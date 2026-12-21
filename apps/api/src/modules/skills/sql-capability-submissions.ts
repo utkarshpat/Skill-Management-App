@@ -12,7 +12,12 @@ import { certificationId } from './certifications.js';
 import { prepareCertificateFile } from './evidence.js';
 import { randomUUID } from 'node:crypto';
 import { assembleUpload, type UploadChunk } from './upload-chunks.js';
-import { PrivateFileStorage, type StorageOptions } from '../../shared/private-files.js';
+import {
+  PrivateFileStorage,
+  contentDigest,
+  deterministicUploadFileId,
+  type StorageOptions,
+} from '../../shared/private-files.js';
 export class SqlCapabilitySubmissionStore implements CapabilitySubmissionStore {
   private storage?: { connection: string; container: string };
   private managed?: PrivateFileStorage;
@@ -127,7 +132,16 @@ export class SqlCapabilitySubmissionStore implements CapabilitySubmissionStore {
           throw new AccessError(409, 'Draft changed. Reopen it before uploading.');
       }
       const prepared = await prepareCertificateFile(source, mimeType, fileName),
-        fileId = randomUUID();
+        fileId = part
+          ? deterministicUploadFileId([
+              'intake',
+              actor,
+              certificationId(id),
+              certificationId(cert),
+              revision,
+              part.id,
+            ])
+          : randomUUID();
       try {
         await this.managed.save(
           {
@@ -173,7 +187,17 @@ export class SqlCapabilitySubmissionStore implements CapabilitySubmissionStore {
         throw new AccessError(409, 'Draft changed. Reopen it before uploading.');
     }
     const file = await prepareCertificateFile(source, mimeType, fileName),
-      fileId = randomUUID();
+      fileId = part
+        ? deterministicUploadFileId([
+            this.account.toLowerCase(),
+            'intake',
+            actor,
+            certificationId(id),
+            certificationId(cert),
+            revision,
+            part.id,
+          ])
+        : randomUUID();
     const blobName =
       `${this.account}/certifications/${certificationId(cert)}/${fileId}`.toLowerCase();
     const container = BlobServiceClient.fromConnectionString(
@@ -181,10 +205,31 @@ export class SqlCapabilitySubmissionStore implements CapabilitySubmissionStore {
     ).getContainerClient(this.storage.container);
     if ((await container.getProperties()).blobPublicAccess)
       throw new AccessError(503, 'Private storage required.');
-    await container.getBlockBlobClient(blobName).uploadData(file.data, {
-      conditions: { ifNoneMatch: '*' },
-      blobHTTPHeaders: { blobContentType: file.mimeType },
-    });
+    const blob = container.getBlockBlobClient(blobName);
+    try {
+      await blob.uploadData(file.data, {
+        conditions: { ifNoneMatch: '*' },
+        blobHTTPHeaders: { blobContentType: file.mimeType },
+      });
+    } catch (error) {
+      const failure = error as {
+        code?: string;
+        statusCode?: number;
+        details?: { errorCode?: string };
+      };
+      if (
+        failure.code !== 'BlobAlreadyExists' &&
+        failure.details?.errorCode !== 'BlobAlreadyExists' &&
+        failure.statusCode !== 409
+      )
+        throw error;
+      const existing = await blob.downloadToBuffer(0, file.data.length + 1);
+      if (
+        existing.length !== file.data.length ||
+        !contentDigest(existing).equals(contentDigest(file.data))
+      )
+        throw new AccessError(409, 'Draft changed. Reopen it before retrying the file.');
+    }
     // Retain an unconfirmed object rather than deleting a possibly committed file.
     return this.intakeFiles(actor, id, cert, 'ADD', {
       id: fileId,

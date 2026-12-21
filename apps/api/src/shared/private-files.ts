@@ -62,6 +62,19 @@ export function privateStorageConfig(env: NodeJS.ProcessEnv): PrivateStorageConf
 export function contentDigest(data: Buffer) {
   return createHash('sha256').update(data).digest();
 }
+export function deterministicUploadFileId(parts: readonly (string | number)[]) {
+  const bytes = Buffer.from(contentDigest(Buffer.from(JSON.stringify(parts))).subarray(0, 16));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = bytes.toString('hex');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
+}
+const privateFileExtensions: Record<string, string> = {
+  'image/webp': 'webp',
+  'application/pdf': 'pdf',
+  'text/plain': 'txt',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
+};
 export function verifyFileContent(data: Buffer, bytes: number, digest?: Buffer | null) {
   if (data.length !== bytes || (digest && !contentDigest(data).equals(digest)))
     throw new AccessError(503, 'Complete verified file content is unavailable.');
@@ -113,18 +126,40 @@ export class PrivateFileStorage {
     }
   }
   async save(access: FileAccess, file: StoredUpload) {
-    const extension = file.mimeType === 'application/pdf' ? 'pdf' : 'webp';
+    const extension = privateFileExtensions[file.mimeType];
+    if (!extension) throw new AccessError(400, 'Invalid file upload.');
     const key =
       `${this.account}/${access.context === 'skill' ? '' : 'certifications/'}${access.record}/${file.id}${access.context === 'skill' ? '.' + extension : ''}`.toLowerCase();
     if (this.provider === 'azure-blob') {
       const container = await this.container();
-      await container.getBlockBlobClient(key).uploadData(file.data, {
-        conditions: { ifNoneMatch: '*' },
-        blobHTTPHeaders: {
-          blobContentType: file.mimeType,
-          blobCacheControl: 'private, no-store',
-        },
-      });
+      const blob = container.getBlockBlobClient(key);
+      try {
+        await blob.uploadData(file.data, {
+          conditions: { ifNoneMatch: '*' },
+          blobHTTPHeaders: {
+            blobContentType: file.mimeType,
+            blobCacheControl: 'private, no-store',
+          },
+        });
+      } catch (error) {
+        const failure = error as {
+          code?: string;
+          statusCode?: number;
+          details?: { errorCode?: string };
+        };
+        if (
+          failure.code !== 'BlobAlreadyExists' &&
+          failure.details?.errorCode !== 'BlobAlreadyExists' &&
+          failure.statusCode !== 409
+        )
+          throw error;
+        const existing = await blob.downloadToBuffer(0, file.data.length + 1);
+        if (
+          existing.length !== file.data.length ||
+          !contentDigest(existing).equals(contentDigest(file.data))
+        )
+          throw new AccessError(409, 'File or access changed. Reload before retrying.');
+      }
     }
     // Content and attachment metadata commit together in SQL; uncertain Blob outcomes are retained.
     return this.execute('dbo.SavePrivateFile', access, r =>

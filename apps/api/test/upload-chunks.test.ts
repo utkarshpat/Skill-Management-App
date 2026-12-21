@@ -150,4 +150,65 @@ test('private upload parts assemble exact bytes, isolate actors and reject incom
     ),
     /Private/,
   );
+  let committedBlob: Buffer | undefined = Buffer.concat([
+    Buffer.alloc(uploadChunkBytes, 7),
+    Buffer.alloc(10, 9),
+  ]);
+  const retryContainer = {
+    getProperties: async () => ({}),
+    getBlockBlobClient: () => ({
+      stageBlock: async () => {},
+      commitBlockList: async () => {
+        throw Error('InvalidBlockList');
+      },
+      downloadToBuffer: async () => {
+        if (!committedBlob) throw Error('BlobNotFound');
+        return committedBlob;
+      },
+    }),
+  } as unknown as ContainerClient;
+  const recovered = await assembleUpload(
+    retryContainer,
+    id,
+    'owner',
+    'claim',
+    2,
+    last,
+    Buffer.alloc(10, 9),
+    'application/pdf',
+    'proof.pdf',
+    10485760,
+  );
+  assert.deepEqual(recovered, committedBlob);
+  await assert.rejects(
+    assembleUpload(
+      retryContainer,
+      id,
+      'owner',
+      'claim',
+      2,
+      last,
+      Buffer.alloc(10, 1),
+      'application/pdf',
+      'proof.pdf',
+      10485760,
+    ),
+    { status: 409 },
+  );
+  await assert.rejects(
+    assembleUpload(
+      retryContainer,
+      id,
+      'owner',
+      'claim',
+      2,
+      { id, index: 0, count: 9, bytes },
+      Buffer.alloc(uploadChunkBytes),
+      'application/pdf',
+      'proof.pdf',
+      10485760,
+    ),
+    { status: 400 },
+  );
+  committedBlob = undefined;
 });

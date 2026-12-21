@@ -1,6 +1,6 @@
 {
   "version": "2026-12-18",
-  "revision": "91f4a9eabc1b8ddb",
+  "revision": "1895ad62c9acf830",
   "basis": "Repository source and migrations; not live introspection",
   "schema": {
     "migrations": [
@@ -151,7 +151,8 @@
       "146_functional_skill_workbooks.sql",
       "147_ai_quota_lock_duration.sql",
       "148_exact_personal_skill_status.sql",
-      "149_effective_quotas_and_matching.sql"
+      "149_effective_quotas_and_matching.sql",
+      "150_non_baseline_quotas_and_demand_matching.sql"
     ],
     "tables": {
       "SchemaMigration": {
@@ -8910,7 +8911,7 @@
       "name": "ReadOwnSkillClaims",
       "kind": "PROCEDURE",
       "signature": "@account_id uniqueidentifier,@actor_id uniqueidentifier,@page int=1",
-      "source": "database/migrations/132_parallel_workspace_reads.sql"
+      "source": "database/migrations/150_non_baseline_quotas_and_demand_matching.sql"
     },
     {
       "name": "ReadClaimSkills",
@@ -9552,7 +9553,7 @@
       "name": "AiTokenBudget",
       "kind": "PROCEDURE",
       "signature": "@account_id uniqueidentifier, @actor_id uniqueidentifier, @reservation_id uniqueidentifier,\n @operation varchar(8), @tokens bigint, @template_limits nvarchar(max),\n @account_limit bigint=NULL",
-      "source": "database/migrations/149_effective_quotas_and_matching.sql"
+      "source": "database/migrations/150_non_baseline_quotas_and_demand_matching.sql"
     },
     {
       "name": "ReadProfileManager",
