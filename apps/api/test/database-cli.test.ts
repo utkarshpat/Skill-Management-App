@@ -17,6 +17,7 @@ test('database operator checks are read-only; migrations select reviewed files, 
     commits = 0,
     rollbacks = 0;
   const batches: string[] = [],
+    recorded: number[] = [],
     logs: string[] = [];
   const mocks = [
     mock.method(console, 'log', (...args: unknown[]) => logs.push(args.join(' '))),
@@ -50,7 +51,10 @@ test('database operator checks are read-only; migrations select reviewed files, 
               ? []
               : [{ version: this.parameters.version.value }],
           };
-        if (statement.includes('INSERT INTO dbo.SchemaMigration')) return { recordset: [] };
+        if (statement.includes('INSERT INTO dbo.SchemaMigration')) {
+          recorded.push(Number(this.parameters.version.value));
+          return { recordset: [] };
+        }
         if (statement.includes('ORDER BY version'))
           return { recordset: [{ version: 1 }, { version: 87 }] };
         if (statement.includes('role_count')) {
@@ -90,13 +94,17 @@ test('database operator checks are read-only; migrations select reviewed files, 
     await run('check');
     assert.equal(roleRead, true);
     assert.ok(logs.some(s => s.includes('1, 87')));
-    missing = new Set([86, 87]);
+    missing = new Set([86, 87, 148]);
     await run('migrate');
     assert.equal(process.exitCode, 0);
     assert.ok(commits > 80);
     assert.ok(batches.some(s => s.includes('SaveSkillCatalogue')));
     assert.ok(batches.some(s => s.includes('SaveCatalogueMaster')));
     assert.ok(logs.some(s => s.includes('Migration 87 applied.')));
+    assert.ok(batches.some(s => s.includes('CREATE OR ALTER PROCEDURE dbo.ReadOwnSkillStatus')));
+    assert.ok(batches.some(s => s.includes('GRANT EXECUTE ON dbo.ReadOwnSkillStatus')));
+    assert.deepEqual(recorded, [86, 87, 148]);
+    assert.ok(logs.some(s => s.includes('Migration 148 applied.')));
     const before = commits;
     missing = new Set([2]);
     rejectBatch = true;

@@ -126,9 +126,16 @@ export async function personalLookup(
       .filter(result => result.name === result.wholeName && result.matched)
       .map(result => result.name),
   );
+  const matchedSplitNames = new Set(
+    results
+      .filter(result => result.wholeName && result.name !== result.wholeName && result.matched)
+      .map(result => result.wholeName),
+  );
   const selected = results.filter(
     ({ name, wholeName }) =>
-      !wholeName || (name === wholeName) === matchedWholeNames.has(wholeName),
+      !wholeName ||
+      (name === wholeName) ===
+        (matchedWholeNames.has(wholeName) || !matchedSplitNames.has(wholeName)),
   );
   return {
     reply: selected

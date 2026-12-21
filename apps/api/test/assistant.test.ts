@@ -130,7 +130,11 @@ test('named personal skill and domain prompts read current records without calli
   );
   assert.match(quoted.reply, /Identity and Access Management · Pending approval/);
   assert.match(quoted.reply, /Apache Spark · Pending approval/);
-  for (let i = 0; i < 5; i++)
+  const missing = await chat(
+    'What is the approval status of my Research and Development skill claims?',
+  );
+  assert.equal(missing.reply, '- No exact skill claim found for Research and Development.');
+  for (let i = 0; i < 4; i++)
     await chat('Show my Apache Spark skill claim and its current approval status.');
   const readCount = searches.length;
   await assert.rejects(chat('Show my Apache Spark skill claim and its current approval status.'), {
