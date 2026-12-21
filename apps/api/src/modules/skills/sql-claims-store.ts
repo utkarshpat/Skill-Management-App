@@ -147,6 +147,27 @@ export class SqlClaimsStore implements ClaimsStore {
       throw claimError(error);
     }
   }
+  async statusByName(actorId: string, name: string, page: number) {
+    try {
+      const rows = await withRuntimeDatabase(async pool => {
+        const result = await pool
+          .request()
+          .input('account_id', sql.UniqueIdentifier, this.accountId)
+          .input('actor_id', sql.UniqueIdentifier, actorId)
+          .input('name', sql.NVarChar(100), name)
+          .input('page', sql.Int, page)
+          .execute<{ name: string; level: string; status: SkillClaim['status'] }>(
+            'dbo.ReadOwnSkillStatus',
+          );
+        return result.recordset;
+      });
+      return { skills: rows.slice(0, 25), hasMore: rows.length > 25 };
+    } catch (error) {
+      if ((error as { number?: number })?.number === 2812)
+        throw new AccessError(503, 'The personal skill lookup database migration is pending.');
+      throw claimError(error);
+    }
+  }
   async journey(actorId: string): Promise<ClaimState> {
     try {
       return await withRuntimeDatabase(async pool => {

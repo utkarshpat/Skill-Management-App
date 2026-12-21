@@ -5,7 +5,6 @@ import { certificates } from './workforce-data';
 import { companyRecoveryPage } from '../apps/api/src/modules/identity/company-recovery-page';
 import { AssistantService } from '../apps/api/src/modules/ai/assistant';
 import { LocalAccessStore } from '../apps/api/src/modules/access/local-access-store';
-import type { SkillClaim } from '../apps/api/src/modules/skills/index';
 async function assistant(page: Page, role: 'employee' | 'manager' | 'admin' = 'employee') {
   await fixture(page, { role, realistic: true });
   await page.route('**/api/announcements/feed*', route =>
@@ -64,14 +63,14 @@ test('Genie answers personal skill and domain lookups with current records', asy
       },
     },
     {
-      read: async (_, pageNumber, query) => ({
-        claims: [
-          { skillName: query?.search, levelName: 'Autonomous', status: 'SUBMITTED' } as SkillClaim,
-        ],
-        total: 1,
-        page: pageNumber,
-        pageSize: 25,
-        canClaim: true,
+      read: async () => {
+        throw new Error('Unexpected portfolio read');
+      },
+      statusByName: async (_, name) => ({
+        skills: ['Apache Spark', 'Adobe Commerce Catalogue Management'].includes(name)
+          ? [{ name, level: 'Autonomous', status: 'SUBMITTED' }]
+          : [],
+        hasMore: false,
       }),
       options: async () => ({ skills: [], total: 0, page: 1, pageSize: 25 }),
       save: async () => {

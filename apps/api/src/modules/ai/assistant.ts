@@ -64,6 +64,23 @@ interface ToolCall {
   type: 'function';
   function: { name: string; arguments: string };
 }
+
+function toolArguments(call: ToolCall): unknown {
+  try {
+    return JSON.parse(call.function.arguments);
+  } catch {
+    throw new AccessError(400, 'Invalid assistant tool arguments.');
+  }
+}
+
+function independentSkillAndCertificateReads(first: string, second: string) {
+  const [certificate, skill] = [first, second].sort();
+  return (
+    (certificate === 'business_certifications' && skill === 'business_skills') ||
+    (certificate === 'my_certifications' && (skill === 'my_skill_status' || skill === 'my_skills'))
+  );
+}
+
 type Tool = ToolDefinition;
 const permissionsOverviewPrompt = 'Explain my current permissions and the actions available to me';
 const workspaceOrigin = 'https://workspace.invalid';
@@ -733,6 +750,7 @@ export class AssistantService {
       const history = conversation(request);
       if (!this.provider) throw new AccessError(503, 'AI model is not connected yet.');
       signal.throwIfAborted();
+      release = await this.budget.acquire(actorId);
       const lookup =
         !internal?.workflowDraft && !prepared?.analyticsFilters
           ? await personalLookup(
@@ -743,7 +761,6 @@ export class AssistantService {
               signal,
             )
           : undefined;
-      if (!lookup) release = await this.budget.acquire(actorId);
       const result =
         lookup ??
         (await this.respond(
@@ -1276,41 +1293,60 @@ export class AssistantService {
           tool_name: call.function.name,
         })),
       );
+      let pairedResult: Awaited<ReturnType<ToolRegistry['execute']>> | undefined;
       for (const [index, call] of answer.calls.entries()) {
-        let args: unknown;
-        try {
-          args = JSON.parse(call.function.arguments);
-        } catch {
-          throw new AccessError(400, 'Invalid assistant tool arguments.');
+        const name = call.function.name;
+        const next = answer.calls[index + 1];
+        let result = pairedResult;
+        pairedResult = undefined;
+        if (
+          !result &&
+          next &&
+          maxReads - executions >= 2 &&
+          independentSkillAndCertificateReads(name, next.function.name)
+        ) {
+          const args = toolArguments(call);
+          const nextArgs = toolArguments(next);
+          executions += 2;
+          // Both reads must finish before the turn can release its active-request lock.
+          const [first, second] = await Promise.allSettled([
+            this.registry.execute(actorId, name, args, signal),
+            this.registry.execute(actorId, next.function.name, nextArgs, signal),
+          ]);
+          if (first.status === 'rejected') throw first.reason;
+          if (second.status === 'rejected') throw second.reason;
+          result = first.value;
+          pairedResult = second.value;
         }
-        const key =
-          ownSkillDraft || reusableReads.has(call.function.name)
-            ? JSON.stringify([call.function.name, args])
-            : undefined;
-        const cached = key === undefined ? undefined : repeatedReads.get(key);
-        let revision = current.state.revision;
-        if (cached) {
-          revision = (await recheck(call.function.name)).state.revision;
-          signal.throwIfAborted();
-        }
-        let result = cached?.revision === revision ? cached.result : undefined;
         if (!result) {
-          if (executions >= maxReads) {
-            if (ownSkillDraft) return clarifySkillDraft();
-            continue;
+          const args = toolArguments(call);
+          const key =
+            ownSkillDraft || reusableReads.has(name) ? JSON.stringify([name, args]) : undefined;
+          const cached = key === undefined ? undefined : repeatedReads.get(key);
+          let revision = current.state.revision;
+          if (cached) {
+            revision = (await recheck(name)).state.revision;
+            signal.throwIfAborted();
           }
-          executions++;
-          try {
-            result = await this.registry.execute(actorId, call.function.name, args, signal);
-          } catch (error) {
-            if (!(error instanceof MatchingCriteriaError)) throw error;
-            messages[firstResult + index].content = JSON.stringify({
-              unavailable:
-                'For a specified employee, use the available record tools with employeeCode for an exact code or search for a name. For candidate matching, ask one focused question if there is no usable skill or certificate criterion. Minimum rank, issuer, headcount and other filters are optional. For a directory list use business_people.',
-            });
-            continue;
+          result = cached?.revision === revision ? cached.result : undefined;
+          if (!result) {
+            if (executions >= maxReads) {
+              if (ownSkillDraft) return clarifySkillDraft();
+              continue;
+            }
+            executions++;
+            try {
+              result = await this.registry.execute(actorId, name, args, signal);
+            } catch (error) {
+              if (!(error instanceof MatchingCriteriaError)) throw error;
+              messages[firstResult + index].content = JSON.stringify({
+                unavailable:
+                  'For a specified employee, use the available record tools with employeeCode for an exact code or search for a name. For candidate matching, ask one focused question if there is no usable skill or certificate criterion. Minimum rank, issuer, headcount and other filters are optional. For a directory list use business_people.',
+              });
+              continue;
+            }
+            if (key !== undefined) repeatedReads.set(key, { revision, result });
           }
-          if (key !== undefined) repeatedReads.set(key, { revision, result });
         }
         const { data, source } = result;
         const response = messages[firstResult + index];
@@ -1344,6 +1380,7 @@ export class AssistantService {
             requestSize(available).textBytes > contextLimit - 2048
           ) {
             response.content = skipped;
+            if (pairedResult) continue;
             break;
           }
         }
@@ -1359,7 +1396,7 @@ export class AssistantService {
         }
         if (!sources.some(item => item.label === source.label && item.url === source.url))
           sources.push(source);
-        if (lookupContextFull) break;
+        if (lookupContextFull && !pairedResult) break;
       }
     }
     throw new AccessError(422, 'Please ask a more focused question.');

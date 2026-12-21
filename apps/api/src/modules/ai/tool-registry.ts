@@ -350,7 +350,7 @@ export class ToolRegistry {
               name,
               description:
                 view === 'mine'
-                  ? 'Read your actual saved certifications and calendar validity, separately from skill claims. Search and paginate; total is all matching records, validity counts from this page are not portfolio totals. Cannot choose another person or read certificate files.'
+                  ? 'Read your saved certifications and validity. When both are requested, call this alongside my_skills or my_skill_status in the same round. Search and paginate; total is all matches. Page validity counts are not portfolio totals. Cannot choose another person or read files.'
                   : 'Read submitted certifications assigned to you for current direct-manager review. Not all team credentials; does not include other reviewers or private drafts. Read-only.',
               parameters: searchSchema,
             },
@@ -1392,7 +1392,7 @@ export class ToolRegistry {
           function: {
             name: 'my_skill_status',
             description:
-              'Look up a named skill claim belonging to the signed-in user, including its current approval status and claimed level. Search one skill name per call. Use this for named personal claims rather than workspace analytics or the first-page portfolio preview.',
+              'Look up a signed-in user’s skill claim and its approval status and claimed level. Send one exact skill name per call, including any words such as “and” in the actual name. Use this for personal claims instead of workspace analytics.',
             parameters: searchSchema,
           },
         },
@@ -1401,6 +1401,8 @@ export class ToolRegistry {
         source: { label: 'My skill claims', url: '/my-skills' },
         read: async ({ person, args }) => {
           const page = Number(args.page);
+          if (typeof args.search === 'string' && args.search && claims.statusByName)
+            return claims.statusByName(person.id, args.search, page);
           const result = await claims.read(
             person.id,
             page,

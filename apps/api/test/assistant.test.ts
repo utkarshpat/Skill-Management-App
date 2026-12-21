@@ -9,8 +9,9 @@ import {
 } from '../src/modules/ai/assistant.js';
 import { LocalAccessStore, AccessError } from '../src/modules/access/local-access-store.js';
 import { createApp } from '../src/create-app.js';
-import type { ClaimsStore, SkillClaim } from '../src/modules/skills/index.js';
+import type { ClaimsStore } from '../src/modules/skills/index.js';
 import { SqlDomainExperience } from '../src/modules/skills/domain-experience.js';
+import { MemoryAiBudget } from '../src/modules/ai/budget.js';
 
 const call = (name: string, args = '{}') => ({
   id: 'test-call',
@@ -26,17 +27,31 @@ test('named personal skill and domain prompts read current records without calli
   store.snapshot = () => structuredClone(state);
   const actor = person.id;
   const searches: string[] = [];
+  const budget = new MemoryAiBudget(() => 60_000);
+  budget.reserveTokens = async () => assert.fail('Direct lookups must not reserve model tokens');
   const claims: ClaimsStore = {
-    read: async (person, page, query) => {
+    read: async () => assert.fail('Named lookups must not page through substring results'),
+    statusByName: async (person, name, page) => {
       assert.equal(person, actor);
-      assert.ok(query?.search);
-      searches.push(query.search);
-      const claim = {
-        skillName: query.search,
-        levelName: query.search === 'Apache Spark' ? 'Autonomous' : 'Beginner',
-        status: 'SUBMITTED',
-      } as SkillClaim;
-      return { claims: [claim], total: 1, page, pageSize: 25, canClaim: true };
+      assert.equal(page, 1);
+      searches.push(name);
+      const known = [
+        'Apache Spark',
+        'Adobe Commerce Catalogue Management',
+        'Identity and Access Management',
+      ];
+      return {
+        skills: known.includes(name)
+          ? [
+              {
+                name,
+                level: name === 'Apache Spark' ? 'Autonomous' : 'Beginner',
+                status: 'SUBMITTED',
+              },
+            ]
+          : [],
+        hasMore: false,
+      };
     },
     options: async () => ({ skills: [], total: 0, page: 1, pageSize: 25 }),
     save: async () => assert.fail('Personal lookups must be read-only'),
@@ -47,14 +62,18 @@ test('named personal skill and domain prompts read current records without calli
     assert.equal(operation, 'OWN');
     return {
       terms: [
-        { id: '1', name: 'Bid Management and Presales' },
+        { id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', name: 'Bid Management and Presales' },
         { id: '2', name: 'Testing' },
       ],
       entries: [
         {
           domainId: '2',
           status: 'SUBMITTED',
-          approved: { domainId: '1', startOn: '2025-01-01', rank: 2 },
+          approved: {
+            domainId: 'AAAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA',
+            startOn: '2025-01-01',
+            rank: 2,
+          },
         },
         { domainId: '2', status: 'SUBMITTED' },
       ],
@@ -70,7 +89,7 @@ test('named personal skill and domain prompts read current records without calli
     undefined,
     undefined,
     undefined,
-    undefined,
+    budget,
     undefined,
     undefined,
     undefined,
@@ -99,7 +118,25 @@ test('named personal skill and domain prompts read current records without calli
     'Adobe Commerce Catalogue Management',
     'Apache Spark',
     'Apache Spark',
+    'Apache Spark and Adobe Commerce Catalogue Management',
   ]);
+  const fullName = await chat(
+    'What is the approval status of my Identity and Access Management skill claims?',
+  );
+  assert.match(fullName.reply, /Identity and Access Management · Pending approval/);
+  assert.doesNotMatch(fullName.reply, /No exact skill claim/);
+  const quoted = await chat(
+    'What is the approval status of my "Identity and Access Management" and Apache Spark skill claims?',
+  );
+  assert.match(quoted.reply, /Identity and Access Management · Pending approval/);
+  assert.match(quoted.reply, /Apache Spark · Pending approval/);
+  for (let i = 0; i < 5; i++)
+    await chat('Show my Apache Spark skill claim and its current approval status.');
+  const readCount = searches.length;
+  await assert.rejects(chat('Show my Apache Spark skill claim and its current approval status.'), {
+    status: 429,
+  });
+  assert.equal(searches.length, readCount);
 });
 test('assistant returns a retryable timeout when the deadline expires outside the provider', async () => {
   const store = await LocalAccessStore.open();

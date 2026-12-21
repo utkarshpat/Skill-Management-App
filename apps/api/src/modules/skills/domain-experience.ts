@@ -99,10 +99,10 @@ export class SqlDomainExperience {
         approved?: { domainId: string; rank: number; startOn: string; endOn?: string };
       }[];
     };
-    const names = new Map((result.terms ?? []).map(term => [term.id, term.name]));
+    const names = new Map((result.terms ?? []).map(term => [term.id.toLowerCase(), term.name]));
     return (result.entries ?? []).flatMap(entry => {
       const approved = entry.approved;
-      const domain = approved && names.get(approved.domainId);
+      const domain = approved && names.get(approved.domainId.toLowerCase());
       if (!approved || !domain) return [];
       return [{ domain, rank: approved.rank, startOn: approved.startOn, endOn: approved.endOn }];
     });

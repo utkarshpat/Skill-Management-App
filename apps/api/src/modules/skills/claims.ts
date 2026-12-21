@@ -75,6 +75,14 @@ export interface ClaimsStore {
   summary?(actorId: string): Promise<OwnSkillSummary>;
   journey?(actorId: string): Promise<ClaimState>;
   read(actorId: string, page: number, portfolio?: PersonalPortfolioQuery): Promise<ClaimState>;
+  statusByName?(
+    actorId: string,
+    name: string,
+    page: number,
+  ): Promise<{
+    skills: { name: string; level: string; status: SkillClaim['status'] }[];
+    hasMore: boolean;
+  }>;
   options(
     actorId: string,
     search: string,

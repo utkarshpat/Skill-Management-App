@@ -9,12 +9,39 @@ const statuses: Record<SkillClaim['status'], string> = {
   REJECTED: 'Rejected',
 };
 
+type LookupRequest = {
+  tool: 'my_skill_status' | 'my_domain_experience';
+  name: string;
+  wholeName?: string;
+};
+
+const validName = (name: string) => /^[\p{L}\p{N}][\p{L}\p{N} .+#&()/'’,-]{0,99}$/u.test(name);
+
+function skillNames(text: string, plural: boolean) {
+  const tokens = [...text.matchAll(/"[^"\n]*"|“[^”\n]*”|,\s*(?:and\s+)?|\s+and\s+/gi)];
+  const commas = tokens.filter(token => token[0].startsWith(','));
+  const conjunctions = tokens.filter(token => /^\s+and\s+$/i.test(token[0]));
+  if (plural && !commas.length && conjunctions.length > 1) return;
+  const separators = plural ? (commas.length ? commas : conjunctions) : [];
+  const names: string[] = [];
+  let start = 0;
+  for (const separator of separators) {
+    names.push(text.slice(start, separator.index));
+    start = separator.index + separator[0].length;
+  }
+  names.push(text.slice(start));
+  return {
+    names,
+    wholeName: separators.length === 1 && !commas.length && validName(text) ? text : undefined,
+  };
+}
+
 function lookupRequests(message: string) {
   const questions = message
     .trim()
     .split(/(?:\?\s*|\.\s+)(?:also,?\s+)?/i)
     .filter(Boolean);
-  const requests: { tool: 'my_skill_status' | 'my_domain_experience'; name: string }[] = [];
+  const requests: LookupRequest[] = [];
   for (const question of questions) {
     const domain = /^do i have (?:any )?approved (.+?) domain experience[.!]?$/i.exec(question);
     const skills =
@@ -26,15 +53,16 @@ function lookupRequests(message: string) {
       );
     if (!domain && !skills) return [];
     const tool = domain ? 'my_domain_experience' : 'my_skill_status';
-    const names = domain
-      ? [domain[1]]
-      : /\bskill claims\b/i.test(question)
-        ? skills![1].split(/\s*,\s*(?:and\s+)?|\s+and\s+/i)
-        : [skills![1]];
+    const selection = domain
+      ? { names: [domain[1]], wholeName: undefined }
+      : skillNames(skills![1], /\bskill claims\b/i.test(question));
+    if (!selection) return [];
+    const { names, wholeName } = selection;
+    if (wholeName) requests.push({ tool, name: wholeName, wholeName });
     for (const value of names) {
       const name = value.trim().replace(/^["“]|["”]$/g, '');
-      if (!/^[\p{L}\p{N}][\p{L}\p{N} .+#&()/'’-]{0,99}$/u.test(name)) return [];
-      requests.push({ tool, name });
+      if (!validName(name)) return [];
+      requests.push({ tool, name, wholeName });
     }
   }
   return requests.length <= 4 ? requests : [];
@@ -57,7 +85,8 @@ export async function personalLookup(
     return;
 
   const results = await Promise.all(
-    requests.map(async ({ tool, name }) => {
+    requests.map(async request => {
+      const { tool, name, wholeName } = request;
       const { data, source } = await registry.execute(actor, tool, { search: name }, signal);
       const key = name.toLowerCase();
       if (tool === 'my_skill_status') {
@@ -72,7 +101,7 @@ export async function personalLookup(
         );
         if (hasMore) lines.push(`Open My skills to see all results for ${markdownText(name)}.`);
         if (!lines.length) lines.push(`No exact skill claim found for ${markdownText(name)}.`);
-        return { lines, source };
+        return { lines, source, name, wholeName, matched: matches.length > 0 };
       }
 
       const { domains, hasMore } = data as {
@@ -88,16 +117,25 @@ export async function personalLookup(
         lines.push(`Open your profile to see all approved results for ${markdownText(name)}.`);
       if (!lines.length)
         lines.push(`No approved domain experience found for ${markdownText(name)}.`);
-      return { lines, source };
+      return { lines, source, name, wholeName, matched: matching.length > 0 };
     }),
   );
 
+  const matchedWholeNames = new Set(
+    results
+      .filter(result => result.name === result.wholeName && result.matched)
+      .map(result => result.name),
+  );
+  const selected = results.filter(
+    ({ name, wholeName }) =>
+      !wholeName || (name === wholeName) === matchedWholeNames.has(wholeName),
+  );
   return {
-    reply: results
+    reply: selected
       .flatMap(result => result.lines)
       .map(line => `- ${line}`)
       .join('\n'),
-    sources: [...new Map(results.map(({ source }) => [source.label, source])).values()],
+    sources: [...new Map(selected.map(({ source }) => [source.label, source])).values()],
     mode: 'read-only' as const,
     artifact: undefined,
   };

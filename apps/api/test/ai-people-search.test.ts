@@ -123,7 +123,7 @@ test('matching accepts a skill without a requested rank or additional filters', 
   assert.throws(() => peopleSearchQuery({}), /at least one published skill or active certificate/);
 });
 
-test('an invalid matching call is recoverable as an exact employee record lookup', async () => {
+test('an invalid matching call recovers with parallel exact skill and certificate reads', async () => {
   const access = await LocalAccessStore.open();
   const state = access.snapshot();
   const actor = state.people[0];
@@ -152,6 +152,10 @@ test('an invalid matching call is recoverable as an exact employee record lookup
   state.roles[0].permissions = structuredClone(rolePresets[0].permissions);
   access.snapshot = () => structuredClone(state);
   const reads: string[] = [];
+  let releaseReads!: () => void;
+  const bothReadsStarted = new Promise<void>(resolve => {
+    releaseReads = resolve;
+  });
   const code = '000123';
   const context = {
     actorId: actor.id,
@@ -177,6 +181,8 @@ test('an invalid matching call is recoverable as an exact employee record lookup
       assert.equal(query.search, code);
       assert.equal(query.exactEmployeeCode, code);
       reads.push(query.dataset);
+      if (reads.length === 2) releaseReads();
+      await bothReadsStarted;
       return {
         context,
         summary: { employees: 2, certified: 1, skilled: 1, pending: 0, expired: 0, expiring: 0 },
@@ -221,10 +227,12 @@ test('an invalid matching call is recoverable as an exact employee record lookup
             ],
           };
         }
-        const facts = messages
-          .filter(message => message.role === 'tool')
-          .map(message => message.content)
-          .join('\n');
+        const retrieved = messages.filter(message => message.role === 'tool');
+        assert.deepEqual(
+          retrieved.slice(-2).map(message => message.tool_call_id),
+          ['business_skills', 'business_certifications'],
+        );
+        const facts = retrieved.map(message => message.content).join('\n');
         assert.match(facts, /TypeScript/);
         assert.match(facts, /Azure Fundamentals/);
         assert.doesNotMatch(facts, /Different employee record/);
@@ -244,6 +252,6 @@ test('an invalid matching call is recoverable as an exact employee record lookup
     message: `can you search what skills certification do ${code} have`,
   });
   assert.equal(result.reply, 'TypeScript and Azure Fundamentals.');
-  assert.deepEqual(reads, ['skills', 'certifications']);
+  assert.deepEqual(reads.sort(), ['certifications', 'skills']);
   assert.ok(!('peopleSearch' in result));
 });

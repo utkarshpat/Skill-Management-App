@@ -1,6 +1,6 @@
 {
   "version": "2026-12-18",
-  "revision": "a98bfc09052b2755",
+  "revision": "37228a6d90d4e244",
   "basis": "Repository source and migrations; not live introspection",
   "schema": {
     "migrations": [
@@ -149,7 +149,8 @@
       "144_ai_template_token_limits.sql",
       "145_ai_quota_eligible_roster.sql",
       "146_functional_skill_workbooks.sql",
-      "147_ai_quota_lock_duration.sql"
+      "147_ai_quota_lock_duration.sql",
+      "148_exact_personal_skill_status.sql"
     ],
     "tables": {
       "SchemaMigration": {
@@ -9671,6 +9672,12 @@
       "kind": "PROCEDURE",
       "signature": "@account_id uniqueidentifier,@actor_id uniqueidentifier,@kind varchar(15),@payload nvarchar(max)",
       "source": "database/migrations/141_personal_portfolio_paging.sql"
+    },
+    {
+      "name": "ReadOwnSkillStatus",
+      "kind": "PROCEDURE",
+      "signature": "@account_id uniqueidentifier,@actor_id uniqueidentifier,@name nvarchar(100),@page int=1",
+      "source": "database/migrations/148_exact_personal_skill_status.sql"
     }
   ],
   "groups": {
