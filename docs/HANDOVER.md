@@ -1,10 +1,10 @@
-# Skill Edge App handover
+# SkillEDGE handover
 
 Version: 2026-12-18. The interactive reader is `/knowledgetransfer`. Repository code and reviewed SQL migrations define implemented behavior. The approved Access Management baseline defines policy. The schema and API inventories describe repository sources. See [current company operations](CURRENT_OPERATIONS.md) for deployment evidence.
 
 ## Product branding and personal portfolio
 
-The application is named **Skill Edge App**. The sidebar provides independent Skills (`/my-skills`) and Certifications (`/certifications`) destinations, controlled by their existing capabilities. Each destination shows its own records, filters and primary add action. Linked skill and certification submissions retain their shared intake and approval workflow. In Add skill, Domain shows the dated experience form inline beside Technical and Functional and retains entries when switching tabs. Domain submissions use the existing separate N+1 review endpoint. The profile retains the reverse chronological timeline, updates and catalogue requests. Existing URLs and deployment resource names continue to identify the same application.
+The application is named **SkillEDGE**. The sidebar provides independent Skills (`/my-skills`) and Certifications (`/certifications`) destinations, controlled by their existing capabilities. Each destination shows its own records, filters and primary add action. Linked skill and certification submissions retain their shared intake and approval workflow. In Add skill, Domain shows the dated experience form inline beside Technical and Functional and retains entries when switching tabs. Domain submissions use the existing separate N+1 review endpoint. The profile retains the reverse chronological timeline, updates and catalogue requests. Existing URLs and deployment resource names continue to identify the same application.
 
 New certificate requests can be submitted with zero linked skills after migration 140. **Preview without skills** opens the approval preview directly from the certificate step. Evidence and current reviewer authorization still apply. New intake forms open while catalogue and assistant options load in the background. Existing certificate links are restored only for the original certificate; already published associations outside the request retain their existing review status. Linked renewal and preselected skill initialization can use the authorized own-claims read when the options read fails. Upload controls use confirmed storage availability and offer a retry after a failed check. Resuming a saved draft still requires the current draft and revision.
 
@@ -239,7 +239,7 @@ A detected SQL monthly-quota pause produces a safe 503 response where propagated
 
 ## Product & Business Requirements
 
-The Skill Edge App connects employee skills and certification records to governed approvals and authorized analytics. Skill Genie is the in-app assistant. The requirements below include Learn & Grow and Requests & Incidents, which the current release reserves for phase two.
+The SkillEDGE connects employee skills and certification records to governed approvals and authorized analytics. Skill Genie is the in-app assistant. The requirements below include Learn & Grow and Requests & Incidents, which the current release reserves for phase two.
 
 | Requirement                 | Implemented behavior                                                                                                     | Acceptance rule                                                                            |
 | --------------------------- | ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------ |

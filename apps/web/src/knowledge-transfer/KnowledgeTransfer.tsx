@@ -350,7 +350,7 @@ export function KnowledgeTransfer() {
               <em>Own the next step.</em>
             </h1>
             <p>
-              The architecture, decisions and workflows behind the Skill Edge App, linked to the
+              The architecture, decisions and workflows behind the SkillEDGE, linked to the
               code that actually runs.
             </p>
             <div className="kt-hero-links">

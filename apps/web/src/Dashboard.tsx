@@ -76,7 +76,7 @@ function openDashboardAssistant(card: Card['id']) {
     learning:
       'Help me choose the next task in my own learning plans. Check my current progress and backlog first.',
     capability:
-      'Help me plan my next skill claim in Skill Edge App. Check my own claims and search the published skill catalogue. Suggest one related skill to try and one way to deepen an approved skill. Explain why each fits and give one practical first step. Treat unapproved claims as unverified. If I have no skills, ask what I work on. If you cannot verify a match, say so. Give advice only; do not save or submit anything.',
+      'Help me plan my next skill claim in SkillEDGE. Check my own claims and search the published skill catalogue. Suggest one related skill to try and one way to deepen an approved skill. Explain why each fits and give one practical first step. Treat unapproved claims as unverified. If I have no skills, ask what I work on. If you cannot verify a match, say so. Give advice only; do not save or submit anything.',
     requests:
       'Help me check my own requests and their latest status. Retrieve current records and suggest permitted next steps.',
   };

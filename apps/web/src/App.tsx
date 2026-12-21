@@ -453,10 +453,16 @@ function Welcome({
         <img src="/brand/sopra-steria.svg" alt="Sopra Steria" />
       </header>
       <main id="welcome-main" className="welcome-main" tabIndex={-1}>
-        <section className="login-introduction" aria-label="About Skill Edge App">
+        <section className="login-introduction" aria-label="About SkillEDGE">
           <p className="login-eyebrow">WORKFORCE INTELLIGENCE</p>
           <h2>
-            Skill Edge App<span className="login-title-dot">.</span>
+            <img
+              className="login-wordmark"
+              src="/brand/skilledge-lockup.webp"
+              width={1000}
+              height={215}
+              alt="SkillEDGE"
+            />
           </h2>
           <p className="login-tagline">
             Understand capability.
@@ -482,7 +488,15 @@ function Welcome({
         <section className="signin-card" aria-labelledby="signin-title">
           <h1 id="signin-title">
             <span className="desktop-welcome">Welcome back</span>
-            <span className="mobile-welcome">Skill Edge App</span>
+            <span className="mobile-welcome">
+              <img
+                className="login-wordmark"
+                src="/brand/skilledge-lockup.webp"
+                width={1000}
+                height={215}
+                alt="SkillEDGE"
+              />
+            </span>
           </h1>
           <p className="signin-intro">Sign in to your workspace.</p>
           {sessionNotice && <p role="status">{sessionNotice}</p>}

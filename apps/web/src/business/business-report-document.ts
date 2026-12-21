@@ -883,7 +883,7 @@ export function businessReportHtml(
 
   <!-- Footer -->
   <footer class="report-footer">
-    <p>Skill Edge App</p>
+    <p>SkillEDGE</p>
     <p style="margin-top:4px;">Confidential · Self-Contained Offline Export · Generated strictly from execution-time authorized database aggregates</p>
   </footer>
 

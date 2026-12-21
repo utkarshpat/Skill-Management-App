@@ -757,6 +757,14 @@ html[data-theme] .navbar-context h1 {
 .desktop-welcome {
   display: none;
 }
+.login-wordmark {
+  display: block;
+  width: min(100%, 340px);
+  height: auto;
+}
+.mobile-welcome .login-wordmark {
+  width: min(100%, 215px);
+}
 @media (min-width: 901px) {
   .welcome-main {
     display: grid;
@@ -785,15 +793,7 @@ html[data-theme] .navbar-context h1 {
     margin: 0 0 24px;
   }
   .login-introduction h2 {
-    font-size: clamp(36px, 3.7vw, 54px);
-    letter-spacing: -1.8px;
-    line-height: 1.1;
-    font-weight: 650;
     margin: 0 0 26px;
-    text-wrap: initial;
-  }
-  .login-title-dot {
-    color: var(--accent-ink);
   }
   .login-tagline {
     font-size: 23px;
@@ -837,9 +837,6 @@ html[data-theme] .navbar-context h1 {
     gap: 40px;
     padding: 36px;
     grid-template-columns: minmax(0, 1fr) 370px;
-  }
-  .login-introduction h2 {
-    font-size: 38px;
   }
 }
 @media (max-width: 650px) {

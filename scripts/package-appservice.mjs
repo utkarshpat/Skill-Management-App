@@ -23,7 +23,7 @@ const required = [
   'App_Data/jobs/triggered/certification-reminders/settings.job',
 ];
 const sourceExtensions =
-  /\.(?:ts|tsx|js|jsx|mjs|cjs|css|json|svg|png|jpg|jpeg|webp|ico|woff2?|ttf|txt|html|wasm)$/i;
+  /\.(?:ts|tsx|js|jsx|mjs|cjs|css|json|webmanifest|svg|png|jpg|jpeg|webp|ico|woff2?|ttf|txt|html|wasm)$/i;
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const isPrivatePath = path =>
   path.split('/').some(segment => /^(?:\.|node_modules$|dist$|artifacts$)/i.test(segment)) ||

@@ -75,13 +75,13 @@ export function Sidebar({
             )
               selectDestination();
           }}
-          aria-label="Sopra Steria"
-          title={collapsed ? 'Sopra Steria' : undefined}
+          aria-label="SkillEDGE"
+          title={collapsed ? 'SkillEDGE' : undefined}
         >
           {collapsed ? (
-            <img className="sidebar-brand-mark" src="/brand/sopra-steria-mark.svg" alt="" />
+            <img className="sidebar-brand-mark" src="/brand/skilledge-mark.webp" alt="" />
           ) : (
-            <img src="/brand/sopra-steria.svg" alt="" />
+            <img src="/brand/skilledge-lockup.webp" alt="" width={1000} height={215} />
           )}
         </Link>
       </div>
@@ -98,7 +98,6 @@ export function Sidebar({
           {collapsed ? <ChevronRight size={12} /> : <ChevronLeft size={12} />}
         </button>
       )}
-      <p className="nav-caption">SKILL EDGE APP</p>
       {children(selectDestination)}
     </aside>
   );

@@ -51,6 +51,17 @@ test('hosting archive excludes local secrets/dependencies and preserves workspac
     const unpacked = unzipSync(first.archive);
     assert.ok(unpacked['package.json']);
     assert.ok(unpacked['apps/web/index.html']);
+    const webRoot = 'apps/web/public';
+    const webManifest = JSON.parse(
+      Buffer.from(unpacked[`${webRoot}/manifest.webmanifest`]).toString(),
+    );
+    assert.equal(webManifest.name, 'SkillEDGE');
+    for (const icon of webManifest.icons) {
+      assert.ok(unpacked[`${webRoot}${icon.src}`], `Missing packaged icon ${icon.src}`);
+    }
+    for (const name of ['skilledge-favicon.png', 'skilledge-180.png']) {
+      assert.ok(unpacked[`${webRoot}/brand/${name}`], `Missing packaged icon ${name}`);
+    }
     assert.ok(unpacked['apps/api/src/server.ts']);
     assert.ok(unpacked['apps/api/src/shared/web-hosting.ts']);
     const reminderJob = 'App_Data/jobs/triggered/certification-reminders';

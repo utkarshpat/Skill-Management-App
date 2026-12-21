@@ -1,4 +1,4 @@
-# Skill Edge App deployment on Azure
+# SkillEDGE deployment on Azure
 
 ## Current delivery path
 

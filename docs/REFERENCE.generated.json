@@ -1,6 +1,6 @@
 {
   "version": "2026-12-18",
-  "revision": "37228a6d90d4e244",
+  "revision": "9c4702ee3333ed40",
   "basis": "Repository source and migrations; not live introspection",
   "schema": {
     "migrations": [

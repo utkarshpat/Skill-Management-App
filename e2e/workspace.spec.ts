@@ -337,6 +337,9 @@ test('collapsed desktop navigation keeps named icons and restores the full mobil
   const dashboard = sidebar.getByRole('button', { name: 'Dashboard', exact: true });
   const expand = sidebar.getByRole('button', { name: 'Expand sidebar' });
   const collapse = sidebar.getByRole('button', { name: 'Collapse sidebar' });
+  const brandImage = sidebar.getByRole('link', { name: 'SkillEDGE' }).locator('img');
+  await expect(brandImage).toHaveAttribute('src', '/brand/skilledge-lockup.webp');
+  await expect(brandImage).toHaveJSProperty('naturalWidth', 1000);
   await expect(dashboard).toHaveAttribute('aria-current', 'page');
   const expandedWidth = (await sidebar.boundingBox())!.width;
   const expandedToggle = (await collapse.boundingBox())!;
@@ -347,10 +350,10 @@ test('collapsed desktop navigation keeps named icons and restores the full mobil
   const collapsedToggle = (await expand.boundingBox())!;
   expect(collapsedToggle.y).toBe(expandedToggle.y);
   expect(collapsedToggle.x).toBeLessThan(expandedToggle.x);
-  await expect(sidebar.getByRole('link', { name: 'Sopra Steria' }).locator('img')).toHaveAttribute(
-    'src',
-    '/brand/sopra-steria-mark.svg',
-  );
+  await expect(brandImage).toHaveAttribute('src', '/brand/skilledge-mark.webp');
+  await expect(brandImage).toHaveJSProperty('naturalWidth', 256);
+  await expect(brandImage).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+  await expect(brandImage).toHaveCSS('border-top-color', 'rgb(212, 165, 53)');
   await expect(dashboard).toHaveAttribute('title', 'Dashboard');
   await expect(dashboard.locator('span')).toBeHidden();
   await expect(sidebar.getByRole('link', { name: 'My profile' }).locator('span')).toBeHidden();
@@ -361,9 +364,9 @@ test('collapsed desktop navigation keeps named icons and restores the full mobil
   await page.getByRole('button', { name: 'Open navigation' }).click();
   const drawer = page.getByRole('dialog', { name: 'Workspace navigation' });
   await expect(drawer.getByText('Dashboard', { exact: true })).toBeVisible();
-  await expect(drawer.getByRole('link', { name: 'Sopra Steria' }).locator('img')).toHaveAttribute(
+  await expect(drawer.getByRole('link', { name: 'SkillEDGE' }).locator('img')).toHaveAttribute(
     'src',
-    '/brand/sopra-steria.svg',
+    '/brand/skilledge-lockup.webp',
   );
   await page.setViewportSize({ width: 1280, height: 850 });
   await expand.click();
@@ -441,7 +444,7 @@ test('one Microsoft button retries a failed sign-in with account selection', asy
     route.fulfill({ contentType: 'text/html', body: '<title>Microsoft sign-in</title>' }),
   );
   await page.goto('/profile?signin=failed');
-  const card = page.getByRole('region', { name: /^(Welcome back|Skill Edge App)$/ });
+  const card = page.getByRole('region', { name: /^(Welcome back|SkillEDGE)$/ });
   const signIn = card.getByRole('button', { name: 'Continue with Microsoft' });
   await expect(card.getByRole('button')).toHaveCount(1);
   const login = page.waitForRequest(
@@ -830,7 +833,7 @@ test('admin home opens the dashboard, catalogue marks the active destination, an
     'aria-current',
     'page',
   );
-  await page.getByRole('link', { name: 'Sopra Steria' }).click();
+  await page.getByRole('link', { name: 'SkillEDGE' }).click();
   await expect(page.getByRole('heading', { name: 'Dashboard', exact: true })).toBeVisible();
   if (mobile) await expect(page.getByRole('dialog', { name: 'Workspace navigation' })).toBeHidden();
 });

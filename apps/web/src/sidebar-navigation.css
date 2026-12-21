@@ -153,13 +153,19 @@ html[data-theme] .admin-sidebar .admin-brand {
 .sidebar-heading {
   display: flex;
   align-items: center;
+  margin-bottom: 24px;
 }
 .sidebar-heading .admin-brand {
   flex: 1;
   min-width: 0;
 }
-.sidebar-heading .admin-brand img {
-  max-width: 100%;
+html[data-theme] .sidebar-heading .admin-brand img {
+  display: block;
+  width: min(100%, 216px);
+  height: auto;
+  background: transparent;
+  padding: 0;
+  border-radius: 0;
 }
 html[data-theme] .admin-sidebar.desktop-sidebar {
   z-index: 21;
@@ -216,10 +222,13 @@ html[data-theme] .admin-sidebar.desktop-sidebar[data-collapsed] {
 html[data-theme] .desktop-sidebar[data-collapsed] .admin-brand .sidebar-brand-mark {
   width: 42px;
   height: 42px;
-  padding: 6px;
+  padding: 4px;
+  border: 1px solid #d4a535;
+  border-radius: 8px;
+  background: #fff;
   object-fit: contain;
 }
-.desktop-sidebar[data-collapsed] :is(.nav-caption, .sidebar-order-tools, .sidebar-last-updated) {
+.desktop-sidebar[data-collapsed] :is(.sidebar-order-tools, .sidebar-last-updated) {
   display: none;
 }
 html[data-theme]
