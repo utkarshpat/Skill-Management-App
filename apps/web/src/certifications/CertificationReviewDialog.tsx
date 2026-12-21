@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { CheckCheck, ExternalLink, MessageSquareMore, XCircle } from 'lucide-react';
 import { FormDialog } from '../FormDialog';
-import { AskSkillGenie, certificateQuestion, focusRecordSection } from '../AskSkillGenie';
+import { AskSkillGenie, certificateQuestion } from '../AskSkillGenie';
 import type { CertificationRecord } from './types';
 import { credentialValidity } from './certification-model';
 import { CertificationImage } from './CertificationImage';
@@ -12,12 +12,14 @@ export function CertificationReviewDialog({
   onRefresh,
   refreshForAssistant,
   onReopen,
+  focusEvidence,
 }: {
   certification: CertificationRecord;
   onClose: () => void;
   onRefresh: () => void;
   refreshForAssistant?: (signal: AbortSignal) => Promise<CertificationRecord | undefined>;
-  onReopen?: (record: CertificationRecord) => void;
+  onReopen?: (record: CertificationRecord, focusEvidence?: boolean) => void;
+  focusEvidence?: boolean;
   onDecision: (
     record: CertificationRecord,
     action: 'APPROVE' | 'REQUEST_CHANGES' | 'REJECT',
@@ -60,6 +62,7 @@ export function CertificationReviewDialog({
       onClose={onClose}
       busy={busy}
       className="certification-review-modal"
+      initialFocus={focusEvidence ? '[data-genie-section="evidence"]' : undefined}
       footer={
         <div className="certification-review-footer">
           <button className="secondary-button" disabled={busy} onClick={onClose}>
@@ -130,10 +133,7 @@ export function CertificationReviewDialog({
                     label: 'View evidence',
                     run: async signal => {
                       const current = await refresh(signal);
-                      if (!signal.aborted) {
-                        onReopen(current);
-                        focusRecordSection('evidence');
-                      }
+                      if (!signal.aborted) onReopen(current, true);
                     },
                   },
                 ],

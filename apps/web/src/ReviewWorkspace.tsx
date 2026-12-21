@@ -106,7 +106,10 @@ function CertificationReviewPanel({
     [linkError, setLinkError] = useState(''),
     [loading, setLoading] = useState(true),
     [opening, setOpening] = useState(false);
-  const [credential, setCredential] = useState<CertificationRecord>();
+  const [credential, setCredential] = useState<{
+    record: CertificationRecord;
+    focusEvidence?: boolean;
+  }>();
   const [params] = useSearchParams(),
     location = useLocation(),
     consumed = useRef<string>(undefined);
@@ -173,7 +176,7 @@ function CertificationReviewPanel({
     }
     const open = (match?: CertificationRecord) => {
       consumed.current = navigation;
-      if (match) setCredential(match);
+      if (match) setCredential({ record: match });
       else toast.info('This certification is no longer awaiting your decision.');
     };
     if (useFirstPage) {
@@ -345,7 +348,7 @@ function CertificationReviewPanel({
                       <button
                         className="primary-button assigned-review-open"
                         disabled={opening}
-                        onClick={() => setCredential(record)}
+                        onClick={() => setCredential({ record })}
                       >
                         Open certification approval <ArrowRight size={16} />
                       </button>
@@ -444,9 +447,10 @@ function CertificationReviewPanel({
         )}
         {credential && (
           <CertificationReviewDialog
-            certification={credential}
-            onReopen={setCredential}
-            refreshForAssistant={signal => findCertificationApproval(credential.id, signal)}
+            certification={credential.record}
+            focusEvidence={credential.focusEvidence}
+            onReopen={(record, focusEvidence) => setCredential({ record, focusEvidence })}
+            refreshForAssistant={signal => findCertificationApproval(credential.record.id, signal)}
             onClose={() => setCredential(undefined)}
             onRefresh={() => {
               setCredential(undefined);
