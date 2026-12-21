@@ -76,7 +76,10 @@ test('unsupported generated code is replaced by a model response in the latest u
       prompts.push(messages[0].content);
       return prompts.length === 1
         ? { content: '```js\nconst x = 1;\n```', calls: [] }
-        : { content: 'Is app mein main sirf available workflows mein madad kar sakta hoon.', calls: [] };
+        : {
+            content: 'Is app mein main sirf available workflows mein madad kar sakta hoon.',
+            calls: [],
+          };
     },
   });
   const result = await service.chat(actor, {

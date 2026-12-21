@@ -17,9 +17,28 @@ test('SQL token limits require configuration and distinguish a lock timeout from
       AI_TEMPLATE_DAILY_TOKEN_LIMITS: '{"employee":120000,"system_admin":500000}',
     });
     fixture.reject('dbo.AiTokenBudget', { number: 51029, message: 'AI token budget busy.' });
+    fixture.reply('dbo.AiTokenBudget');
+    const settle = await budget.reserveTokens(id, 42);
+    fixture.reply('dbo.AiTokenBudget');
+    await settle(17);
+    assert.deepEqual(
+      fixture.calls.slice(0, 3).map(call => [call.inputs.operation, call.inputs.tokens]),
+      [
+        ['reserve', 42],
+        ['reserve', 42],
+        ['settle', 17],
+      ],
+    );
+    assert.equal(
+      new Set(fixture.calls.slice(0, 3).map(call => call.inputs.reservation_id)).size,
+      1,
+    );
+    fixture.reject('dbo.AiTokenBudget', { number: 51029, message: 'AI token budget busy.' });
+    fixture.reject('dbo.AiTokenBudget', { number: 51029, message: 'AI token budget busy.' });
     await assert.rejects(budget.reserveTokens(id, 42), { status: 503 });
     fixture.reject('dbo.AiTokenBudget', { number: 51029, message: 'AI token budget exhausted.' });
     await assert.rejects(budget.reserveTokens(id, 42), { status: 429 });
+    assert.equal(fixture.calls.length, 6);
     assert.equal(fixture.calls[0].inputs.account_limit, null);
     assert.equal(
       fixture.calls[0].inputs.template_limits,

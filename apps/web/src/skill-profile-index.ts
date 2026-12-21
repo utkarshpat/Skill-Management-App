@@ -18,9 +18,11 @@ export function createSkillProfileIndex(claims: Claim[]) {
     ranks.add(claim.rank);
     return {
       claim,
-      search: [claim.skillName ?? '', claim.category ?? '', displayProficiencyName(claim.rank, claim.levelName ?? '')].map(text =>
-        text.toLocaleLowerCase(),
-      ),
+      search: [
+        claim.skillName ?? '',
+        claim.category ?? '',
+        displayProficiencyName(claim.rank, claim.levelName ?? ''),
+      ].map(text => text.toLocaleLowerCase()),
     };
   });
   return {

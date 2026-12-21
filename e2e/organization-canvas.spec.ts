@@ -96,7 +96,9 @@ test('organization canvas fits a tall tree and supports pan and anchored zoom', 
   await expect(viewport.getByRole('button', { name: 'Employee 23' })).toBeVisible();
   await expect(viewport.getByRole('button', { name: 'Portfolio' })).toBeVisible();
   await expect(viewport.getByRole('button', { name: 'Client' })).toBeVisible();
-  await expect(viewport.getByRole('button', { name: 'Employee 0 E-0', exact: true })).toHaveCount(0);
+  await expect(viewport.getByRole('button', { name: 'Employee 0 E-0', exact: true })).toHaveCount(
+    0,
+  );
   await search.fill('Employee 22');
   await expect(viewport.getByRole('button', { name: 'Employee 22' })).toBeVisible();
   await expect(viewport.getByRole('button', { name: 'Employee 23' })).toHaveCount(0);

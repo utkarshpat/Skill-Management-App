@@ -181,6 +181,7 @@ if (command !== 'check' && command !== 'migrate') {
           [146, '146_functional_skill_workbooks.sql'],
           [147, '147_ai_quota_lock_duration.sql'],
           [148, '148_exact_personal_skill_status.sql'],
+          [149, '149_effective_quotas_and_matching.sql'],
         ] as const) {
           const transaction = new sql.Transaction(pool);
           await transaction.begin();

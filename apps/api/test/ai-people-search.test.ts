@@ -230,12 +230,23 @@ test('an invalid matching call recovers with parallel exact skill and certificat
         const retrieved = messages.filter(message => message.role === 'tool');
         assert.deepEqual(
           retrieved.slice(-2).map(message => message.tool_call_id),
-          ['business_skills', 'business_certifications'],
+          ['business_skills', 'business_certifications'].map(id =>
+            round === 3 ? id : id + '_repeat',
+          ),
         );
         const facts = retrieved.map(message => message.content).join('\n');
         assert.match(facts, /TypeScript/);
         assert.match(facts, /Azure Fundamentals/);
         assert.doesNotMatch(facts, /Different employee record/);
+        if (round === 3) {
+          return {
+            content: '',
+            calls: [
+              call('business_skills', { employeeCode: code, status: 'APPROVED' }),
+              call('business_certifications', { employeeCode: code, status: 'APPROVED' }),
+            ].map(toolCall => ({ ...toolCall, id: toolCall.id + '_repeat' })),
+          };
+        }
         return { content: 'TypeScript and Azure Fundamentals.', calls: [] };
       },
     },

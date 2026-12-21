@@ -8,26 +8,26 @@ Tests used independent demo HTTP sessions for the owner, assigned current manage
 
 Synthetic fixture `QA-EVIDENCE-20261014-db39ca2c` created one supporting credential linked to two distinct skill claims. The labels and feedback explicitly state that these are QA fixtures, not actual qualifications or issuer verification.
 
-| Check | Outcome |
-| --- | --- |
-| Private certificate PDF intake and two-skill linking | Passed |
-| Server-side certificate limit rejects chunked 6 MB PDF | Passed; 400 |
-| Ordinary skill PDF evidence above 6 MB | Uploaded through bounded parts; metadata retained and private storage keys hidden |
-| Owner PDF download | Exact SHA-256 match, correct PDF MIME and `nosniff` |
-| Stale upload revision | Rejected; 409 |
-| Unrelated employee access | Rejected; 403 |
-| Manager and Analytics access to private draft evidence | Rejected before submission |
-| Unified review queue | One request for two skills and one credential |
-| Manager notification | Correct request destination |
-| Immutable submitted evidence snapshot | Current assigned manager downloaded the complete large PDF |
-| Manager review | All three items approved in one request |
-| Owner outcome notification | Delivered; actor, item counts and action shown in UI |
-| Approved evidence writes | Rejected; 403 |
-| Scoped Analytics skill/certificate file viewers | Complete authorized PDF downloads |
-| CSV and XLSX reconciliation | New skill and credential present; separate datasets retained |
-| Certificate PDF above Vercel's ordinary payload limit but below 5 MB | 4,928,964-byte private intake upload/download passed; test draft discarded through the recoverable workflow, no storage deletion |
-| Explicit AI autofill | 4,929,543-byte PDF accepted; printed details extracted, two canonical catalogue skills suggested, no proficiency assignment or automatic approval |
-| Notification action and PDF UI | Outcome opened the completed request; all three items, feedback and PDF View/Download actions visible |
+| Check                                                                | Outcome                                                                                                                                           |
+| -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Private certificate PDF intake and two-skill linking                 | Passed                                                                                                                                            |
+| Server-side certificate limit rejects chunked 6 MB PDF               | Passed; 400                                                                                                                                       |
+| Ordinary skill PDF evidence above 6 MB                               | Uploaded through bounded parts; metadata retained and private storage keys hidden                                                                 |
+| Owner PDF download                                                   | Exact SHA-256 match, correct PDF MIME and `nosniff`                                                                                               |
+| Stale upload revision                                                | Rejected; 409                                                                                                                                     |
+| Unrelated employee access                                            | Rejected; 403                                                                                                                                     |
+| Manager and Analytics access to private draft evidence               | Rejected before submission                                                                                                                        |
+| Unified review queue                                                 | One request for two skills and one credential                                                                                                     |
+| Manager notification                                                 | Correct request destination                                                                                                                       |
+| Immutable submitted evidence snapshot                                | Current assigned manager downloaded the complete large PDF                                                                                        |
+| Manager review                                                       | All three items approved in one request                                                                                                           |
+| Owner outcome notification                                           | Delivered; actor, item counts and action shown in UI                                                                                              |
+| Approved evidence writes                                             | Rejected; 403                                                                                                                                     |
+| Scoped Analytics skill/certificate file viewers                      | Complete authorized PDF downloads                                                                                                                 |
+| CSV and XLSX reconciliation                                          | New skill and credential present; separate datasets retained                                                                                      |
+| Certificate PDF above Vercel's ordinary payload limit but below 5 MB | 4,928,964-byte private intake upload/download passed; test draft discarded through the recoverable workflow, no storage deletion                  |
+| Explicit AI autofill                                                 | 4,929,543-byte PDF accepted; printed details extracted, two canonical catalogue skills suggested, no proficiency assignment or automatic approval |
+| Notification action and PDF UI                                       | Outcome opened the completed request; all three items, feedback and PDF View/Download actions visible                                             |
 
 Analytics search was exercised using the employee name, matching the UI's employee/code search contract. Skill-name/certificate-name search was not claimed. Notification destinations contain valid uppercase UUIDs; test comparisons normalized UUID case.
 

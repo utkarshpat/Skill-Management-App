@@ -88,7 +88,7 @@ await withDatabase(async pool => {
         const data = JSON.parse(r.recordset[0].json);
         assert.ok(['allowed', 'allowed-du', 'allowed-skill'].includes(scenario));
         assert.equal(data.coverageComplete, true);
-        assert.ok(data.rows.every((row:any) => 'certificationRank' in row));
+        assert.ok(data.rows.every((row: any) => 'certificationRank' in row));
         for (let i = 1; i < data.rows.length; i++) {
           assert.ok(data.rows[i - 1].currentCertifications >= data.rows[i].currentCertifications);
           if (

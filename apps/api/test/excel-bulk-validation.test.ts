@@ -172,6 +172,15 @@ test('Excel boundaries reject invalid filters, malformed previews and invalid hi
   assert.equal(functional.skillType, 'FUNCTIONAL');
   assert.equal(functional.vendor, 'Oracle');
   assert.equal(functional.category, 'Functional skills');
+  skills.getRow(2).getCell(1).value = id;
+  skills.getRow(2).getCell(3).value = 'Data';
+  skills.getRow(2).getCell(10).value = null;
+  skills.getRow(2).getCell(11).value = null;
+  assert.equal((await send('catalogue', catalogue)).status, 200);
+  const reverted = operations.filter(x => x.operation === 'PREVIEW').at(-1)!.payload.rows[1];
+  assert.equal(reverted.targetId, id);
+  assert.equal(reverted.definition.skillType, 'TECHNICAL');
+  assert.equal(reverted.definition.vendor, '');
   skills.getRow(1).getCell(6).value = 'Foundation';
   assert.equal((await send('catalogue', catalogue)).status, 200);
   assert.equal(

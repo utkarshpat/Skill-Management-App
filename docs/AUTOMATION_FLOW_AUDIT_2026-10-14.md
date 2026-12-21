@@ -13,21 +13,21 @@ Target: https://skill-management-app.vercel.app. Repository HEAD at start: `dcda
 
 ## Verification
 
-| Check | Result |
-| --- | --- |
-| Architecture tests | 6 passed |
-| API tests, including new search regressions | 306 passed |
-| Web tests | 204 passed |
-| Total automated tests | 516 passed; no failures or skips in these suites |
-| Business Operations development SQL | 24 rollback scenarios passed; cleanup confirmed |
-| Linked capability development SQL | 21 rollback scenarios passed |
-| Credential identity development SQL | 6 rollback scenarios passed |
-| People-search development SQL | 5 rollback cases passed |
-| Production build and typecheck | Passed for API and web |
-| Actual architecture check, generated-doc check, diff whitespace | Passed |
-| Hosted page routes | All 12 configured page routes returned the SPA with HTTP 200 |
-| Hosted main JavaScript asset and health | HTTP 200 |
-| Hosted protected APIs without authentication | All 8 sampled endpoints returned HTTP 401 |
+| Check                                                           | Result                                                       |
+| --------------------------------------------------------------- | ------------------------------------------------------------ |
+| Architecture tests                                              | 6 passed                                                     |
+| API tests, including new search regressions                     | 306 passed                                                   |
+| Web tests                                                       | 204 passed                                                   |
+| Total automated tests                                           | 516 passed; no failures or skips in these suites             |
+| Business Operations development SQL                             | 24 rollback scenarios passed; cleanup confirmed              |
+| Linked capability development SQL                               | 21 rollback scenarios passed                                 |
+| Credential identity development SQL                             | 6 rollback scenarios passed                                  |
+| People-search development SQL                                   | 5 rollback cases passed                                      |
+| Production build and typecheck                                  | Passed for API and web                                       |
+| Actual architecture check, generated-doc check, diff whitespace | Passed                                                       |
+| Hosted page routes                                              | All 12 configured page routes returned the SPA with HTTP 200 |
+| Hosted main JavaScript asset and health                         | HTTP 200                                                     |
+| Hosted protected APIs without authentication                    | All 8 sampled endpoints returned HTTP 401                    |
 
 SQL cases cover scope/DENY, foreign account/resource, stale revision, inactive people, administration lockout, files, amendment/matching/shortlist/recovery, grouped upload and decisions, rerouting, renewal replacement/history and credential duplicate rules. These are development database results, distinct from hosted acceptance. Changes and test fixtures were rolled back; no lasting database migration, access assignment or employee-record change was made by this run.
 

@@ -21,6 +21,12 @@ const catalogueSheets = [
     name: 'Skills',
     legacyLeadingColumn: 'Action',
     legacyHeadings: { Beginner: 'Foundation' },
+    columnNotes: Object.fromEntries(
+      ['Beginner', 'Autonomous', 'Experienced', 'Expert'].map(level => [
+        level,
+        'Reference only. Import uses the shared proficiency framework and ignores edits to this column.',
+      ]),
+    ),
     optionalTrailingColumns: 2,
     columns: [
       'ID',
@@ -301,9 +307,9 @@ function normalizeRow(kind: Kind, sheet: string, { row, values }: ExcelRow) {
     throw Error('Use a catalogue ID from the export, or leave it blank for a new entry.');
   const name = text('Name', 100, true);
   if (sheet === 'Skills') {
-    const skillType = text('Skill Type', 12).toUpperCase();
+    const skillType = text('Skill Type', 12).toUpperCase() || 'TECHNICAL';
     const vendor = text('Vendor', 100);
-    if (skillType && !['TECHNICAL', 'FUNCTIONAL'].includes(skillType))
+    if (!['TECHNICAL', 'FUNCTIONAL'].includes(skillType))
       throw Error('Use TECHNICAL or FUNCTIONAL for Skill Type.');
     if ((skillType === 'FUNCTIONAL' && !vendor) || (vendor && skillType !== 'FUNCTIONAL'))
       throw Error('Enter a vendor for a FUNCTIONAL skill.');
@@ -319,7 +325,7 @@ function normalizeRow(kind: Kind, sheet: string, { row, values }: ExcelRow) {
         status,
         category: skillType === 'FUNCTIONAL' ? 'Functional skills' : text('Category', 80, true),
         description: text('Description', 2000),
-        ...(skillType ? { skillType, vendor } : {}),
+        ...('Skill Type' in values ? { skillType, vendor } : {}),
         levels: commonLevels(),
       },
     };

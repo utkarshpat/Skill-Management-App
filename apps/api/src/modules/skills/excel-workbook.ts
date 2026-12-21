@@ -10,6 +10,7 @@ interface ExcelSheet {
   legacyLeadingColumn?: string;
   legacyHeadings?: Readonly<Record<string, string>>;
   optionalTrailingColumns?: number;
+  columnNotes?: Readonly<Record<string, string>>;
 }
 
 export interface ExcelRow {
@@ -31,8 +32,11 @@ export async function writeExcel(
     const worksheet = workbook.addWorksheet(sheet.name, {
       views: [{ state: 'frozen', ySplit: 1 }],
     });
-    worksheet.addRow([...sheet.columns]).font = { bold: true };
+    const headings = worksheet.addRow([...sheet.columns]);
+    headings.font = { bold: true };
     sheet.columns.forEach((column, index) => {
+      const note = sheet.columnNotes?.[column];
+      if (note) headings.getCell(index + 1).note = note;
       worksheet.getColumn(index + 1).width = Math.max(18, column.length + 3);
       if (
         [
@@ -137,6 +141,7 @@ export async function readExcel(file: Buffer, sheets: readonly ExcelSheet[]) {
       if (rowNumber === 1) return;
       const values: Record<string, Cell> = {};
       sheet.columns.forEach((column, index) => {
+        if (index + offset >= columnCount) return;
         const cell = row.getCell(index + 1 + offset);
         const value = cell.value;
         if (value instanceof Date && Number.isFinite(value.getTime())) {

@@ -11,7 +11,7 @@ export function registerWebHosting(app: Express, directory: string) {
   if (!statSync(index).isFile()) throw new Error('Built web index is unavailable.');
   const sandboxPath = join(root, 'announcement-sandbox.html');
   const sandboxPolicy = existsSync(sandboxPath)
-    ? /<meta http-equiv="Content-Security-Policy" content="([^"]+)">/.exec(
+    ? /<meta\s+http-equiv="Content-Security-Policy"\s+content="([^"]+)"\s*\/?>/.exec(
         readFileSync(sandboxPath, 'utf8'),
       )?.[1]
     : undefined;

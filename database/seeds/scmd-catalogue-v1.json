@@ -315,96 +315,67 @@
       "name": "Oracle Global Human Resources Cloud 2026 Implementation Professional",
       "category": "Oracle Applications",
       "description": "Credential title source: https://www.oracle.com/education/certification/ (checked 2026-10-13). Related skills are application catalogue defaults; confirm support from your actual evidence. No automatic proficiency or issuer verification.",
-      "skillCodes": [
-        "SKL-071"
-      ]
+      "skillCodes": ["SKL-071"]
     },
     {
       "name": "Oracle Payroll Cloud 2026 Implementation Professional",
       "category": "Oracle Applications",
       "description": "Credential title source: https://www.oracle.com/education/certification/ (checked 2026-10-13). Related skills are application catalogue defaults; confirm support from your actual evidence. No automatic proficiency or issuer verification.",
-      "skillCodes": [
-        "SKL-072",
-        "SKL-071"
-      ]
+      "skillCodes": ["SKL-072", "SKL-071"]
     },
     {
       "name": "Oracle Recruiting Cloud 2026 Implementation Professional",
       "category": "Oracle Applications",
       "description": "Credential title source: https://www.oracle.com/education/certification/ (checked 2026-10-13). Related skills are application catalogue defaults; confirm support from your actual evidence. No automatic proficiency or issuer verification.",
-      "skillCodes": [
-        "SKL-073",
-        "SKL-071"
-      ]
+      "skillCodes": ["SKL-073", "SKL-071"]
     },
     {
       "name": "Oracle Learning Cloud 2026 Implementation Professional",
       "category": "Oracle Applications",
       "description": "Credential title source: https://www.oracle.com/education/certification/ (checked 2026-10-13). Related skills are application catalogue defaults; confirm support from your actual evidence. No automatic proficiency or issuer verification.",
-      "skillCodes": [
-        "SKL-074",
-        "SKL-071"
-      ]
+      "skillCodes": ["SKL-074", "SKL-071"]
     },
     {
       "name": "Oracle Benefits Cloud 2026 Implementation Professional",
       "category": "Oracle Applications",
       "description": "Credential title source: https://www.oracle.com/education/certification/ (checked 2026-10-13). Related skills are application catalogue defaults; confirm support from your actual evidence. No automatic proficiency or issuer verification.",
-      "skillCodes": [
-        "SKL-075",
-        "SKL-071"
-      ]
+      "skillCodes": ["SKL-075", "SKL-071"]
     },
     {
       "name": "Oracle Cloud Infrastructure Application Integration Professional",
       "category": "Oracle Platform",
       "description": "Credential title source: https://www.oracle.com/education/certification/ (checked 2026-10-13). Related skills are application catalogue defaults; confirm support from your actual evidence. No automatic proficiency or issuer verification.",
-      "skillCodes": [
-        "SKL-076",
-        "SKL-077"
-      ]
+      "skillCodes": ["SKL-076", "SKL-077"]
     },
     {
       "name": "Oracle Cloud Infrastructure Architect Associate",
       "category": "Oracle Platform",
       "description": "Credential title source: https://www.oracle.com/education/certification/ (checked 2026-10-13). Related skills are application catalogue defaults; confirm support from your actual evidence. No automatic proficiency or issuer verification.",
-      "skillCodes": [
-        "SKL-077"
-      ]
+      "skillCodes": ["SKL-077"]
     },
     {
       "name": "Oracle APEX Cloud Developer Professional",
       "category": "Oracle Platform",
       "description": "Credential title source: https://www.oracle.com/education/certification/ (checked 2026-10-13). Related skills are application catalogue defaults; confirm support from your actual evidence. No automatic proficiency or issuer verification.",
-      "skillCodes": [
-        "SKL-078",
-        "SKL-081"
-      ]
+      "skillCodes": ["SKL-078", "SKL-081"]
     },
     {
       "name": "Oracle Planning + AI 2026 Implementation Professional",
       "category": "Oracle Platform",
       "description": "Credential title source: https://www.oracle.com/education/certification/ (checked 2026-10-13). Related skills are application catalogue defaults; confirm support from your actual evidence. No automatic proficiency or issuer verification.",
-      "skillCodes": [
-        "SKL-079",
-        "SKL-080"
-      ]
+      "skillCodes": ["SKL-079", "SKL-080"]
     },
     {
       "name": "Oracle Fusion AI Agent Studio Developer Professional",
       "category": "Oracle Platform",
       "description": "Credential title source: https://www.oracle.com/education/certification/ (checked 2026-10-13). Related skills are application catalogue defaults; confirm support from your actual evidence. No automatic proficiency or issuer verification.",
-      "skillCodes": [
-        "SKL-080"
-      ]
+      "skillCodes": ["SKL-080"]
     },
     {
       "name": "Oracle Database SQL",
       "category": "Oracle Platform",
       "description": "Credential title source: https://www.oracle.com/education/certification/ (checked 2026-10-13). Related skills are application catalogue defaults; confirm support from your actual evidence. No automatic proficiency or issuer verification.",
-      "skillCodes": [
-        "SKL-081"
-      ]
+      "skillCodes": ["SKL-081"]
     }
   ]
 }

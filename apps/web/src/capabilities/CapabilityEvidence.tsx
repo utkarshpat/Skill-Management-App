@@ -83,7 +83,9 @@ export function CapabilityEvidence({
           ))}
         </div>
       ) : (
-        <p className="cap-evidence-none">No uploaded supporting files in this submitted snapshot.</p>
+        <p className="cap-evidence-none">
+          No uploaded supporting files in this submitted snapshot.
+        </p>
       )}
     </div>
   );

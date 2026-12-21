@@ -1,10 +1,7 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { reportClientError } from './client-diagnostics';
 
-export class ClientErrorBoundary extends Component<
-  { children: ReactNode },
-  { failed: boolean }
-> {
+export class ClientErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
 
   static getDerivedStateFromError() {

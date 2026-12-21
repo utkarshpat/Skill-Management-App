@@ -33,10 +33,12 @@ export async function completeWithinBudget(
     tools,
     schema: options?.responseSchema,
   });
-  tokenizer ??= Promise.all([
-    import('js-tiktoken/lite'),
-    import('js-tiktoken/ranks/o200k_base'),
-  ]).then(([{ Tiktoken }, { default: encoding }]) => new Tiktoken(encoding));
+  tokenizer ??= Promise.all([import('js-tiktoken/lite'), import('js-tiktoken/ranks/o200k_base')])
+    .then(([{ Tiktoken }, { default: encoding }]) => new Tiktoken(encoding))
+    .catch(error => {
+      tokenizer = undefined;
+      throw error;
+    });
   const encoder = await tokenizer;
   signal.throwIfAborted();
   const estimate =
@@ -231,14 +233,19 @@ export class SqlAiBudget implements AiBudget {
           .input('template_limits', sql.NVarChar(sql.MAX), this.templateLimits)
           .execute('dbo.AiTokenBudget'),
       );
-    try {
-      await run('reserve', estimate);
-    } catch (error) {
-      const { number, message } = (error ?? {}) as { number?: number; message?: string };
-      // Migration 119 uses the same SQL error number for lock contention and quota.
-      if (number === 51029 && message !== 'AI token budget busy.') throw exhausted();
-      if (number === 51003) throw new AccessError(403, 'Assistant access is not assigned.');
-      throw new AccessError(503, 'AI capacity could not be checked. Please retry shortly.');
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        await run('reserve', estimate);
+        break;
+      } catch (error) {
+        const { number, message } = (error ?? {}) as { number?: number; message?: string };
+        if (number === 51029) {
+          if (message !== 'AI token budget busy.') throw exhausted();
+          if (attempt === 0) continue;
+        }
+        if (number === 51003) throw new AccessError(403, 'Assistant access is not assigned.');
+        throw new AccessError(503, 'AI capacity could not be checked. Please retry shortly.');
+      }
     }
     return async (actual: number) => {
       try {

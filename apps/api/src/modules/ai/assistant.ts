@@ -944,7 +944,14 @@ export class AssistantService {
       'business_matching_options',
       'business_people_search',
       'business_demand_matches',
+      'business_skills',
+      'business_certifications',
+      'my_skills',
+      'my_skill_status',
+      'my_certifications',
     ]);
+    const readKey = (name: string, args: unknown) =>
+      ownSkillDraft || reusableReads.has(name) ? JSON.stringify([name, args]) : undefined;
     const maxReads = ownSkillDraft ? 12 : 8;
     const maxReadRounds = ownSkillDraft ? 5 : 6;
     const usesAzureReplay = this.provider.name === 'azure';
@@ -994,6 +1001,13 @@ export class AssistantService {
       )
         throw new AccessError(403, 'Business scope changed during this reply. Please ask again.');
       return { state, person: current };
+    };
+    const cachedRead = async (name: string, key: string | undefined) => {
+      const cached = key === undefined ? undefined : repeatedReads.get(key);
+      if (!cached) return undefined;
+      const { state } = await recheck(name);
+      signal.throwIfAborted();
+      return cached.revision === state.revision ? cached.result : undefined;
     };
     if (analyticsFilters) {
       const { tool, filters } = analyticsFilters;
@@ -1307,11 +1321,20 @@ export class AssistantService {
         ) {
           const args = toolArguments(call);
           const nextArgs = toolArguments(next);
-          executions += 2;
+          const revision = current.state.revision;
+          const executeRead = async (tool: string, parameters: typeof args) => {
+            const key = readKey(tool, parameters);
+            const cached = await cachedRead(tool, key);
+            if (cached) return cached;
+            executions++;
+            const value = await this.registry.execute(actorId, tool, parameters, signal);
+            if (key !== undefined) repeatedReads.set(key, { revision, result: value });
+            return value;
+          };
           // Both reads must finish before the turn can release its active-request lock.
           const [first, second] = await Promise.allSettled([
-            this.registry.execute(actorId, name, args, signal),
-            this.registry.execute(actorId, next.function.name, nextArgs, signal),
+            executeRead(name, args),
+            executeRead(next.function.name, nextArgs),
           ]);
           if (first.status === 'rejected') throw first.reason;
           if (second.status === 'rejected') throw second.reason;
@@ -1320,15 +1343,9 @@ export class AssistantService {
         }
         if (!result) {
           const args = toolArguments(call);
-          const key =
-            ownSkillDraft || reusableReads.has(name) ? JSON.stringify([name, args]) : undefined;
-          const cached = key === undefined ? undefined : repeatedReads.get(key);
-          let revision = current.state.revision;
-          if (cached) {
-            revision = (await recheck(name)).state.revision;
-            signal.throwIfAborted();
-          }
-          result = cached?.revision === revision ? cached.result : undefined;
+          const key = readKey(name, args);
+          const revision = current.state.revision;
+          result = await cachedRead(name, key);
           if (!result) {
             if (executions >= maxReads) {
               if (ownSkillDraft) return clarifySkillDraft();

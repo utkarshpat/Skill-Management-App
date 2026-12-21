@@ -56,8 +56,7 @@ export const rolePresets: RolePreset[] = [
   {
     key: 'business-analytics',
     name: 'Business Analytics',
-    description:
-      'Analytics and announcement publishing within the assigned scope.',
+    description: 'Analytics and announcement publishing within the assigned scope.',
     assignmentMode: 'RESPONSIBILITY',
     permissions: [],
     pending: [],

@@ -127,7 +127,10 @@ export function CertificateImageUploader({
   return (
     <section className="certificate-image-uploader" aria-label="Certificate file">
       <div className="certificate-upload-label">
-        Certificate <span className="cert-required-mark" aria-hidden="true">*</span>
+        Certificate{' '}
+        <span className="cert-required-mark" aria-hidden="true">
+          *
+        </span>
         <span className="sr-only"> required</span>
       </div>
       <div

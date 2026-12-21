@@ -110,7 +110,6 @@ Imports support up to 1,000 rows and 2 MB per workbook. Catalogue and personal c
 exports require their respective bulk administration permissions. Analytics exports use current
 report-export authority and visible scope. Private files stay in the app.
 
-
 ## Scoped announcements rollout
 
 1. Install numbered wrappers 102 through 105 in order after ledger entry 101. Deploy the matching app ZIP.

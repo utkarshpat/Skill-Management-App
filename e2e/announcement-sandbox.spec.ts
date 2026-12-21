@@ -154,7 +154,7 @@ test('live sandbox buttons use authenticated app submission and retain values th
   formDefinition.design.html = formDefinition.design.html
     .replace(
       '<select id="ann-field-batch"><option>Untrusted extra option</option></select>',
-      '<fieldset id="ann-field-batch"></fieldset>',
+      '<input id="ann-field-batch" type="radio">',
     )
     .replace(
       '</form>',
@@ -198,6 +198,7 @@ test('live sandbox buttons use authenticated app submission and retain values th
   const dialog = page.getByRole('dialog', { name: 'Training registration' });
   const form = dialog.frameLocator('iframe.announcement-sandbox');
   await expect(form.locator('output#ann-email')).toHaveText(person.email);
+  await expect(form.locator('fieldset#ann-field-batch')).toBeVisible();
   await form.getByRole('radio', { name: 'Evening' }).check();
   await form.getByRole('checkbox', { name: 'I can attend' }).check();
   await form.getByRole('button', { name: 'Register now' }).click();

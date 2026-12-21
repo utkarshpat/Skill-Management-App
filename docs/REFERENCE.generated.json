@@ -1,6 +1,6 @@
 {
   "version": "2026-12-18",
-  "revision": "9c4702ee3333ed40",
+  "revision": "91f4a9eabc1b8ddb",
   "basis": "Repository source and migrations; not live introspection",
   "schema": {
     "migrations": [
@@ -150,7 +150,8 @@
       "145_ai_quota_eligible_roster.sql",
       "146_functional_skill_workbooks.sql",
       "147_ai_quota_lock_duration.sql",
-      "148_exact_personal_skill_status.sql"
+      "148_exact_personal_skill_status.sql",
+      "149_effective_quotas_and_matching.sql"
     ],
     "tables": {
       "SchemaMigration": {
@@ -9065,7 +9066,7 @@
       "name": "ReadAccessAuditPage",
       "kind": "PROCEDURE",
       "signature": "@account_id uniqueidentifier,@actor_id uniqueidentifier,@before int=NULL,@person_id uniqueidentifier=NULL,\n @query nvarchar(100)=N'',@page_size int=25,@include_details bit=0",
-      "source": "database/migrations/143_audit_owner_and_read_transactions.sql"
+      "source": "database/migrations/149_effective_quotas_and_matching.sql"
     },
     {
       "name": "SkillEvidence",
@@ -9125,7 +9126,7 @@
       "name": "CertificationRecommendations",
       "kind": "PROCEDURE",
       "signature": "@account_id uniqueidentifier,@actor_id uniqueidentifier,@action varchar(20),@payload nvarchar(max)",
-      "source": "database/migrations/059_certification_send_idempotency.sql"
+      "source": "database/migrations/149_effective_quotas_and_matching.sql"
     },
     {
       "name": "BusinessLegacyDenied",
@@ -9551,7 +9552,7 @@
       "name": "AiTokenBudget",
       "kind": "PROCEDURE",
       "signature": "@account_id uniqueidentifier, @actor_id uniqueidentifier, @reservation_id uniqueidentifier,\n @operation varchar(8), @tokens bigint, @template_limits nvarchar(max),\n @account_limit bigint=NULL",
-      "source": "database/migrations/147_ai_quota_lock_duration.sql"
+      "source": "database/migrations/149_effective_quotas_and_matching.sql"
     },
     {
       "name": "ReadProfileManager",
@@ -9563,7 +9564,7 @@
       "name": "TemplateFeatureAudience",
       "kind": "FUNCTION",
       "signature": "(\n @account uniqueidentifier, @actor uniqueidentifier, @template varchar(24)\n) RETURNS bit",
-      "source": "database/migrations/121_template_feature_access.sql"
+      "source": "database/migrations/149_effective_quotas_and_matching.sql"
     },
     {
       "name": "TemplateFeatureAllowed",

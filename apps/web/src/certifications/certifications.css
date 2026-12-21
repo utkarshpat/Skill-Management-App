@@ -373,7 +373,9 @@
   padding: 4px 8px;
   text-decoration: none;
   cursor: pointer;
-  transition: background-color 0.15s, border-color 0.15s;
+  transition:
+    background-color 0.15s,
+    border-color 0.15s;
   white-space: nowrap;
 }
 .certificate-overlay-btn:hover {
@@ -850,7 +852,9 @@
   padding: 0 8px;
   cursor: pointer;
   border-radius: 4px;
-  transition: color 0.15s ease, background-color 0.15s ease;
+  transition:
+    color 0.15s ease,
+    background-color 0.15s ease;
 }
 .cert-combobox-clear:hover {
   color: var(--ink);
@@ -941,7 +945,9 @@
   background: var(--surface);
   height: 42px;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
 }
 .assigned-review-search-wrap:focus-within {
   border-color: var(--accent-ink);

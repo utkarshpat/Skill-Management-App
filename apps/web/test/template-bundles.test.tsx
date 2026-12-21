@@ -1,6 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { availableBundles, bundleSelected, toggleBundle, type TemplatePermission } from '../src/template-permission-bundles';
+import {
+  availableBundles,
+  bundleSelected,
+  toggleBundle,
+  type TemplatePermission,
+} from '../src/template-permission-bundles';
 
 test('bundle selection retains blocks, expiry, historical grants and unknown permissions', () => {
   const defaults: TemplatePermission[] = [
@@ -17,5 +22,10 @@ test('bundle selection retains blocks, expiry, historical grants and unknown per
   assert.equal(bundleSelected(added, defaults), false);
   assert.deepEqual(toggleBundle(added, defaults, false), existing);
   assert.equal(bundleSelected(defaults, defaults), true);
-  assert.deepEqual(availableBundles([{ code: 'profile.view', label: 'Profile', implemented: true, scopes: ['OWN'] }]), []);
+  assert.deepEqual(
+    availableBundles([
+      { code: 'profile.view', label: 'Profile', implemented: true, scopes: ['OWN'] },
+    ]),
+    [],
+  );
 });

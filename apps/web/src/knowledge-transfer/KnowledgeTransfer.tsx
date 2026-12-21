@@ -350,8 +350,8 @@ export function KnowledgeTransfer() {
               <em>Own the next step.</em>
             </h1>
             <p>
-              The architecture, decisions and workflows behind the SkillEDGE, linked to the
-              code that actually runs.
+              The architecture, decisions and workflows behind the SkillEDGE, linked to the code
+              that actually runs.
             </p>
             <div className="kt-hero-links">
               <button onClick={() => open('architecture-trust-boundaries')}>

@@ -107,11 +107,7 @@ export function localAuditPage(
   };
 }
 // Business events target the assignment, while their snapshots identify the affected people.
-function auditSubjects(event: {
-  action: string;
-  before?: unknown;
-  after?: unknown;
-}): string[] {
+function auditSubjects(event: { action: string; before?: unknown; after?: unknown }): string[] {
   if (!['business.responsibility', 'business.membership'].includes(event.action)) return [];
   return [event.after, event.before].flatMap(value => {
     if (!value || typeof value !== 'object') return [];

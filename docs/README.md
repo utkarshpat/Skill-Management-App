@@ -5,8 +5,8 @@ Updated 20 November 2026. Start with [current company operations](CURRENT_OPERAT
 | Reference                                                                                     | Purpose                                                                                                          |
 | --------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
 | [Current company operations](CURRENT_OPERATIONS.md)                                           | Current evidence, environment, SSO/bulk provisioning, KT enabled, remaining acceptance                           |
-| [SkillEDGE workflow and pilot brief](SKILL_MANAGEMENT_WORKFLOW.md)                           | Employee-to-analytics workflow, responsibilities, demo and proposed pilot measures |
-| [Azure DevOps deployment runbook](AZURE_DEVOPS.md)                                           | Current source deployment and gated pipeline cutover |
+| [SkillEDGE workflow and pilot brief](SKILL_MANAGEMENT_WORKFLOW.md)                            | Employee-to-analytics workflow, responsibilities, demo and proposed pilot measures                               |
+| [Azure DevOps deployment runbook](AZURE_DEVOPS.md)                                            | Current source deployment and gated pipeline cutover                                                             |
 | [Real-user SSO and provisioning](REAL_USER_SSO.md)                                            | Runtime configuration, shared registration, reviewed bulk mapping and binding audits                             |
 | [Real-user cutover](REAL_USER_CUTOVER.md)                                                     | Completed cutover evidence, source/audit retention and historical preparation                                    |
 | [Azure AI Foundry integration](AZURE_AI_FOUNDRY.md)                                           | Responses API, company model deployment, Entra/managed identity, extraction parity and rollout checks            |
