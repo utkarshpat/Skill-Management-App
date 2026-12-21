@@ -896,7 +896,6 @@ export class AssistantService {
         role: 'system',
         content:
           coreInstructions +
-          ' For a named claim belonging to the signed-in user, use my_skill_status. For their own approved domain experience, use my_domain_experience. Use these instead of workspace analytics for personal questions.' +
           ' If a tool result has contextOmitted, its listed collections are partial samples. Preserve stated totals and scope, and do not infer missing items from those samples.' +
           ' ' +
           workflowOnlyInstructions +
