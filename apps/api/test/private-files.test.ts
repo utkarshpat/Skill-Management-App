@@ -136,6 +136,10 @@ test('Blob uploads stage in private Blob blocks without copying temporary chunks
   });
   t.mock.method(BlockBlobClient.prototype, 'commitBlockList', async () => ({}));
   t.mock.method(BlockBlobClient.prototype, 'downloadToBuffer', async () => bytes);
+  t.mock.method(BlockBlobClient.prototype, 'getProperties', async () => ({
+    contentLength: bytes.length,
+    etag: '"staged"',
+  }));
   t.mock.method(storage as any, 'execute', async () => {
     throw Error('Blob staging must not store SQL chunks');
   });
@@ -233,6 +237,10 @@ test('azure-blob save aligns skill extensions with SQL and recovers verified Blo
     return {} as any;
   });
   t.mock.method(BlockBlobClient.prototype, 'downloadToBuffer', async () => blobBytes);
+  t.mock.method(BlockBlobClient.prototype, 'getProperties', async () => ({
+    contentLength: blobBytes.length,
+    etag: '"version"',
+  }));
   let sqlCommits = 0;
   t.mock.method(storage as any, 'execute', async () => {
     sqlCommits++;

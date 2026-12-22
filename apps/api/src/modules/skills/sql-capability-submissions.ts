@@ -15,9 +15,10 @@ import { assembleUpload, type UploadChunk } from './upload-chunks.js';
 import {
   PrivateFileStorage,
   contentDigest,
-  deterministicUploadFileId,
+  uploadReceiptId,
   type StorageOptions,
 } from '../../shared/private-files.js';
+import { downloadExactBlob, existingBlobConflict } from '../../shared/blob-upload.js';
 export class SqlCapabilitySubmissionStore implements CapabilitySubmissionStore {
   private storage?: { connection: string; container: string };
   private managed?: PrivateFileStorage;
@@ -109,11 +110,38 @@ export class SqlCapabilitySubmissionStore implements CapabilitySubmissionStore {
     fileName: string,
     part?: UploadChunk,
   ) {
-    if (this.managed) {
-      const before = await this.stagedFiles(actor, id, cert);
-      if (!before.canUpload) throw new AccessError(403, 'Draft file upload is not assigned.');
-      if (before.revision !== revision)
+    const fileId = part
+      ? uploadReceiptId(
+          [
+            ...(this.managed ? [] : [this.account.toLowerCase()]),
+            'intake',
+            actor,
+            certificationId(id),
+            certificationId(cert),
+            revision,
+          ],
+          part,
+          source,
+          mimeType,
+          fileName,
+        )
+      : randomUUID();
+    const check = async (afterAssembly = false) => {
+      const current = await this.stagedFiles(actor, id, cert);
+      if (
+        part &&
+        part.index === part.count - 1 &&
+        current.items.some((item: any) => item.id === fileId)
+      )
+        return current;
+      if (!current.canUpload)
+        throw new AccessError(afterAssembly ? 409 : 403, 'Draft file upload is not assigned.');
+      if (current.revision !== revision)
         throw new AccessError(409, 'Draft changed. Reload before uploading.');
+    };
+    if (this.managed) {
+      const before = await check();
+      if (before) return before;
       if (part) {
         const full = await this.managed.assemble(
           actor,
@@ -127,21 +155,10 @@ export class SqlCapabilitySubmissionStore implements CapabilitySubmissionStore {
         );
         if (!full) return { pending: true };
         source = full;
-        const current = await this.stagedFiles(actor, id, cert);
-        if (!current.canUpload || current.revision !== revision)
-          throw new AccessError(409, 'Draft changed. Reopen it before uploading.');
+        const current = await check(true);
+        if (current) return current;
       }
-      const prepared = await prepareCertificateFile(source, mimeType, fileName),
-        fileId = part
-          ? deterministicUploadFileId([
-              'intake',
-              actor,
-              certificationId(id),
-              certificationId(cert),
-              revision,
-              part.id,
-            ])
-          : randomUUID();
+      const prepared = await prepareCertificateFile(source, mimeType, fileName);
       try {
         await this.managed.save(
           {
@@ -160,10 +177,8 @@ export class SqlCapabilitySubmissionStore implements CapabilitySubmissionStore {
       return this.stagedFiles(actor, id, cert);
     }
     if (!this.storage) throw new AccessError(503, 'Private file storage unavailable.');
-    const before = await this.stagedFiles(actor, id, cert);
-    if (!before.canUpload) throw new AccessError(403, 'Draft file upload is not assigned.');
-    if (before.revision !== revision)
-      throw new AccessError(409, 'Draft changed. Reload before uploading.');
+    const before = await check();
+    if (before) return before;
     if (part) {
       const container = BlobServiceClient.fromConnectionString(
         this.storage.connection,
@@ -182,22 +197,10 @@ export class SqlCapabilitySubmissionStore implements CapabilitySubmissionStore {
       );
       if (!assembled) return { pending: true };
       source = assembled;
-      const current = await this.stagedFiles(actor, id, cert);
-      if (!current.canUpload || current.revision !== revision)
-        throw new AccessError(409, 'Draft changed. Reopen it before uploading.');
+      const current = await check(true);
+      if (current) return current;
     }
-    const file = await prepareCertificateFile(source, mimeType, fileName),
-      fileId = part
-        ? deterministicUploadFileId([
-            this.account.toLowerCase(),
-            'intake',
-            actor,
-            certificationId(id),
-            certificationId(cert),
-            revision,
-            part.id,
-          ])
-        : randomUUID();
+    const file = await prepareCertificateFile(source, mimeType, fileName);
     const blobName =
       `${this.account}/certifications/${certificationId(cert)}/${fileId}`.toLowerCase();
     const container = BlobServiceClient.fromConnectionString(
@@ -212,18 +215,8 @@ export class SqlCapabilitySubmissionStore implements CapabilitySubmissionStore {
         blobHTTPHeaders: { blobContentType: file.mimeType },
       });
     } catch (error) {
-      const failure = error as {
-        code?: string;
-        statusCode?: number;
-        details?: { errorCode?: string };
-      };
-      if (
-        failure.code !== 'BlobAlreadyExists' &&
-        failure.details?.errorCode !== 'BlobAlreadyExists' &&
-        failure.statusCode !== 409
-      )
-        throw error;
-      const existing = await blob.downloadToBuffer(0, file.data.length + 1);
+      if (!existingBlobConflict(error)) throw error;
+      const existing = await downloadExactBlob(blob, file.data.length);
       if (
         existing.length !== file.data.length ||
         !contentDigest(existing).equals(contentDigest(file.data))
@@ -231,16 +224,23 @@ export class SqlCapabilitySubmissionStore implements CapabilitySubmissionStore {
         throw new AccessError(409, 'Draft changed. Reopen it before retrying the file.');
     }
     // Retain an unconfirmed object rather than deleting a possibly committed file.
-    return this.intakeFiles(actor, id, cert, 'ADD', {
-      id: fileId,
-      blobName,
-      revision,
-      bytes: file.data.length,
-      mimeType: file.mimeType,
-      fileName: file.fileName,
-      width: file.width,
-      height: file.height,
-    });
+    try {
+      return await this.intakeFiles(actor, id, cert, 'ADD', {
+        id: fileId,
+        blobName,
+        revision,
+        bytes: file.data.length,
+        mimeType: file.mimeType,
+        fileName: file.fileName,
+        width: file.width,
+        height: file.height,
+      });
+    } catch (error) {
+      const current = await this.stagedFiles(actor, id, cert).catch(() => undefined);
+      if (current?.items.some((item: any) => item.id === fileId && item.blobName === blobName))
+        return current;
+      throw error;
+    }
   }
   async stagedFile(actor: string, id: string, cert: string, fileId: string) {
     if (!this.storage && !this.managed)

@@ -152,6 +152,40 @@ test('managed intake upload rechecks draft revision and recovers an ambiguous co
     assert.deepEqual(writes[0][0], { actor, context: 'intake', record: cert, submission: id });
     assert.equal(writes[0][1].revision, 2);
     assert.equal(writes[0][1].data.toString(), source.toString());
+    const part = { id: fileId, index: 0, count: 1, bytes: source.length };
+    reply({ canUpload: true, revision: 2 });
+    reply({ canUpload: true, revision: 2 });
+    reply({ revision: 3, items: [] });
+    await store.stage(actor, id, cert, 2, source, 'text/plain', 'credential.txt', part);
+    const receipt = writes.at(-1)![1].id;
+    const committed = { revision: 3, items: [{ ...item, id: receipt }] };
+    reply(committed);
+    const retried = await store.stage(
+      actor,
+      id,
+      cert,
+      2,
+      source,
+      'text/plain',
+      'credential.txt',
+      part,
+    );
+    assert.equal(retried.items[0].id, receipt);
+    assert.equal(writes.length, 2);
+    reply(committed);
+    await assert.rejects(
+      store.stage(
+        actor,
+        id,
+        cert,
+        2,
+        Buffer.from('different'),
+        'text/plain',
+        'credential.txt',
+        part,
+      ),
+      { status: 403 },
+    );
     const ambiguous = new Error('lost acknowledgement');
     save.mock.mockImplementation(async (_access, file) => {
       reply({ revision: 3, items: [{ ...item, id: file.id }] });

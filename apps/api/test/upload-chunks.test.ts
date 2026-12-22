@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import type { ContainerClient } from '@azure/storage-blob';
+import { AnonymousCredential, BlobClient, type ContainerClient } from '@azure/storage-blob';
+import { Readable } from 'node:stream';
+import { createServer } from 'node:http';
+import { downloadExactBlob } from '../src/shared/blob-upload.js';
 import {
   assembleUpload,
   uploadChunk,
@@ -39,6 +42,10 @@ test('private upload parts assemble exact bytes, isolate actors and reject incom
         commitBlockList: async (ids: string[]) => {
           if (ids.some(id => !blocks.has(id))) throw Error();
         },
+        getProperties: async () => ({
+          contentLength: [...blocks.values()].reduce((n, b) => n + b.length, 0),
+          etag: '"completed"',
+        }),
         downloadToBuffer: async () => Buffer.concat([...blocks.entries()].sort().map(([, b]) => b)),
       };
     },
@@ -161,6 +168,7 @@ test('private upload parts assemble exact bytes, isolate actors and reject incom
       commitBlockList: async () => {
         throw Error('InvalidBlockList');
       },
+      getProperties: async () => ({ contentLength: committedBlob?.length, etag: '"completed"' }),
       downloadToBuffer: async () => {
         if (!committedBlob) throw Error('BlobNotFound');
         return committedBlob;
@@ -211,4 +219,74 @@ test('private upload parts assemble exact bytes, isolate actors and reject incom
     { status: 400 },
   );
   committedBlob = undefined;
+});
+
+test('exact-size read uses the real Azure SDK buffer implementation and pins the ETag', async () => {
+  const payload = Buffer.from('valid attachment');
+  let requested = 0;
+  const blob = {
+    getProperties: async () => ({ contentLength: payload.length, etag: '"version"' }),
+    downloadToBuffer: BlobClient.prototype.downloadToBuffer,
+    download: async (
+      _offset: number,
+      count: number,
+      options: { conditions: { ifMatch: string } },
+    ) => {
+      requested = count;
+      assert.equal(options.conditions.ifMatch, '"version"');
+      return { readableStreamBody: Readable.from([payload]) };
+    },
+  } as unknown as BlobClient;
+  assert.deepEqual(await downloadExactBlob(blob, payload.length), payload);
+  assert.equal(requested, payload.length);
+  await assert.rejects(downloadExactBlob(blob, payload.length - 1), { status: 409 });
+  await assert.rejects(
+    blob.downloadToBuffer(0, payload.length + 1, { conditions: { ifMatch: '"version"' } }),
+    /Stream drains before getting enough data/,
+  );
+});
+
+test('Azure SDK sends an exact conditional byte-range request over HTTP', async () => {
+  const payload = Buffer.from('actual SDK transport test');
+  const requests: { method?: string; range?: string | string[]; match?: string | string[] }[] = [];
+  const server = createServer((req, res) => {
+    requests.push({
+      method: req.method,
+      range: req.headers['x-ms-range'] ?? req.headers.range,
+      match: req.headers['if-match'],
+    });
+    res.setHeader('ETag', '"committed"');
+    res.setHeader('Content-Length', payload.length);
+    res.setHeader('Content-Type', 'application/octet-stream');
+    res.setHeader('Last-Modified', new Date(0).toUTCString());
+    res.setHeader('x-ms-blob-type', 'BlockBlob');
+    if (req.method === 'HEAD') {
+      res.end();
+      return;
+    }
+    res.statusCode = 206;
+    res.setHeader('Content-Range', 'bytes 0-' + (payload.length - 1) + '/' + payload.length);
+    res.end(payload);
+  });
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const address = server.address();
+    assert.ok(address && typeof address !== 'string');
+    const blob = new BlobClient(
+      'http://127.0.0.1:' + address.port + '/account/private/file',
+      new AnonymousCredential(),
+    );
+    assert.deepEqual(await downloadExactBlob(blob, payload.length), payload);
+    assert.deepEqual(
+      requests.map(request => request.method),
+      ['HEAD', 'GET'],
+    );
+    assert.equal(requests[1].range, 'bytes=0-' + (payload.length - 1));
+    assert.equal(requests[1].match, '"committed"');
+  } finally {
+    server.closeAllConnections();
+    await new Promise<void>((resolve, reject) =>
+      server.close(error => (error ? reject(error) : resolve())),
+    );
+  }
 });

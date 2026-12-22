@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { ContainerClient } from '@azure/storage-blob';
+import type { BlobClient, ContainerClient } from '@azure/storage-blob';
 import { AccessError } from './errors.js';
 import { ensurePrivateBlobContainer } from './blob-container-access.js';
 const uploadChunkBytes = 3 * 1024 * 1024;
@@ -8,6 +8,26 @@ interface BlobUploadPart {
   index: number;
   count: number;
   bytes: number;
+}
+export async function downloadExactBlob(blob: BlobClient, bytes: number) {
+  const properties = await blob.getProperties();
+  if (properties.contentLength !== bytes || !properties.etag)
+    throw new AccessError(409, 'Stored file size changed.');
+  const result = await blob.downloadToBuffer(0, bytes, {
+    conditions: { ifMatch: properties.etag },
+  });
+  if (result.length !== bytes) throw new AccessError(409, 'Stored file size changed.');
+  return result;
+}
+
+export function existingBlobConflict(error: unknown) {
+  const failure = error as { code?: string; statusCode?: number; details?: { errorCode?: string } };
+  return (
+    failure?.code === 'BlobAlreadyExists' ||
+    failure?.details?.errorCode === 'BlobAlreadyExists' ||
+    failure?.statusCode === 409 ||
+    failure?.statusCode === 412
+  );
 }
 /** Caller rechecks ownership, editable state and revision before every part and final commit. */
 export async function assembleBlobUpload(
@@ -44,6 +64,7 @@ export async function assembleBlobUpload(
     await blob.commitBlockList(
       Array.from({ length: part.count }, (_, i) => blockId(i)),
       {
+        conditions: { ifNoneMatch: '*' },
         blobHTTPHeaders: {
           blobContentType: 'application/octet-stream',
           blobCacheControl: 'private, no-store',
@@ -51,7 +72,7 @@ export async function assembleBlobUpload(
       },
     );
   } catch {
-    const recovered = await blob.downloadToBuffer(0, part.bytes + 1).catch(() => undefined);
+    const recovered = await downloadExactBlob(blob, part.bytes).catch(() => undefined);
     if (
       recovered?.length === part.bytes &&
       recovered.subarray(part.index * uploadChunkBytes).equals(data)
@@ -62,9 +83,9 @@ export async function assembleBlobUpload(
       'The complete upload was not confirmed. Start the file upload again.',
     );
   }
-  const complete = await blob.downloadToBuffer(0, part.bytes + 1);
-  if (complete.length !== part.bytes)
-    throw new AccessError(503, 'The complete upload is unavailable.');
+  const complete = await downloadExactBlob(blob, part.bytes);
+  if (!complete.subarray(part.index * uploadChunkBytes).equals(data))
+    throw new AccessError(409, 'The complete upload changed.');
   // Private staging objects are retained: cleanup remains dry-run only.
   return complete;
 }

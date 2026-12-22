@@ -8,10 +8,11 @@ import { assembleUpload, type UploadChunk } from './upload-chunks.js';
 import {
   PrivateFileStorage,
   contentDigest,
-  deterministicUploadFileId,
+  uploadReceiptId,
   privateStorageConfig,
   type PrivateStorageConfig,
 } from '../../shared/private-files.js';
+import { downloadExactBlob, existingBlobConflict } from '../../shared/blob-upload.js';
 interface EvidenceItem {
   id: string;
   blobName: string;
@@ -237,6 +238,17 @@ export class SqlBlobEvidenceStore implements EvidenceStore {
   read(actor: string, claim: string) {
     return this.run(actor, claim);
   }
+  protected async checkUpload(actor: string, claim: string, revision: number, receipt?: string) {
+    try {
+      await this.run(actor, claim, 'CHECK', revision);
+    } catch (error) {
+      if (receipt && error instanceof AccessError && error.status === 409) {
+        const current = await this.read(actor, claim);
+        if (current.items.some(item => item.id === receipt)) return current;
+      }
+      throw error;
+    }
+  }
   async uploadPart(
     actor: string,
     claim: string,
@@ -245,7 +257,20 @@ export class SqlBlobEvidenceStore implements EvidenceStore {
     file: { mimeType: string; fileName: string },
     part: UploadChunk,
   ) {
-    await this.run(actor, claim, 'CHECK', revision);
+    const receipt = uploadReceiptId(
+      [this.account.toLowerCase(), this.kind, actor, claim, revision],
+      part,
+      data,
+      file.mimeType,
+      file.fileName,
+    );
+    const recovered = await this.checkUpload(
+      actor,
+      claim,
+      revision,
+      part.index === part.count - 1 ? receipt : undefined,
+    );
+    if (recovered) return recovered;
     const allowed =
       this.kind === 'skill'
         ? ['image/jpeg', 'image/png', 'image/webp', 'application/pdf']
@@ -264,21 +289,7 @@ export class SqlBlobEvidenceStore implements EvidenceStore {
       (this.kind === 'skill' ? 10 : 5) * 1024 * 1024,
     );
     if (!source) return { pending: true as const };
-    return this.upload(
-      actor,
-      claim,
-      revision,
-      source,
-      file,
-      deterministicUploadFileId([
-        this.account.toLowerCase(),
-        this.kind,
-        actor,
-        claim,
-        revision,
-        part.id,
-      ]),
-    );
+    return this.upload(actor, claim, revision, source, file, receipt);
   }
   async upload(
     actor: string,
@@ -288,7 +299,8 @@ export class SqlBlobEvidenceStore implements EvidenceStore {
     file?: { mimeType: string; fileName: string },
     uploadId?: string,
   ) {
-    await this.run(actor, claim, 'CHECK', revision);
+    const recovered = await this.checkUpload(actor, claim, revision, uploadId);
+    if (recovered) return recovered;
     const attachment = await prepareEvidenceAttachment(this.kind, data, file);
     const id = uploadId ?? crypto.randomUUID(),
       extension =
@@ -311,18 +323,8 @@ export class SqlBlobEvidenceStore implements EvidenceStore {
         conditions: { ifNoneMatch: '*' },
       });
     } catch (error) {
-      const failure = error as {
-        code?: string;
-        statusCode?: number;
-        details?: { errorCode?: string };
-      };
-      if (
-        failure.code !== 'BlobAlreadyExists' &&
-        failure.details?.errorCode !== 'BlobAlreadyExists' &&
-        failure.statusCode !== 409
-      )
-        throw error;
-      const existing = await blob.downloadToBuffer(0, attachment.data.length + 1);
+      if (!existingBlobConflict(error)) throw error;
+      const existing = await downloadExactBlob(blob, attachment.data.length);
       if (
         existing.length !== attachment.data.length ||
         !contentDigest(existing).equals(contentDigest(attachment.data))
@@ -340,14 +342,11 @@ export class SqlBlobEvidenceStore implements EvidenceStore {
         fileName: attachment.fileName,
       });
     } catch (e) {
-      // SQL rejection is definite; a transport failure may arrive after commit.
-      if (e instanceof AccessError && [400, 403, 404, 409].includes(e.status)) {
+      const current = await this.read(actor, claim).catch(() => undefined);
+      if (current?.items.some(item => item.id === id && item.blobName === blobName)) return current;
+      // A deterministic key may be shared with a concurrent successful request.
+      if (!uploadId && e instanceof AccessError && [400, 403, 404, 409].includes(e.status)) {
         await blob.deleteIfExists().catch(() => undefined);
-      } else {
-        const current = await this.read(actor, claim).catch(() => undefined);
-        if (current?.items.some(item => item.id === id && item.blobName === blobName))
-          return current;
-        // Retain the private object when the outcome cannot be established.
       }
       throw e;
     }
@@ -389,7 +388,8 @@ export class ManagedEvidenceStore extends SqlBlobEvidenceStore {
     file?: { mimeType: string; fileName: string },
     uploadId?: string,
   ) {
-    await this.run(actor, claim, 'CHECK', revision);
+    const recovered = await this.checkUpload(actor, claim, revision, uploadId);
+    if (recovered) return recovered;
     const prepared = await prepareEvidenceAttachment(this.fileKind, data, file);
     const id = uploadId ?? crypto.randomUUID();
     try {
@@ -412,7 +412,20 @@ export class ManagedEvidenceStore extends SqlBlobEvidenceStore {
     file: { mimeType: string; fileName: string },
     part: UploadChunk,
   ) {
-    await this.run(actor, claim, 'CHECK', revision);
+    const receipt = uploadReceiptId(
+      [this.fileKind, actor, claim, revision],
+      part,
+      data,
+      file.mimeType,
+      file.fileName,
+    );
+    const recovered = await this.checkUpload(
+      actor,
+      claim,
+      revision,
+      part.index === part.count - 1 ? receipt : undefined,
+    );
+    if (recovered) return recovered;
     const complete = await this.files.assemble(
       actor,
       `${this.fileKind}/${claim}`,
@@ -424,14 +437,7 @@ export class ManagedEvidenceStore extends SqlBlobEvidenceStore {
       (this.fileKind === 'skill' ? 10 : 5) * 1024 * 1024,
     );
     if (!complete) return { pending: true as const };
-    return this.upload(
-      actor,
-      claim,
-      revision,
-      complete,
-      file,
-      deterministicUploadFileId([this.fileKind, actor, claim, revision, part.id]),
-    );
+    return this.upload(actor, claim, revision, complete, file, receipt);
   }
   override async image(actor: string, claim: string, id: string) {
     const before = await this.read(actor, claim),

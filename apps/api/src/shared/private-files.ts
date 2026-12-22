@@ -3,7 +3,7 @@ import sql from 'mssql';
 import { BlobServiceClient, type ContainerClient } from '@azure/storage-blob';
 import { withRuntimeDatabase } from './database.js';
 import { AccessError } from './errors.js';
-import { assembleBlobUpload } from './blob-upload.js';
+import { assembleBlobUpload, downloadExactBlob, existingBlobConflict } from './blob-upload.js';
 import { ensurePrivateBlobContainer } from './blob-container-access.js';
 
 export interface PrivateStorageConfig {
@@ -68,6 +68,24 @@ export function deterministicUploadFileId(parts: readonly (string | number)[]) {
   bytes[8] = (bytes[8] & 0x3f) | 0x80;
   const hex = bytes.toString('hex');
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
+}
+export function uploadReceiptId(
+  binding: readonly (string | number)[],
+  part: { id: string; index: number; count: number; bytes: number },
+  data: Buffer,
+  mime: string,
+  name: string,
+) {
+  return deterministicUploadFileId([
+    ...binding,
+    part.id,
+    part.index,
+    part.count,
+    part.bytes,
+    mime,
+    name,
+    contentDigest(data).toString('hex'),
+  ]);
 }
 const privateFileExtensions: Record<string, string> = {
   'image/webp': 'webp',
@@ -142,18 +160,8 @@ export class PrivateFileStorage {
           },
         });
       } catch (error) {
-        const failure = error as {
-          code?: string;
-          statusCode?: number;
-          details?: { errorCode?: string };
-        };
-        if (
-          failure.code !== 'BlobAlreadyExists' &&
-          failure.details?.errorCode !== 'BlobAlreadyExists' &&
-          failure.statusCode !== 409
-        )
-          throw error;
-        const existing = await blob.downloadToBuffer(0, file.data.length + 1);
+        if (!existingBlobConflict(error)) throw error;
+        const existing = await downloadExactBlob(blob, file.data.length);
         if (
           existing.length !== file.data.length ||
           !contentDigest(existing).equals(contentDigest(file.data))

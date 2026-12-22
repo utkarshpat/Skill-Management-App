@@ -270,7 +270,13 @@ test('certificate documents reject signature-only, truncated and unrelated ZIP f
     );
 });
 
-for (const outcome of ['committed', 'unknown', 'rejected'] as const)
+for (const outcome of [
+  'committed',
+  'unknown',
+  'rejected',
+  'concurrent',
+  'concurrent-unconfirmed',
+] as const)
   test(`Upload ${outcome} outcome never deletes a possibly committed attachment`, async t => {
     const evidence = new SqlBlobEvidenceStore(
       'account',
@@ -298,20 +304,28 @@ for (const outcome of ['committed', 'unknown', 'rejected'] as const)
       ) => {
         if (action === 'CHECK') return { revision: 4, canUpload: true, items: [] };
         if (action === 'ADD') {
-          saved = attachment;
-          throw outcome === 'rejected'
+          if (outcome !== 'rejected' && outcome !== 'concurrent-unconfirmed') saved = attachment;
+          throw outcome === 'rejected' || outcome.startsWith('concurrent')
             ? new AccessError(409, 'Changed')
             : new Error('Connection lost after SQL execution');
         }
         if (outcome === 'unknown') throw new Error('Database unavailable');
-        return { revision: 5, canUpload: true, items: [saved] };
+        return { revision: 5, canUpload: true, items: saved ? [saved] : [] };
       },
     );
-    const uploading = evidence.upload('actor', 'claim', 4, Buffer.from('Certificate facts'), {
-      mimeType: 'text/plain',
-      fileName: 'certificate.txt',
-    });
-    if (outcome === 'committed') assert.equal((await uploading).revision, 5);
+    const uploading = evidence.upload(
+      'actor',
+      'claim',
+      4,
+      Buffer.from('Certificate facts'),
+      {
+        mimeType: 'text/plain',
+        fileName: 'certificate.txt',
+      },
+      outcome.startsWith('concurrent') ? '11111111-1111-4111-8111-111111111111' : undefined,
+    );
+    if (outcome === 'committed' || outcome === 'concurrent')
+      assert.equal((await uploading).revision, 5);
     else await assert.rejects(uploading);
     assert.equal(deleted, outcome === 'rejected' ? 1 : 0);
   });
