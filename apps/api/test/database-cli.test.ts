@@ -94,7 +94,7 @@ test('database operator checks are read-only; migrations select reviewed files, 
     await run('check');
     assert.equal(roleRead, true);
     assert.ok(logs.some(s => s.includes('1, 87')));
-    missing = new Set([86, 87, 148, 149, 150, 151]);
+    missing = new Set([86, 87, 148, 149, 150, 151, 152]);
     await run('migrate');
     assert.equal(process.exitCode, 0);
     assert.ok(commits > 80);
@@ -106,10 +106,14 @@ test('database operator checks are read-only; migrations select reviewed files, 
     assert.ok(batches.some(s => s.includes('CREATE OR ALTER PROCEDURE dbo.AiTokenBudget')));
     assert.ok(batches.some(s => s.includes('COALESCE(NULLIF(assigned.token_limit,0),@employee)')));
     assert.ok(batches.some(s => s.includes('#demandCertHits')));
-    assert.deepEqual(recorded, [86, 87, 148, 149, 150, 151]);
+    assert.deepEqual(recorded, [86, 87, 148, 149, 150, 151, 152]);
     assert.ok(logs.some(s => s.includes('Migration 148 applied.')));
     assert.ok(logs.some(s => s.includes('Migration 149 applied.')));
     assert.ok(logs.some(s => s.includes('Migration 150 applied.')));
+    assert.ok(
+      batches.some(s => s.includes('CREATE OR ALTER PROCEDURE dbo.DeleteUnlinkedPersonalDraft')),
+    );
+    assert.ok(logs.some(s => s.includes('Migration 152 applied.')));
     const before = commits;
     missing = new Set([2]);
     rejectBatch = true;
@@ -125,6 +129,27 @@ test('database operator checks are read-only; migrations select reviewed files, 
     process.exitCode = previousExit;
     for (const key of Object.keys(process.env)) if (!(key in env)) delete process.env[key];
     Object.assign(process.env, env);
+  }
+});
+
+test('release migrations have unique versions and matching CLI and package registrations', async () => {
+  const { readFile, readdir } = await import('node:fs/promises');
+  const root = new URL('../../../', import.meta.url);
+  const [files, runner, packager] = await Promise.all([
+    readdir(new URL('database/migrations/', root)),
+    readFile(new URL('apps/api/src/database-cli.ts', root), 'utf8'),
+    readFile(new URL('scripts/package-migrations.mjs', root), 'utf8'),
+  ]);
+  const release = files
+    .filter(name => /^\d+_.*\.sql$/.test(name) && parseInt(name, 10) >= 88)
+    .sort();
+  const expected = release.map(name => [parseInt(name, 10), name]);
+  assert.equal(new Set(expected.map(([version]) => version)).size, release.length);
+  for (const source of [runner, packager]) {
+    const entries = Array.from(source.matchAll(/\[\s*(\d+),\s*'([^']+\.sql)'/g))
+      .filter(match => Number(match[1]) >= 88)
+      .map(match => [Number(match[1]), match[2]]);
+    assert.deepEqual(entries, expected);
   }
 });
 

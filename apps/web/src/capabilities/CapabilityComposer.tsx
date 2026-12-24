@@ -170,7 +170,14 @@ function existingCertificate(record: CertificationRecord): SelectedCertificate {
 function unlinkCertificateSkill(certificate: SelectedCertificate, skillId: string) {
   if (!certificate.skillIds.includes(skillId)) return [certificate];
   const skillIds = certificate.skillIds.filter(id => id !== skillId);
-  return certificate.reuse && !skillIds.length ? [] : [{ ...certificate, skillIds }];
+  if (certificate.reuse && !skillIds.length) return [];
+  return [
+    {
+      ...certificate,
+      skillIds,
+      automaticSkillIds: certificate.automaticSkillIds?.filter(id => id !== skillId),
+    },
+  ];
 }
 
 function skillDetailsError(skill: SelectedSkill) {
@@ -188,7 +195,7 @@ function skillDetailsError(skill: SelectedSkill) {
 
 function catalogueAutofillMessage(match: CertificateAutofillMatch) {
   return match.status === 'matched'
-    ? `Catalogue credential selected (${match.confidence}% match). Check the extracted dates and details.`
+    ? 'Check the extracted dates and details before submission.'
     : catalogueMessages[match.status];
 }
 async function json<T>(path: string, body?: object, signal?: AbortSignal) {
@@ -454,13 +461,13 @@ export function CapabilityComposer({
   const patchCertificate = (certId: string, patch: Partial<SelectedCertificate>) => {
     dirty.current = true;
     const current = certs.find(c => c.id === certId);
-    if (
-      'file' in patch ||
-      (patch.fields &&
-        (patch.fields.certificationName !== current?.fields.certificationName ||
-          patch.fields.provider !== current?.fields.provider ||
-          patch.fields.category !== current?.fields.category))
-    ) {
+    const identityChanged =
+      patch.fields &&
+      current &&
+      (patch.fields.certificationName !== current.fields.certificationName ||
+        patch.fields.provider !== current.fields.provider ||
+        patch.fields.category !== current.fields.category);
+    if ('file' in patch || identityChanged) {
       setSuggestions(previous =>
         previous.filter(suggestion => suggestion.certificateId !== certId),
       );
@@ -470,7 +477,25 @@ export function CapabilityComposer({
         return next;
       });
     }
-    setCerts(old => old.map(c => (c.id === certId ? { ...c, ...patch } : c)));
+    setCerts(old =>
+      old.map(c => {
+        if (c.id !== certId) return c;
+        const next = { ...c, ...patch };
+        if (
+          identityChanged &&
+          (c.automaticSkillIds?.length ||
+            activeSuggestions.some(s => s.certificateId === certId) ||
+            definitions.some(
+              d => d.name === c.fields.certificationName && d.provider === c.fields.provider,
+            ))
+        ) {
+          next.identityReplaced = true;
+          next.skillIds = c.skillIds.filter(id => !c.automaticSkillIds?.includes(id));
+          next.automaticSkillIds = [];
+        }
+        return next;
+      }),
+    );
   };
   const replaceCertificates = (next: SelectedCertificate[]) => {
     dirty.current = true;
@@ -586,12 +611,18 @@ export function CapabilityComposer({
     );
     if (!suggestedBy.size) {
       const uploaded = certs.filter(c => !c.reuse && (c.file || c.uploaded));
-      if (uploaded.length === 1) suggestedBy.add(uploaded[0].id);
+      if (uploaded.length === 1 && !uploaded[0].identityReplaced) suggestedBy.add(uploaded[0].id);
     }
     if (suggestedBy.size)
       setCerts(old =>
         old.map(c =>
-          suggestedBy.has(c.id) ? { ...c, skillIds: [...new Set([...c.skillIds, choice.id])] } : c,
+          suggestedBy.has(c.id) && !c.skillIds.includes(choice.id)
+            ? {
+                ...c,
+                skillIds: [...c.skillIds, choice.id],
+                automaticSkillIds: [...(c.automaticSkillIds ?? []), choice.id],
+              }
+            : c,
         ),
       );
   }
@@ -1381,17 +1412,6 @@ export function CapabilityComposer({
                   },
                 });
                 setManualIdentity(old => ({ ...old, [c.id]: false }));
-                setSuggestions(previous =>
-                  mergeCertificateSuggestions(
-                    previous,
-                    c.id,
-                    (definition.relatedSkills ?? []).map(skill => ({
-                      skill,
-                      reason:
-                        'Catalogue mapping — confirm this skill is supported by your certificate.',
-                    })),
-                  ),
-                );
               }}
             />
           </fieldset>
@@ -1737,13 +1757,6 @@ export function CapabilityComposer({
                             {!aiAvailable && !availabilityLoading && !c.reuse && (
                               <p className="cap-help">
                                 AI unavailable. You can fill the details yourself.
-                              </p>
-                            )}
-                            {activeSuggestions.some(
-                              suggestion => suggestion.certificateId === c.id,
-                            ) && (
-                              <p className="cap-upload-result" role="status">
-                                Details and skill suggestions ready.
                               </p>
                             )}
                             {catalogueAutofill[c.id] && (

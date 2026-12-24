@@ -75,6 +75,9 @@ export interface SelectedCertificate {
   reuse: boolean;
   fields: CertificationFields;
   skillIds: string[];
+  // Composer-only provenance. Saved and manually checked links are explicit.
+  automaticSkillIds?: string[];
+  identityReplaced?: boolean;
   file?: File;
   uploaded: boolean;
   renewedFromId?: string;

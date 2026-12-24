@@ -1,6 +1,6 @@
 {
   "version": "2026-12-18",
-  "revision": "e56f79079d641d1f",
+  "revision": "3e3995dcf3cc2fcc",
   "basis": "Repository source and migrations; not live introspection",
   "schema": {
     "migrations": [
@@ -153,7 +153,8 @@
       "148_exact_personal_skill_status.sql",
       "149_effective_quotas_and_matching.sql",
       "150_non_baseline_quotas_and_demand_matching.sql",
-      "151_private_file_manifests.sql"
+      "151_private_file_manifests.sql",
+      "152_delete_unlinked_personal_drafts.sql"
     ],
     "tables": {
       "SchemaMigration": {
@@ -9681,6 +9682,12 @@
       "kind": "PROCEDURE",
       "signature": "@account_id uniqueidentifier,@actor_id uniqueidentifier,@name nvarchar(100),@page int=1",
       "source": "database/migrations/148_exact_personal_skill_status.sql"
+    },
+    {
+      "name": "DeleteUnlinkedPersonalDraft",
+      "kind": "PROCEDURE",
+      "signature": "@account_id uniqueidentifier,\n @actor_id uniqueidentifier,\n @kind varchar(20),\n @id uniqueidentifier,\n @expected_revision int",
+      "source": "database/migrations/152_delete_unlinked_personal_drafts.sql"
     }
   ],
   "groups": {

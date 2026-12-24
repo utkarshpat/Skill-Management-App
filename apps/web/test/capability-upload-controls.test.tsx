@@ -233,7 +233,8 @@ test('AI autofill selects the approved credential and certificate upload precede
   assert.equal(calls[0].url, root + '/autofill');
   assert.equal(calls[0].headers.get('X-File-Name'), 'azure-certificate.txt');
   assert.equal(saved, 0);
-  assert.match(base().textContent!, /Catalogue credential selected \(96% match\)/);
+  assert.match(base().textContent!, /Check the extracted dates and details before submission/);
+  assert.doesNotMatch(base().textContent!, /Details and skill suggestions ready/);
   assert.equal(
     base().querySelector<HTMLInputElement>('input[role="combobox"]')?.value,
     'Azure Fundamentals',
@@ -328,6 +329,36 @@ test('selected catalogue certificate shows a summary card under the dropzone wit
     'Azure Fundamentals',
   );
   await fill('Issuer', 'Another issuer', base());
+});
+
+test('switching an uploaded catalogue credential to another issuer drops suggestions and implicit links', async () => {
+  await mount({
+    entry: 'certificate',
+    initialSkill: undefined,
+    initialSkillDraft: undefined,
+    initialEvidenceFile: new File(['Certificate details'], 'azure.txt', { type: 'text/plain' }),
+  });
+  await click('Autofill with AI', base());
+  await fill('Choose an approved credential definition', 'Azure', base());
+  await fill('Choose an approved credential definition', 'Azure Fundamentals', base());
+  const manual = [...base().querySelectorAll<HTMLElement>('[role="option"]')].find(option =>
+    option.textContent?.includes('Enter an unlisted certificate'),
+  );
+  assert.ok(manual);
+  await act(async () => manual.click());
+  await fill('Issuer', 'Other issuer', base());
+  await fill('Category', 'Cloud', base());
+  await click('Continue', base());
+  await debounce();
+  assert.equal(base().querySelector('.cap-ai-suggested-skill'), null);
+  await click(choice.name, base().querySelector('.cap-skill-results')!);
+  const link = skill().querySelector<HTMLInputElement>(
+    '.cap-skill-certificates input[type="checkbox"]',
+  );
+  assert.ok(link);
+  assert.equal(link.checked, false);
+  await act(async () => link.click());
+  assert.equal(link.checked, true);
 });
 
 test('adding an already-submitted skill is blocked without saving another review', async () => {
