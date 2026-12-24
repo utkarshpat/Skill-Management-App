@@ -90,11 +90,12 @@ test('employee can safely retry a dated domain experience submission', async ({ 
   await composer.getByRole('button', { name: 'Domain', exact: true }).click();
   await expect(dialog.getByLabel('Work domain')).toHaveValue(domainId);
   await expect(dialog.getByLabel('Start date')).toHaveValue('2021-01-01');
-  await dialog.getByRole('button', { name: 'Submit to N+1' }).click();
+  const submit = composer.getByRole('button', { name: 'Submit to N+1' });
+  await submit.click();
   await expect(dialog.getByText('The save response was interrupted.', { exact: true })).toHaveCount(
     1,
   );
-  await dialog.getByRole('button', { name: 'Submit to N+1' }).click();
+  await submit.click();
   await expect(dialog).toBeHidden();
   await expect(composer).toBeHidden();
   await page.goto('/profile');
