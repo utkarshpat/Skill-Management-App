@@ -187,7 +187,7 @@ function skillDetailsError(skill: SelectedSkill) {
 
 function catalogueAutofillMessage(match: CertificateAutofillMatch) {
   return match.status === 'matched'
-    ? `Catalogue credential selected (${match.confidence}% match). Check the extracted dates and details.`
+    ? 'Check the extracted dates and details before submission.'
     : catalogueMessages[match.status];
 }
 async function json<T>(path: string, body?: object, signal?: AbortSignal) {
@@ -1724,13 +1724,6 @@ export function CapabilityComposer({
                             {!aiAvailable && !availabilityLoading && !c.reuse && (
                               <p className="cap-help">
                                 AI unavailable. You can fill the details yourself.
-                              </p>
-                            )}
-                            {activeSuggestions.some(
-                              suggestion => suggestion.certificateId === c.id,
-                            ) && (
-                              <p className="cap-upload-result" role="status">
-                                Details and skill suggestions ready.
                               </p>
                             )}
                             {catalogueAutofill[c.id] && (

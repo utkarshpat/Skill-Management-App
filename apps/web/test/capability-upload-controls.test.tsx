@@ -233,7 +233,8 @@ test('AI autofill selects the approved credential and certificate upload precede
   assert.equal(calls[0].url, root + '/autofill');
   assert.equal(calls[0].headers.get('X-File-Name'), 'azure-certificate.txt');
   assert.equal(saved, 0);
-  assert.match(base().textContent!, /Catalogue credential selected \(96% match\)/);
+  assert.match(base().textContent!, /Check the extracted dates and details before submission/);
+  assert.doesNotMatch(base().textContent!, /Details and skill suggestions ready/);
   assert.equal(
     base().querySelector<HTMLInputElement>('input[role="combobox"]')?.value,
     'Azure Fundamentals',
