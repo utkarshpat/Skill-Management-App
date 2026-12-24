@@ -80,7 +80,7 @@ function CredentialDefinitionPicker({
   definitions: CredentialDefinition[];
   selected?: CredentialDefinition;
   onSelect: (definition: CredentialDefinition) => void;
-  onEnterUnlisted?: () => void;
+  onEnterUnlisted?: (name: string) => void;
   loading: boolean;
 }) {
   const [query, setQuery] = useState<string>();
@@ -91,9 +91,10 @@ function CredentialDefinitionPicker({
       .includes(search),
   );
   const showUnlistedOption =
-    !matches.length && Boolean(onEnterUnlisted) && (!loading || Boolean(search));
+    Boolean(onEnterUnlisted) && (Boolean(search) || (!loading && !matches.length));
   const options: CredentialDefinition[] = showUnlistedOption
     ? [
+        ...matches,
         {
           id: UNLISTED_CREDENTIAL_ID,
           name: 'Enter an unlisted certificate',
@@ -114,7 +115,7 @@ function CredentialDefinitionPicker({
       onQueryChange={setQuery}
       onSelect={definition => {
         if (definition.id === UNLISTED_CREDENTIAL_ID) {
-          onEnterUnlisted?.();
+          onEnterUnlisted?.(query?.trim() ?? '');
           setQuery(undefined);
           return;
         }
@@ -1349,12 +1350,24 @@ export function CapabilityComposer({
         {!lockedIdentity && (
           <fieldset className="cap-wide cap-credential-picker" disabled={working}>
             <CredentialDefinitionPicker
+              key={selected?.id ?? (manual ? 'manual' : 'empty')}
               definitions={definitions}
               selected={selected}
               loading={initializing}
               onEnterUnlisted={
-                !selected && !manual
-                  ? () => setManualIdentity(old => ({ ...old, [c.id]: true }))
+                !manual
+                  ? name => {
+                      if (working) return;
+                      patchCertificate(c.id, {
+                        fields: {
+                          ...c.fields,
+                          certificationName: name,
+                          provider: '',
+                          category: '',
+                        },
+                      });
+                      setManualIdentity(old => ({ ...old, [c.id]: true }));
+                    }
                   : undefined
               }
               onSelect={definition => {

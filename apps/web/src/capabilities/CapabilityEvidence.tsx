@@ -71,13 +71,13 @@ export function CapabilityEvidence({
     return null;
   }
   return (
-    <div className="cap-evidence-wrapper">
+    <div className="cap-evidence-wrapper" aria-busy={!items && !error}>
       {error ? (
         <p role="alert">{error}</p>
       ) : !items ? (
         <p role="status">Loading evidence snapshot…</p>
       ) : items.length ? (
-        <div className="cap-evidence-items">
+        <div className="cap-evidence-items" tabIndex={-1} data-genie-section="evidence">
           {items.map(item => (
             <Preview key={item.id} root={root} item={item} />
           ))}

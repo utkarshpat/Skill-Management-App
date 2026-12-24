@@ -20,6 +20,17 @@ export async function downloadExactBlob(blob: BlobClient, bytes: number) {
   return result;
 }
 
+// Reads expose storage failures as unavailable content. Upload retries retain their conflict semantics.
+export async function readStoredBlob(blob: BlobClient, bytes: number) {
+  try {
+    return await downloadExactBlob(blob, bytes);
+  } catch (error) {
+    if ((error as { statusCode?: number } | null)?.statusCode === 404)
+      throw new AccessError(404, 'Stored file unavailable.');
+    throw new AccessError(503, 'The complete stored file is unavailable.');
+  }
+}
+
 export function existingBlobConflict(error: unknown) {
   const failure = error as { code?: string; statusCode?: number; details?: { errorCode?: string } };
   return (

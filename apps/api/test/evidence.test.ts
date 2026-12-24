@@ -211,6 +211,10 @@ test('Image bytes are returned only after current item membership is rechecked',
     reads++;
     return visible;
   });
+  t.mock.method(BlockBlobClient.prototype, 'getProperties', async () => ({
+    contentLength: item.bytes,
+    etag: 'v1',
+  }));
   t.mock.method(BlockBlobClient.prototype, 'downloadToBuffer', async () => Buffer.from('img'));
   assert.deepEqual(
     await evidence.image('manager', 'claim', item.id.toUpperCase()),
@@ -220,6 +224,10 @@ test('Image bytes are returned only after current item membership is rechecked',
 });
 test('Image snapshot removal or changed reference during download never returns bytes', async t => {
   const evidence = store();
+  t.mock.method(BlockBlobClient.prototype, 'getProperties', async () => ({
+    contentLength: item.bytes,
+    etag: 'v1',
+  }));
   t.mock.method(BlockBlobClient.prototype, 'downloadToBuffer', async () => Buffer.from('img'));
   for (const current of [
     { ...visible, items: [] },
@@ -242,6 +250,10 @@ test('Revoked reviewer access after Blob download is not swallowed', async t => 
     if (++reads === 2) throw new AccessError(403, 'Evidence access is unavailable.');
     return visible;
   });
+  t.mock.method(BlockBlobClient.prototype, 'getProperties', async () => ({
+    contentLength: item.bytes,
+    etag: 'v1',
+  }));
   t.mock.method(BlockBlobClient.prototype, 'downloadToBuffer', async () => Buffer.from('img'));
   await assert.rejects(
     evidence.image('manager', 'claim', item.id),

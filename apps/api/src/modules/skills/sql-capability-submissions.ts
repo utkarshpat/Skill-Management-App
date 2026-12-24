@@ -18,7 +18,11 @@ import {
   uploadReceiptId,
   type StorageOptions,
 } from '../../shared/private-files.js';
-import { downloadExactBlob, existingBlobConflict } from '../../shared/blob-upload.js';
+import {
+  downloadExactBlob,
+  existingBlobConflict,
+  readStoredBlob,
+} from '../../shared/blob-upload.js';
 export class SqlCapabilitySubmissionStore implements CapabilitySubmissionStore {
   private storage?: { connection: string; container: string };
   private managed?: PrivateFileStorage;
@@ -128,14 +132,14 @@ export class SqlCapabilitySubmissionStore implements CapabilitySubmissionStore {
       : randomUUID();
     const check = async (afterAssembly = false) => {
       const current = await this.stagedFiles(actor, id, cert);
+      if (!current.canUpload)
+        throw new AccessError(afterAssembly ? 409 : 403, 'Draft file upload is not assigned.');
       if (
         part &&
         part.index === part.count - 1 &&
         current.items.some((item: any) => item.id === fileId)
       )
         return current;
-      if (!current.canUpload)
-        throw new AccessError(afterAssembly ? 409 : 403, 'Draft file upload is not assigned.');
       if (current.revision !== revision)
         throw new AccessError(409, 'Draft changed. Reload before uploading.');
     };
@@ -171,7 +175,7 @@ export class SqlCapabilitySubmissionStore implements CapabilitySubmissionStore {
         );
       } catch (error) {
         const current = await this.stagedFiles(actor, id, cert).catch(() => undefined);
-        if (current?.items.some((i: any) => i.id === fileId)) return current;
+        if (current?.canUpload && current.items.some((i: any) => i.id === fileId)) return current;
         throw error;
       }
       return this.stagedFiles(actor, id, cert);
@@ -237,7 +241,10 @@ export class SqlCapabilitySubmissionStore implements CapabilitySubmissionStore {
       });
     } catch (error) {
       const current = await this.stagedFiles(actor, id, cert).catch(() => undefined);
-      if (current?.items.some((item: any) => item.id === fileId && item.blobName === blobName))
+      if (
+        current?.canUpload &&
+        current.items.some((item: any) => item.id === fileId && item.blobName === blobName)
+      )
         return current;
       throw error;
     }
@@ -272,7 +279,7 @@ export class SqlCapabilitySubmissionStore implements CapabilitySubmissionStore {
     ).getContainerClient(this.storage.container);
     if ((await container.getProperties()).blobPublicAccess)
       throw new AccessError(503, 'Private storage required.');
-    return container.getBlockBlobClient(item.blobName).downloadToBuffer(0, item.bytes);
+    return readStoredBlob(container.getBlockBlobClient(item.blobName), item.bytes);
   }
   async files(actor: string, id: string, record: string) {
     try {

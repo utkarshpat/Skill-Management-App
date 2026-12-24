@@ -3,6 +3,7 @@ import { readSqlJson } from '../../shared/sql-json.js';
 import sql from 'mssql';
 import { readBusinessFile } from './files.js';
 import { BlobServiceClient, type ContainerClient } from '@azure/storage-blob';
+import { readStoredBlob } from '../../shared/blob-upload.js';
 import { ensurePrivateBlobContainer } from '../../shared/blob-container-access.js';
 import type { BusinessFiles } from './business.js';
 import { withRuntimeDatabase } from '../../shared/database.js';
@@ -88,7 +89,7 @@ export class SqlBusinessStore implements BusinessStore {
           this.storage!.connection,
         ).getContainerClient(this.storage!.container));
         await ensurePrivateBlobContainer(container);
-        return container.getBlockBlobClient(item.blobName).downloadToBuffer(0, item.bytes);
+        return readStoredBlob(container.getBlockBlobClient(item.blobName), item.bytes);
       },
       fileId,
     );

@@ -302,13 +302,32 @@ test('selected catalogue certificate shows a summary card under the dropzone wit
   assert.ok(card);
   assert.match(card.textContent!, /Azure Fundamentals/);
   assert.match(card.textContent!, /Microsoft · Cloud/);
+  await fill('Choose an approved credential definition', 'Other issuer credential', base());
   const clearButton = card.querySelector<HTMLButtonElement>(
     'button[aria-label="Clear selected certificate"]',
   );
   assert.ok(clearButton);
   await act(async () => clearButton.click());
   assert.equal(base().querySelector('.cap-upload-file .cap-selected-cert-card'), null);
-  assert.equal(picker.value, '');
+  assert.equal(
+    base().querySelector<HTMLInputElement>(
+      'input[role="combobox"][placeholder*="Search certification"]',
+    )?.value,
+    '',
+  );
+  await fill('Choose an approved credential definition', 'Azure Fundamentals', base());
+  const options = [...base().querySelectorAll<HTMLElement>('[role="option"]')];
+  assert.ok(options.some(option => option.textContent?.includes('Azure Fundamentals')));
+  const manual = options.find(option =>
+    option.textContent?.includes('Enter an unlisted certificate'),
+  );
+  assert.ok(manual);
+  await act(async () => manual.click());
+  assert.equal(
+    base().querySelector<HTMLInputElement>('input[maxlength="200"]:not([role="combobox"])')?.value,
+    'Azure Fundamentals',
+  );
+  await fill('Issuer', 'Another issuer', base());
 });
 
 test('adding an already-submitted skill is blocked without saving another review', async () => {

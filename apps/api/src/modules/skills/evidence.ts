@@ -12,7 +12,11 @@ import {
   privateStorageConfig,
   type PrivateStorageConfig,
 } from '../../shared/private-files.js';
-import { downloadExactBlob, existingBlobConflict } from '../../shared/blob-upload.js';
+import {
+  downloadExactBlob,
+  existingBlobConflict,
+  readStoredBlob,
+} from '../../shared/blob-upload.js';
 interface EvidenceItem {
   id: string;
   blobName: string;
@@ -355,9 +359,10 @@ export class SqlBlobEvidenceStore implements EvidenceStore {
     const state = await this.read(actor, claim),
       item = state.items.find(i => i.id === id.toLowerCase());
     if (!item) throw new AccessError(404, 'Evidence unavailable.');
-    const buffer = await this.container
-      .getBlockBlobClient(item.blobName)
-      .downloadToBuffer(0, item.bytes);
+    const buffer = await readStoredBlob(
+      this.container.getBlockBlobClient(item.blobName),
+      item.bytes,
+    );
     const current = await this.read(actor, claim);
     if (buffer.length !== item.bytes)
       throw new AccessError(503, 'The complete evidence file is unavailable.');

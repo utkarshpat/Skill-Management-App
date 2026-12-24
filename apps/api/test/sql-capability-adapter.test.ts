@@ -158,7 +158,12 @@ test('managed intake upload rechecks draft revision and recovers an ambiguous co
     reply({ revision: 3, items: [] });
     await store.stage(actor, id, cert, 2, source, 'text/plain', 'credential.txt', part);
     const receipt = writes.at(-1)![1].id;
-    const committed = { revision: 3, items: [{ ...item, id: receipt }] };
+    const committed = { canUpload: true, revision: 3, items: [{ ...item, id: receipt }] };
+    reply({ ...committed, canUpload: false });
+    await assert.rejects(
+      store.stage(actor, id, cert, 2, source, 'text/plain', 'credential.txt', part),
+      { status: 403 },
+    );
     reply(committed);
     const retried = await store.stage(
       actor,
@@ -172,7 +177,7 @@ test('managed intake upload rechecks draft revision and recovers an ambiguous co
     );
     assert.equal(retried.items[0].id, receipt);
     assert.equal(writes.length, 2);
-    reply(committed);
+    reply({ ...committed, canUpload: false });
     await assert.rejects(
       store.stage(
         actor,
@@ -188,7 +193,7 @@ test('managed intake upload rechecks draft revision and recovers an ambiguous co
     );
     const ambiguous = new Error('lost acknowledgement');
     save.mock.mockImplementation(async (_access, file) => {
-      reply({ revision: 3, items: [{ ...item, id: file.id }] });
+      reply({ canUpload: true, revision: 3, items: [{ ...item, id: file.id }] });
       throw ambiguous;
     });
     reply({ canUpload: true, revision: 2 });
@@ -265,6 +270,7 @@ test('legacy Blob uploads require private containers, conditional create and aut
       uploaded = data;
       options = value;
     },
+    getProperties: async () => ({ contentLength: source.length, etag: 'v1' }),
     downloadToBuffer: async () => source,
   };
   const client = mock.method(

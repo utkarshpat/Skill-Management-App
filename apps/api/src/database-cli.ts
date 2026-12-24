@@ -183,6 +183,7 @@ if (command !== 'check' && command !== 'migrate') {
           [148, '148_exact_personal_skill_status.sql'],
           [149, '149_effective_quotas_and_matching.sql'],
           [150, '150_non_baseline_quotas_and_demand_matching.sql'],
+          [151, '151_private_file_manifests.sql'],
         ] as const) {
           const transaction = new sql.Transaction(pool);
           await transaction.begin();

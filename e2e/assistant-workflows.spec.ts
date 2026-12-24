@@ -462,6 +462,9 @@ test('combined approval offers evidence guidance and protects unfinished feedbac
 }) => {
   await assistant(page, 'manager');
   const submission = '88888888-8888-4888-8888-000000000001';
+  await page.route('**/api/capability-submissions/' + submission + '/files/**', route =>
+    route.fulfill({ json: { items: [] } }),
+  );
   await page.route('**/api/capability-submissions/' + submission, route =>
     route.fulfill({
       json: {
@@ -496,7 +499,51 @@ test('combined approval offers evidence guidance and protects unfinished feedbac
   expect(await context.innerText()).not.toMatch(/Private|Unsaved/);
   await context.getByRole('button', { name: 'View evidence' }).click();
   await expect(approval).toBeVisible();
-  await expect(approval.locator('[data-genie-section="evidence"]').first()).toBeFocused();
+  await expect(approval.locator('[data-genie-section="evidence"]')).toBeFocused();
+  await expect(approval.locator('[data-genie-section="evidence"]')).toContainText(
+    'Private evidence link',
+  );
+});
+
+test('Genie focuses loaded certificate evidence after an empty skill', async ({ page }) => {
+  await assistant(page, 'manager');
+  const submission = '88888888-8888-4888-8888-000000000001';
+  const cert = '88888888-8888-4888-8888-000000000002';
+  const root = '**/api/capability-submissions/' + submission;
+  await page.route(root, route =>
+    route.fulfill({
+      json: {
+        id: submission,
+        revision: 3,
+        status: 'SUBMITTED',
+        skills: [{ id: ids.person, name: 'SQL', rank: 2, needsReview: true, status: 'SUBMITTED' }],
+        certifications: [
+          {
+            id: cert,
+            certificationName: 'SQL Fundamentals',
+            status: 'SUBMITTED',
+            needsReview: true,
+          },
+        ],
+      },
+    }),
+  );
+  await page.route(root + '/files/' + ids.person, route => route.fulfill({ json: { items: [] } }));
+  await page.route(root + '/files/' + cert, route =>
+    route.fulfill({
+      json: { items: [{ id: 'proof', mimeType: 'text/plain', fileName: 'proof.txt' }] },
+    }),
+  );
+  await page.route(root + '/files/' + cert + '/proof', route =>
+    route.fulfill({ body: 'Certificate proof', contentType: 'text/plain' }),
+  );
+  await page.goto('/skill-reviews?submission=' + submission);
+  const approval = page.getByRole('dialog');
+  await approval.getByRole('button', { name: 'Ask Skill Genie' }).click();
+  await page.getByRole('button', { name: 'View evidence', exact: true }).click();
+  await expect(
+    approval.locator('.cap-cert-doc-preview [data-genie-section="evidence"]'),
+  ).toBeFocused();
 });
 
 test('individual certificate approval prepares guidance from the current authorized queue', async ({

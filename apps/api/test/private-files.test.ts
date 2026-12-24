@@ -77,6 +77,10 @@ test('per-file provider controls reads after changing the default upload provide
   const storage = new PrivateFileStorage(account, blobConfig);
   let downloads = 0;
   t.mock.method(ContainerClient.prototype, 'getProperties', async () => ({}));
+  t.mock.method(BlockBlobClient.prototype, 'getProperties', async () => ({
+    contentLength: bytes.length,
+    etag: 'v1',
+  }));
   t.mock.method(BlockBlobClient.prototype, 'downloadToBuffer', async () => {
     downloads++;
     return bytes;

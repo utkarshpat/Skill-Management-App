@@ -1,6 +1,6 @@
 {
   "version": "2026-12-18",
-  "revision": "2e93e2e8f99de070",
+  "revision": "e56f79079d641d1f",
   "basis": "Repository source and migrations; not live introspection",
   "schema": {
     "migrations": [
@@ -152,7 +152,8 @@
       "147_ai_quota_lock_duration.sql",
       "148_exact_personal_skill_status.sql",
       "149_effective_quotas_and_matching.sql",
-      "150_non_baseline_quotas_and_demand_matching.sql"
+      "150_non_baseline_quotas_and_demand_matching.sql",
+      "151_private_file_manifests.sql"
     ],
     "tables": {
       "SchemaMigration": {
@@ -9096,8 +9097,8 @@
     {
       "name": "CertificationImage",
       "kind": "PROCEDURE",
-      "signature": "@account_id uniqueidentifier,@actor_id uniqueidentifier,@claim_id uniqueidentifier,@operation varchar(8)='READ',\n @expected_revision int=NULL,@evidence_id uniqueidentifier=NULL,@blob_name varchar(160)=NULL,@bytes int=NULL,@width int=NULL,@height int=NULL,\n @mime_type varchar(100)=NULL,@file_name nvarchar(255)=NULL, @private_manifest nvarchar(max)=NULL OUTPUT",
-      "source": "database/migrations/085_private_file_storage.sql"
+      "signature": "@account_id uniqueidentifier,@actor_id uniqueidentifier,@claim_id uniqueidentifier,@operation varchar(8)='READ',\n @expected_revision int=NULL,@evidence_id uniqueidentifier=NULL,@blob_name varchar(160)=NULL,@bytes int=NULL,@width int=NULL,@height int=NULL,\n @mime_type varchar(100)=NULL,@file_name nvarchar(255)=NULL\n,@private_manifest nvarchar(max)=NULL OUTPUT",
+      "source": "database/migrations/151_private_file_manifests.sql"
     },
     {
       "name": "LinkCertificationRenewal",
@@ -9270,8 +9271,8 @@
     {
       "name": "BusinessRecordFiles",
       "kind": "PROCEDURE",
-      "signature": "@account_id uniqueidentifier,@actor_id uniqueidentifier,@kind varchar(20),@id uniqueidentifier, @private_manifest nvarchar(max)=NULL OUTPUT",
-      "source": "database/migrations/085_private_file_storage.sql"
+      "signature": "@account_id uniqueidentifier,@actor_id uniqueidentifier,@kind varchar(20),@id uniqueidentifier,\n @private_manifest nvarchar(max)=NULL OUTPUT",
+      "source": "database/migrations/151_private_file_manifests.sql"
     },
     {
       "name": "CapabilitySubmissionWorkspace",

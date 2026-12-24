@@ -3,7 +3,12 @@ import sql from 'mssql';
 import { BlobServiceClient, type ContainerClient } from '@azure/storage-blob';
 import { withRuntimeDatabase } from './database.js';
 import { AccessError } from './errors.js';
-import { assembleBlobUpload, downloadExactBlob, existingBlobConflict } from './blob-upload.js';
+import {
+  assembleBlobUpload,
+  downloadExactBlob,
+  existingBlobConflict,
+  readStoredBlob,
+} from './blob-upload.js';
 import { ensurePrivateBlobContainer } from './blob-container-access.js';
 
 export interface PrivateStorageConfig {
@@ -208,11 +213,10 @@ export class PrivateFileStorage {
       item.provider === 'sql'
         ? item.content
         : item.provider === 'azure-blob'
-          ? await (
-              await this.container()
+          ? await readStoredBlob(
+              (await this.container()).getBlockBlobClient(item.objectKey),
+              item.bytes,
             )
-              .getBlockBlobClient(item.objectKey)
-              .downloadToBuffer(0, item.bytes)
           : undefined;
     if (!Buffer.isBuffer(data)) throw new AccessError(503, 'File content unavailable.');
     return verifyFileContent(data, item.bytes, item.sha256);

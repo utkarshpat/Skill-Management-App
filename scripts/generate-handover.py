@@ -193,6 +193,8 @@ for path in sorted((ROOT/'database/migrations').glob('*.sql')):
 # Migration 085 adds an optional output parameter dynamically to existing policy
 # procedures. Reconcile this reviewed signature change explicitly in the inventory.
 for name in ['SkillEvidence','CertificationImage','CapabilityIntakeFiles','CapabilitySubmissionFiles','BusinessRecordFiles']:
+    if '@private_manifest' in procedures[name]['signature']:
+        continue
     procedures[name]['signature'] += ', @private_manifest nvarchar(max)=NULL OUTPUT'
     procedures[name]['source'] = 'database/migrations/085_private_file_storage.sql'
 

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { AnonymousCredential, BlobClient, type ContainerClient } from '@azure/storage-blob';
 import { Readable } from 'node:stream';
 import { createServer } from 'node:http';
-import { downloadExactBlob } from '../src/shared/blob-upload.js';
+import { downloadExactBlob, readStoredBlob } from '../src/shared/blob-upload.js';
 import {
   assembleUpload,
   uploadChunk,
@@ -250,6 +250,11 @@ test('Azure SDK sends an exact conditional byte-range request over HTTP', async 
   const payload = Buffer.from('actual SDK transport test');
   const requests: { method?: string; range?: string | string[]; match?: string | string[] }[] = [];
   const server = createServer((req, res) => {
+    if (req.url?.includes('/missing') || (req.url?.includes('/changed') && req.method === 'GET')) {
+      res.writeHead(req.method === 'HEAD' ? 404 : 412);
+      res.end();
+      return;
+    }
     requests.push({
       method: req.method,
       range: req.headers['x-ms-range'] ?? req.headers.range,
@@ -276,13 +281,23 @@ test('Azure SDK sends an exact conditional byte-range request over HTTP', async 
       'http://127.0.0.1:' + address.port + '/account/private/file',
       new AnonymousCredential(),
     );
-    assert.deepEqual(await downloadExactBlob(blob, payload.length), payload);
+    assert.deepEqual(await readStoredBlob(blob, payload.length), payload);
     assert.deepEqual(
       requests.map(request => request.method),
       ['HEAD', 'GET'],
     );
     assert.equal(requests[1].range, 'bytes=0-' + (payload.length - 1));
     assert.equal(requests[1].match, '"committed"');
+    for (const expected of [payload.length - 1, payload.length + 1])
+      await assert.rejects(readStoredBlob(blob, expected), { status: 503 });
+    assert.equal(requests.filter(request => request.method === 'GET').length, 1);
+    for (const [path, status] of [
+      ['missing', 404],
+      ['changed', 503],
+    ] as const) {
+      const client = new BlobClient(blob.url + '/' + path, new AnonymousCredential());
+      await assert.rejects(readStoredBlob(client, payload.length), { status });
+    }
   } finally {
     server.closeAllConnections();
     await new Promise<void>((resolve, reject) =>

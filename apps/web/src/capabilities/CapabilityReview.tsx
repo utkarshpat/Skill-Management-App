@@ -54,6 +54,7 @@ export function CapabilityReview({
     [needsRefresh, setNeedsRefresh] = useState(false),
     request = useRef<AbortController>(undefined),
     lock = useRef(false);
+  const review = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const abort = new AbortController();
@@ -74,7 +75,30 @@ export function CapabilityReview({
   }, [id]);
 
   useEffect(() => {
-    if (data && initialSection) focusRecordSection(initialSection);
+    const container = review.current;
+    if (!container || !data || !initialSection) return;
+    if (initialSection === 'feedback') {
+      focusRecordSection(initialSection);
+      return;
+    }
+    // File lists arrive independently. Prefer a real attachment over written evidence.
+    const observer = new MutationObserver(focusEvidence);
+    function focusEvidence() {
+      const files = container?.querySelector<HTMLElement>('.cap-evidence-items');
+      if (!files && container?.querySelector('.cap-evidence-wrapper[aria-busy="true"]')) return;
+      observer.disconnect();
+      const target =
+        files ?? container?.querySelector<HTMLElement>('[data-genie-section="evidence"]');
+      target?.focus();
+    }
+    observer.observe(container, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['aria-busy'],
+    });
+    focusEvidence();
+    return () => observer.disconnect();
   }, [data?.id, initialSection]);
 
   function readSubmission(signal: AbortSignal) {
@@ -346,7 +370,7 @@ export function CapabilityReview({
         </>
       }
     >
-      <div className="cap-review-container">
+      <div className="cap-review-container" ref={review}>
         {data && onReopen && !busy && !hasUnsavedDecision && (
           <AskSkillGenie
             onOpen={onClose}
@@ -503,7 +527,15 @@ export function CapabilityReview({
                 </div>
               </header>
 
-              <div className="cap-review-body">
+              <div
+                className="cap-review-body"
+                tabIndex={-1}
+                data-genie-section={
+                  isSkill && (row.evidence || row.projects || row.description)
+                    ? 'evidence'
+                    : undefined
+                }
+              >
                 {isSkill && (
                   <>
                     {row.description && (
@@ -536,9 +568,7 @@ export function CapabilityReview({
                         </div>
                       </div>
                     )}
-                    <div tabIndex={-1} data-genie-section="evidence">
-                      <CapabilityEvidence submissionId={id} recordId={row.id} hideIfEmpty />
-                    </div>
+                    <CapabilityEvidence submissionId={id} recordId={row.id} hideIfEmpty />
                   </>
                 )}
 
@@ -606,9 +636,7 @@ export function CapabilityReview({
                     )}
                     <div className="cap-cert-doc-preview">
                       <span className="cap-detail-label">Attached document:</span>
-                      <div tabIndex={-1} data-genie-section="evidence">
-                        <CapabilityEvidence submissionId={id} recordId={row.id} />
-                      </div>
+                      <CapabilityEvidence submissionId={id} recordId={row.id} />
                     </div>
                   </>
                 )}
