@@ -286,10 +286,13 @@ test('selecting a skill after a certificate upload links it and submits the new 
   );
   try {
     await settle();
+    await fill('Choose an approved credential definition', 'SQL Foundations');
     await act(async () => {
-      [...document.querySelectorAll('button')]
-        .find(button => button.textContent?.trim() === 'Enter an unlisted certificate')!
-        .click();
+      (
+        [...document.querySelectorAll('[role="option"]')].find(option =>
+          option.textContent?.includes('Enter an unlisted certificate'),
+        ) as HTMLElement
+      ).click();
     });
     await fill('Certification name', 'SQL Foundations');
     await fill('Issuer', 'Data Skills Institute');

@@ -256,7 +256,18 @@ test('unmatched certificate autofill preserves manual identity and points to N+1
     entry: 'certificate',
     initialEvidenceFile: new File(['Unlisted certificate'], 'unlisted.txt', { type: 'text/plain' }),
   });
-  await click('Enter an unlisted certificate', base());
+  assert.equal(
+    [...base().querySelectorAll('button')].some(
+      button => button.textContent?.trim() === 'Enter an unlisted certificate',
+    ),
+    false,
+  );
+  await fill('Choose an approved credential definition', 'My manual credential', base());
+  const unlistedOption = [...base().querySelectorAll('[role="option"]')].find(option =>
+    option.textContent?.includes('Enter an unlisted certificate'),
+  );
+  assert.ok(unlistedOption);
+  await act(async () => (unlistedOption as HTMLElement).click());
   await fill('Certification name', 'My manual credential', base());
   await click('Autofill with AI', base());
   assert.match(base().textContent!, /Not available in the catalogue.*ask your N\+1/);
@@ -265,6 +276,39 @@ test('unmatched certificate autofill preserves manual identity and points to N+1
     ?.querySelector('input');
   assert.equal(input?.value, 'My manual credential');
   assert.equal(saved, 0);
+});
+
+test('selected catalogue certificate shows a summary card under the dropzone with a clear button', async () => {
+  await mount({ entry: 'certificate' });
+  const picker = base().querySelector<HTMLInputElement>(
+    'input[role="combobox"][placeholder*="Search certification"]',
+  )!;
+  await act(async () => {
+    picker.click();
+  });
+  // Unlisted option is hidden while catalogue options match.
+  assert.equal(
+    [...base().querySelectorAll('[role="option"]')].some(option =>
+      option.textContent?.includes('Enter an unlisted certificate'),
+    ),
+    false,
+  );
+  const catalogueOption = [...base().querySelectorAll('[role="option"]')].find(option =>
+    option.textContent?.includes('Azure Fundamentals'),
+  );
+  assert.ok(catalogueOption);
+  await act(async () => (catalogueOption as HTMLElement).click());
+  const card = base().querySelector('.cap-upload-file .cap-selected-cert-card');
+  assert.ok(card);
+  assert.match(card.textContent!, /Azure Fundamentals/);
+  assert.match(card.textContent!, /Microsoft · Cloud/);
+  const clearButton = card.querySelector<HTMLButtonElement>(
+    'button[aria-label="Clear selected certificate"]',
+  );
+  assert.ok(clearButton);
+  await act(async () => clearButton.click());
+  assert.equal(base().querySelector('.cap-upload-file .cap-selected-cert-card'), null);
+  assert.equal(picker.value, '');
 });
 
 test('adding an already-submitted skill is blocked without saving another review', async () => {

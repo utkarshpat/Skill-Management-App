@@ -68,15 +68,19 @@ type CredentialDefinition = {
   relatedSkills?: SkillChoice[];
 };
 
+const UNLISTED_CREDENTIAL_ID = '__unlisted_credential__';
+
 function CredentialDefinitionPicker({
   definitions,
   selected,
   onSelect,
+  onEnterUnlisted,
   loading,
 }: {
   definitions: CredentialDefinition[];
   selected?: CredentialDefinition;
   onSelect: (definition: CredentialDefinition) => void;
+  onEnterUnlisted?: () => void;
   loading: boolean;
 }) {
   const [query, setQuery] = useState<string>();
@@ -86,6 +90,18 @@ function CredentialDefinitionPicker({
       .toLowerCase()
       .includes(search),
   );
+  const showUnlistedOption =
+    !matches.length && Boolean(onEnterUnlisted) && (!loading || Boolean(search));
+  const options: CredentialDefinition[] = showUnlistedOption
+    ? [
+        {
+          id: UNLISTED_CREDENTIAL_ID,
+          name: 'Enter an unlisted certificate',
+          provider: 'Not in the approved catalogue',
+          category: 'Enter details manually',
+        },
+      ]
+    : matches;
   return (
     <RecommendationPicker
       label="Choose an approved credential definition"
@@ -93,17 +109,22 @@ function CredentialDefinitionPicker({
       maxLength={200}
       query={query ?? ''}
       selected={query === undefined ? selected : undefined}
-      options={matches}
+      options={options}
       describe={definition => `${definition.provider} · ${definition.category}`}
       onQueryChange={setQuery}
       onSelect={definition => {
+        if (definition.id === UNLISTED_CREDENTIAL_ID) {
+          onEnterUnlisted?.();
+          setQuery(undefined);
+          return;
+        }
         onSelect(definition);
         setQuery(undefined);
       }}
       status={
         loading
           ? 'Loading catalogue credentials…'
-          : !matches.length
+          : !matches.length && !showUnlistedOption
             ? 'No matching credentials.'
             : undefined
       }
@@ -1331,6 +1352,11 @@ export function CapabilityComposer({
               definitions={definitions}
               selected={selected}
               loading={initializing}
+              onEnterUnlisted={
+                !selected && !manual
+                  ? () => setManualIdentity(old => ({ ...old, [c.id]: true }))
+                  : undefined
+              }
               onSelect={definition => {
                 if (working) return;
                 patchCertificate(c.id, {
@@ -1357,24 +1383,12 @@ export function CapabilityComposer({
             />
           </fieldset>
         )}
-        {(selected || lockedIdentity) && (
+        {lockedIdentity && (
           <div className="cap-wide cap-credential-summary">
-            {lockedIdentity && <strong>{c.fields.certificationName}</strong>}
+            <strong>{c.fields.certificationName}</strong>
             <span>
               {c.fields.provider} · {c.fields.category}
             </span>
-          </div>
-        )}
-        {!selected && !lockedIdentity && !manual && (
-          <div className="cap-wide">
-            <button
-              type="button"
-              className="secondary-button"
-              disabled={working}
-              onClick={() => setManualIdentity(old => ({ ...old, [c.id]: true }))}
-            >
-              Enter an unlisted certificate
-            </button>
           </div>
         )}
         {[
@@ -1643,6 +1657,45 @@ export function CapabilityComposer({
                               <p className="cap-reading-status" role="status">
                                 <Sparkles size={16} /> Reading certificate…
                               </p>
+                            )}
+                            {Boolean(c.fields.certificationName) && (
+                              <div className="cap-selected-cert-card">
+                                <div className="cap-selected-cert-body">
+                                  <span className="cap-selected-cert-eyebrow">
+                                    Selected certificate
+                                  </span>
+                                  <strong>{c.fields.certificationName}</strong>
+                                  {(c.fields.provider || c.fields.category) && (
+                                    <small>
+                                      {[c.fields.provider, c.fields.category]
+                                        .filter(Boolean)
+                                        .join(' · ')}
+                                    </small>
+                                  )}
+                                </div>
+                                {!c.reuse && !c.renewedFromId && (
+                                  <button
+                                    type="button"
+                                    className="cap-selected-cert-clear"
+                                    aria-label="Clear selected certificate"
+                                    title="Clear selected certificate"
+                                    disabled={working}
+                                    onClick={() => {
+                                      patchCertificate(c.id, {
+                                        fields: {
+                                          ...c.fields,
+                                          certificationName: '',
+                                          provider: '',
+                                          category: '',
+                                        },
+                                      });
+                                      setManualIdentity(old => ({ ...old, [c.id]: false }));
+                                    }}
+                                  >
+                                    <X size={16} aria-hidden="true" />
+                                  </button>
+                                )}
+                              </div>
                             )}
                           </div>
                           <div className="cap-upload-guide">
@@ -2150,6 +2203,7 @@ export function CapabilityComposer({
                           <input
                             type="search"
                             value={linkSearch}
+                            placeholder="Filter approved certificates by name or issuer…"
                             maxLength={200}
                             onChange={event => setLinkSearch(event.target.value)}
                           />
