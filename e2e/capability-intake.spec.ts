@@ -187,7 +187,10 @@ test('certificate-only intake saves and submits with background requests pending
       .getByRole('button', { name: 'Add certificate' })
       .click();
     const dialog = page.getByRole('dialog', { name: 'Add certificate', exact: true });
-    await dialog.getByRole('button', { name: 'Enter an unlisted certificate' }).click();
+    await dialog
+      .getByRole('combobox', { name: 'Choose an approved credential definition' })
+      .fill('Unlisted certificate');
+    await dialog.getByRole('option', { name: /Enter an unlisted certificate/ }).click();
     await dialog.getByLabel('Certification name').fill('Certificate-only test');
     await dialog.getByLabel('Issuer').fill('Test issuer');
     await dialog.getByLabel('Category').fill('Engineering');
@@ -456,7 +459,10 @@ test('portfolio add actions open the right step and preserve the linked draft wh
   await expect(
     certificateEntry.getByRole('button', { name: 'Certificates', exact: true }),
   ).toHaveAttribute('aria-current', 'step');
-  await certificateEntry.getByRole('button', { name: 'Enter an unlisted certificate' }).click();
+  await certificateEntry
+    .getByRole('combobox', { name: 'Choose an approved credential definition' })
+    .fill('Unlisted certificate');
+  await certificateEntry.getByRole('option', { name: /Enter an unlisted certificate/ }).click();
   await certificateEntry.getByLabel('Certification name').fill('Certificate entered before upload');
   await certificateEntry.getByRole('button', { name: 'Skills', exact: true }).click();
   await certificateEntry.getByRole('button', { name: 'Certificates', exact: true }).click();
@@ -493,7 +499,10 @@ test('portfolio add actions open the right step and preserve the linked draft wh
     mimeType: 'text/plain',
     buffer: Buffer.from('Synthetic proof of SQL certification'),
   });
-  await composer.getByRole('button', { name: 'Enter an unlisted certificate' }).click();
+  await composer
+    .getByRole('combobox', { name: 'Choose an approved credential definition' })
+    .fill('Synthetic SQL credential');
+  await composer.getByRole('option', { name: /Enter an unlisted certificate/ }).click();
   await composer.getByLabel('Certification name').fill('Synthetic SQL credential');
   await composer.getByLabel(/^Issuer/).fill('Example issuer');
   await composer.getByLabel('Category').fill('Databases');
@@ -608,7 +617,11 @@ test('late skill options keep inherited links on the original certificate only',
     await page.goto(`/certifications?editRecord=${record.id}`);
     const dialog = page.getByRole('dialog', { name: 'Add certificate', exact: true });
     await dialog.getByRole('button', { name: 'Add another certificate' }).click();
-    await dialog.getByRole('button', { name: 'Enter an unlisted certificate' }).click();
+    await dialog
+      .getByRole('combobox', { name: 'Choose an approved credential definition' })
+      .last()
+      .fill('Unrelated credential');
+    await dialog.getByRole('option', { name: /Enter an unlisted certificate/ }).click();
     await dialog.getByLabel('Certification name').last().fill('Unrelated credential');
     const saved = page.waitForRequest(
       request =>
