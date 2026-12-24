@@ -71,6 +71,12 @@ export interface OwnSkillSummary {
   topSkills?: TopReviewedSkill[];
 }
 export interface ClaimsStore {
+  deleteDraft?(
+    actor: string,
+    id: string,
+    revision: number,
+    submission?: { id: string; revision: number },
+  ): Promise<void>;
   team?(actorId: string, query: ReturnType<typeof teamQuery>): Promise<TeamCapability>;
   summary?(actorId: string): Promise<OwnSkillSummary>;
   journey?(actorId: string): Promise<ClaimState>;

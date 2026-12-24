@@ -1,3 +1,4 @@
+import { deletePersonalDraft } from './personal-drafts.js';
 import sql from 'mssql';
 import { withRuntimeDatabase } from '../../shared/database.js';
 import { AccessError } from '../../shared/errors.js';
@@ -19,6 +20,23 @@ import {
 } from './claims.js';
 
 export class SqlClaimsStore implements ClaimsStore {
+  deleteDraft(
+    actor: string,
+    id: string,
+    revision: number,
+    submission?: { id: string; revision: number },
+  ) {
+    return deletePersonalDraft(
+      withRuntimeDatabase,
+      this.accountId,
+      actor,
+      'SKILL',
+      id,
+      revision,
+      submission,
+    );
+  }
+
   async team(actorId: string, query: ReturnType<typeof teamQuery>): Promise<TeamCapability> {
     try {
       return await withRuntimeDatabase(async pool => {

@@ -18,13 +18,11 @@ const draft = {
   certifications: 1,
 };
 let records: (typeof draft)[], view: Awaited<ReturnType<typeof render>> | undefined;
-let readFailure: number, writeFailure: number, updated: number;
-let writes: { url: string; revision: number }[];
+let readFailure: number;
 beforeEach(async () => {
   records = [{ ...draft }];
-  readFailure = writeFailure = updated = 0;
-  writes = [];
-  mock.method(globalThis, 'fetch', async (input: string | URL | Request, init?: RequestInit) => {
+  readFailure = 0;
+  mock.method(globalThis, 'fetch', async (input: string | URL | Request) => {
     const url = String(input);
     if (url === '/api/dev-login') return demoResponse();
     if (url === root + '?view=mine')
@@ -34,18 +32,6 @@ beforeEach(async () => {
             { status: readFailure },
           )
         : Response.json({ records });
-    if (url === root + '/' + draft.id + '/discard' || url === root + '/' + draft.id + '/restore') {
-      assert.equal(init?.method, 'POST');
-      const { revision } = JSON.parse(String(init?.body));
-      writes.push({ url, revision });
-      if (writeFailure)
-        return Response.json(
-          { error: { message: 'Draft revision changed' } },
-          { status: writeFailure },
-        );
-      records = url.endsWith('/restore') ? [{ ...draft, revision: revision + 1 }] : [];
-      return Response.json({ revision: revision + 1 });
-    }
     throw Error('Unexpected submission request ' + url);
   });
   await refreshDevelopmentLogin();
@@ -59,44 +45,22 @@ after(closeBrowser);
 async function mount() {
   view = await render(
     <MemoryRouter>
-      <CapabilitySubmissions onUpdated={() => updated++} />
+      <CapabilitySubmissions />
     </MemoryRouter>,
   );
   await settle();
   await settle();
 }
-const dialog = () => document.querySelector('.form-dialog')!;
-
-test('combined draft deletion requires confirmation and undo uses the returned revision', async () => {
+test('submission cards retain Continue and leave deletion to the personal record', async () => {
   await mount();
-  await click('Delete SQL reporting and Azure draft');
-  await click('Keep draft', dialog());
-  assert.deepEqual(writes, []);
-  await click('Delete SQL reporting and Azure draft');
-  await click('Delete draft', dialog());
-  assert.equal(document.querySelector('.cap-submission-card'), null);
-  assert.equal(updated, 1);
-  await click('Undo');
-  assert.deepEqual(writes, [
-    { url: root + '/' + draft.id + '/discard', revision: 7 },
-    { url: root + '/' + draft.id + '/restore', revision: 8 },
-  ]);
-  assert.match(
-    document.querySelector('.cap-submission-card')!.textContent!,
-    /SQL reporting and Azure/,
-  );
-  assert.equal(updated, 2);
+  assert.ok(document.querySelector('.cap-submission-card'));
+  assert.doesNotMatch(document.body.textContent!, /Delete draft/);
+  assert.equal(document.querySelector('[aria-label^="Delete"]'), null);
+  assert.match(document.body.textContent!, /Continue/);
 });
 
-test('failed draft deletion retains the record and fresh permission denial hides it until retry', async () => {
+test('fresh permission denial hides the submission until retry', async () => {
   await mount();
-  writeFailure = 409;
-  await click('Delete SQL reporting and Azure draft');
-  await click('Delete draft', dialog());
-  assert.ok(dialog());
-  assert.equal(updated, 0);
-  assert.ok(document.querySelector('.cap-submission-card'));
-  await click('Close Delete submission draft?', dialog());
   readFailure = 403;
   await act(async () => window.dispatchEvent(new Event('own-skills-updated')));
   await settle();
@@ -105,7 +69,6 @@ test('failed draft deletion retains the record and fresh permission denial hides
   readFailure = 0;
   await click('Retry');
   assert.ok(document.querySelector('.cap-submission-card'));
-  assert.equal(writes.length, 1);
 });
 
 test('recent draft expansion does not expose submitted records in the personal draft list', async () => {
@@ -123,5 +86,4 @@ test('recent draft expansion does not expose submitted records in the personal d
   assert.doesNotMatch(document.body.textContent!, /Reporting draft 7/);
   await click('Show fewer');
   assert.equal(count(), 5);
-  assert.deepEqual(writes, []);
 });

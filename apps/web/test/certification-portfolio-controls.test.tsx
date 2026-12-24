@@ -46,7 +46,7 @@ beforeEach(async () => {
   canManage = false;
   records = [{ ...record }];
   requests = [];
-  mock.method(globalThis, 'fetch', async (input: string | URL | Request) => {
+  mock.method(globalThis, 'fetch', async (input: string | URL | Request, init?: RequestInit) => {
     const url = String(input);
     requests.push(url);
     if (url === '/api/dev-login') return demoResponse();
@@ -75,6 +75,25 @@ beforeEach(async () => {
       return Response.json({ claims: [], certifications: records, definitions: [] });
     if (url.startsWith('/api/my-skills/catalogue?')) return Response.json({ skills: [], total: 0 });
     if (url.endsWith('/image')) return Response.json({ items: [] });
+    if (url === '/api/capability-submissions/linked') {
+      return Response.json({
+        id: 'linked',
+        status: 'DRAFT',
+        revision: 7,
+        skills: [],
+        certifications: records,
+      });
+    }
+    if (url === '/api/certifications/' + record.id + '/draft') {
+      assert.equal(init?.method, 'DELETE');
+      assert.deepEqual(JSON.parse(String(init?.body)), {
+        revision: 3,
+        submissionId: 'linked',
+        submissionRevision: 7,
+      });
+      records = [];
+      return Response.json({ deleted: true });
+    }
     if (url.startsWith('/api/certifications/')) {
       const match = records.find(item => url === `/api/certifications/${item.id}`);
       return match ? Response.json({ record: match }) : new Response(null, { status: 404 });
@@ -311,4 +330,22 @@ test('credential pagination, status tabs and renewal attention apply independent
   assert.match(rows()[0].textContent!, /Database Administrator/);
   await click('Database Administrator');
   assert.match(document.querySelector('.form-dialog')!.textContent!, /Database Administrator/);
+});
+
+test('a single linked certificate draft can be deleted while submitted records have no delete action', async () => {
+  canManage = true;
+  records = [{ ...record, status: 'DRAFT', canEdit: true, activeSubmissionId: 'linked' }];
+  await mount();
+  await click('Delete Azure Fundamentals draft');
+  await click('Delete draft', document.querySelector('.form-dialog')!);
+  await settle();
+  assert.ok(requests.includes('/api/certifications/' + record.id + '/draft'));
+  assert.equal(document.querySelector('[aria-label="Delete Azure Fundamentals draft"]'), null);
+});
+
+test('submitted certificates cannot be deleted', async () => {
+  canManage = true;
+  records = [{ ...record, status: 'SUBMITTED', canEdit: true }];
+  await mount();
+  assert.equal(document.querySelector('[aria-label="Delete Azure Fundamentals draft"]'), null);
 });

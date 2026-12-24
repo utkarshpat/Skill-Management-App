@@ -2,9 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { authenticatedFetch } from '../auth';
 import { readApiResponse } from '../api-response';
 import { CapabilityComposer, CapabilityReview } from './DeferredCapabilityDialogs';
-import { ArrowRight, Award, CheckCircle2, Clock3, Code2, Trash2 } from 'lucide-react';
-import { FormDialog } from '../FormDialog';
-import { toast } from '../toast';
+import { ArrowRight, Award, CheckCircle2, Clock3, Code2 } from 'lucide-react';
 import { useLocation, useSearchParams } from 'react-router';
 import './capabilities.css';
 
@@ -57,10 +55,6 @@ export function CapabilitySubmissions({
   const [params] = useSearchParams();
   const location = useLocation();
   const consumed = useRef<string | undefined>(undefined);
-  const [removing, setRemoving] = useState<any>();
-  const [removed, setRemoved] = useState<any>();
-  const [mutating, setMutating] = useState(false);
-  const mutationLock = useRef(false);
   const [expanded, setExpanded] = useState(false);
   const [loading, setLoading] = useState(true);
   const [records, setRecords] = useState<any[]>([]),
@@ -131,40 +125,6 @@ export function CapabilitySubmissions({
     setAttempt(v => v + 1);
     onUpdated?.();
   };
-  async function changeDraft(record: any, restore = false) {
-    if (mutationLock.current) return;
-    mutationLock.current = true;
-    setMutating(true);
-    setError('');
-    try {
-      const value = await readApiResponse<any>(
-        await authenticatedFetch(
-          `/api/capability-submissions/${record.id}/${restore ? 'restore' : 'discard'}`,
-          {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ revision: record.revision }),
-          },
-        ),
-        'Draft change could not be confirmed. Refresh before retrying.',
-      );
-      setRemoved(restore ? undefined : { ...record, revision: value.revision });
-      setRemoving(undefined);
-      setAttempt(v => v + 1);
-      onUpdated?.();
-      toast.success(
-        restore
-          ? 'Draft restored.'
-          : 'Submission draft removed. Saved skills and certificates remain.',
-      );
-    } catch (e) {
-      setError((e as Error).message);
-      setAttempt(v => v + 1);
-    } finally {
-      mutationLock.current = false;
-      setMutating(false);
-    }
-  }
   const dialog =
     opened &&
     (review || !records.find(r => r.id === opened)?.canEdit ? (
@@ -208,11 +168,11 @@ export function CapabilitySubmissions({
     );
   }
   const visibleRecords = review ? records : records.filter(r => r.status === 'DRAFT');
-  if (!showEmpty && !visibleRecords.length && !error && !removed && !opened) return null;
+  if (!showEmpty && !visibleRecords.length && !error && !opened) return null;
   return (
     <section
       className="cap-submissions"
-      hidden={!showEmpty && !visibleRecords.length && !error && !removed}
+      hidden={!showEmpty && !visibleRecords.length && !error}
     >
       <header className="cap-submissions-header">
         <div className="cap-submissions-title-group">
@@ -304,67 +264,9 @@ export function CapabilitySubmissions({
                 View submission
               </button>
             )}
-            {!review && record.status === 'DRAFT' && record.canEdit && (
-              <button
-                type="button"
-                className="secondary-button cap-delete-icon"
-                aria-label={`Delete ${record.label || 'submission'} draft`}
-                title="Delete draft"
-                disabled={mutating}
-                onClick={() => setRemoving(record)}
-              >
-                <Trash2 size={15} aria-hidden="true" />
-              </button>
-            )}
           </div>
         </div>
       ))}
-      {removed && (
-        <p role="status">
-          Draft removed.{' '}
-          <button
-            type="button"
-            className="secondary-button"
-            disabled={mutating}
-            onClick={() => void changeDraft(removed, true)}
-          >
-            Undo
-          </button>
-        </p>
-      )}
-      {removing && (
-        <FormDialog
-          title="Delete submission draft?"
-          busy={mutating}
-          onClose={() => setRemoving(undefined)}
-          message={error ? <p role="alert">{error}</p> : undefined}
-          footer={
-            <>
-              <button
-                type="button"
-                className="secondary-button"
-                disabled={mutating}
-                onClick={() => setRemoving(undefined)}
-              >
-                Keep draft
-              </button>
-              <button
-                type="button"
-                className="admin-primary"
-                disabled={mutating}
-                onClick={() => void changeDraft(removing)}
-              >
-                Delete draft
-              </button>
-            </>
-          }
-        >
-          <p className="cap-callout">
-            This removes the submission from your draft list. Saved profile skills, certificates and
-            files stay in your profile. You can undo this removal.
-          </p>
-        </FormDialog>
-      )}
       {visibleRecords.length > 5 && (
         <button type="button" className="secondary-button" onClick={() => setExpanded(v => !v)}>
           {expanded ? 'Show fewer' : 'Show all recent submissions'}

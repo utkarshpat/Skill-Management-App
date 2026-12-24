@@ -1,3 +1,4 @@
+import { PersonalDraftDelete } from './PersonalDraftDelete';
 import { displayProficiencyName } from './proficiency';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { createSkillProfileIndex, filterSkillProfile } from './skill-profile-index';
@@ -396,6 +397,14 @@ export function SkillsProfileView({
                                 <Pencil size={15} />
                               </button>
                             )}
+                          {canClaim && claim.status === 'DRAFT' && (
+                            <PersonalDraftDelete
+                              record={claim}
+                              name={claim.skillName}
+                              kind="skill"
+                              disabled={loading}
+                            />
+                          )}
                           {canClaim && claim.status !== 'APPROVED' && (
                             <button
                               type="button"

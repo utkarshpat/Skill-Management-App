@@ -1,6 +1,6 @@
 {
   "version": "2026-12-18",
-  "revision": "3e3995dcf3cc2fcc",
+  "revision": "1962d6455a21a364",
   "basis": "Repository source and migrations; not live introspection",
   "schema": {
     "migrations": [
@@ -154,7 +154,8 @@
       "149_effective_quotas_and_matching.sql",
       "150_non_baseline_quotas_and_demand_matching.sql",
       "151_private_file_manifests.sql",
-      "152_delete_unlinked_personal_drafts.sql"
+      "152_delete_unlinked_personal_drafts.sql",
+      "153_delete_personal_draft_records.sql"
     ],
     "tables": {
       "SchemaMigration": {
@@ -8686,6 +8687,12 @@
       "source": "apps/api/src/modules/skills/certification-recommendation-routes.ts"
     },
     {
+      "method": "DELETE",
+      "path": "/api/certifications/:id/draft",
+      "module": "skills",
+      "source": "apps/api/src/modules/skills/certification-routes.ts"
+    },
+    {
       "method": "GET",
       "path": "/api/certifications",
       "module": "skills",
@@ -8714,6 +8721,12 @@
       "path": "/api/certifications/:id/image/:image",
       "module": "skills",
       "source": "apps/api/src/modules/skills/certification-routes.ts"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/my-skills/:id/draft",
+      "module": "skills",
+      "source": "apps/api/src/modules/skills/claims-routes.ts"
     },
     {
       "method": "POST",
@@ -9688,6 +9701,12 @@
       "kind": "PROCEDURE",
       "signature": "@account_id uniqueidentifier,\n @actor_id uniqueidentifier,\n @kind varchar(20),\n @id uniqueidentifier,\n @expected_revision int",
       "source": "database/migrations/152_delete_unlinked_personal_drafts.sql"
+    },
+    {
+      "name": "DeletePersonalDraftRecord",
+      "kind": "PROCEDURE",
+      "signature": "@account_id uniqueidentifier,\n @actor_id uniqueidentifier,\n @kind varchar(20),\n @id uniqueidentifier,\n @expected_revision int,\n @submission_id uniqueidentifier=NULL,\n @submission_revision int=NULL",
+      "source": "database/migrations/153_delete_personal_draft_records.sql"
     }
   ],
   "groups": {

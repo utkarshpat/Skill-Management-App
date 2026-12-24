@@ -1,3 +1,4 @@
+import { deleteDraftRoute } from './personal-drafts.js';
 import { verifyRequestIdentity } from '../../shared/request-identity.js';
 import { readActorAccess, readReviewAccess, templateFeatureAvailable } from '../access/index.js';
 import { raw, type Express } from 'express';
@@ -49,7 +50,7 @@ export function registerClaimsRoutes(
     res.setHeader('Cache-Control', 'no-store');
     let actor: string | undefined;
     if (demo?.subject(req)) {
-      if (!demo.requestAllowed(req) || (req.method === 'POST' && !demo!.mutationAllowed(req))) {
+      if (!demo.requestAllowed(req) || (req.method !== 'GET' && !demo!.mutationAllowed(req))) {
         res.sendStatus(403);
         return;
       }
@@ -81,7 +82,7 @@ export function registerClaimsRoutes(
       (review
         ? !canReviewAssigned(state, person)
         : !can(state, person, 'skill.view', true) ||
-          ((req.method === 'POST' || req.path === '/catalogue') &&
+          ((req.method !== 'GET' || req.path === '/catalogue') &&
             (!can(state, person, 'skill.claim', true) || !can(state, person, 'skill.view'))))
     ) {
       res.sendStatus(403);
@@ -92,6 +93,10 @@ export function registerClaimsRoutes(
     if (review) res.locals.claimAccessState = state;
     next();
   });
+  app.delete(
+    '/api/my-skills/:id/draft',
+    deleteDraftRoute(dependencies?.claims, res => res.locals.claimActor),
+  );
   registerDomainExperienceRoutes(app, dependencies?.domainExperience);
   for (const root of ['/api/my-skills', '/api/skill-reviews']) {
     app.get(root + '/:claim/evidence', async (req, res) => {

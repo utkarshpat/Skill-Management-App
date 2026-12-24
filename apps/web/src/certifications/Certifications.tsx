@@ -79,7 +79,11 @@ export function Certifications({
   useEffect(() => {
     const refresh = () => setAttempt(value => value + 1);
     window.addEventListener('notifications-remote-updated', refresh);
-    return () => window.removeEventListener('notifications-remote-updated', refresh);
+    window.addEventListener('own-skills-updated', refresh);
+    return () => {
+      window.removeEventListener('own-skills-updated', refresh);
+      window.removeEventListener('notifications-remote-updated', refresh);
+    };
   }, []);
   const [viewing, setViewing] = useState<CertificationRecord>();
   const [focusFeedback, setFocusFeedback] = useState(false);

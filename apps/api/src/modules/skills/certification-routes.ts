@@ -1,3 +1,4 @@
+import { deleteDraftRoute } from './personal-drafts.js';
 import { verifyRequestIdentity } from '../../shared/request-identity.js';
 import { raw, type Express } from 'express';
 import { uploadChunk } from './upload-chunks.js';
@@ -95,6 +96,10 @@ export function registerCertificationRoutes(
       else next(e);
     }
   });
+  app.delete(
+    '/api/certifications/:id/draft',
+    deleteDraftRoute(deps?.certifications, res => res.locals.certificationContext.actor.id),
+  );
   app.get('/api/certifications', async (req, res, next) => {
     try {
       const portfolio =

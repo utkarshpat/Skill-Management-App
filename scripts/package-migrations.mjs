@@ -73,6 +73,7 @@ const migrations = [
   [150, '150_non_baseline_quotas_and_demand_matching.sql'],
   [151, '151_private_file_manifests.sql'],
   [152, '152_delete_unlinked_personal_drafts.sql'],
+  [153, '153_delete_personal_draft_records.sql'],
 ];
 const literal = value => "N'" + value.replaceAll("'", "''") + "'";
 export function transactionMigration(
@@ -215,6 +216,7 @@ complete, run 04_091_search_people_administration.sql first.
 63. Apply 63_150_non_baseline_quotas_and_demand_matching.sql after 149.
 64. Apply 64_151_private_file_manifests.sql after 150.
 65. Apply 65_152_delete_unlinked_personal_drafts.sql after 151.
+66. Apply 66_153_delete_personal_draft_records.sql after 152.
 64. Deploy the matching application ZIP, restore traffic and verify SSO, scoped totals/export,
    module audiences, request topic/recipient discovery, assigned-manager review and People & Access search.
 

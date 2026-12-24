@@ -1,3 +1,4 @@
+import { deletePersonalDraft } from './personal-drafts.js';
 import sql from 'mssql';
 import { withRuntimeDatabase } from '../../shared/database.js';
 import { AccessError } from '../../shared/errors.js';
@@ -11,6 +12,23 @@ import type {
 } from './certifications.js';
 
 export class SqlCertificationStore implements CertificationStore {
+  deleteDraft(
+    actor: string,
+    id: string,
+    revision: number,
+    submission?: { id: string; revision: number },
+  ) {
+    return deletePersonalDraft(
+      this.database,
+      this.account,
+      actor,
+      'CERTIFICATION',
+      id,
+      revision,
+      submission,
+    );
+  }
+
   constructor(
     private account: string,
     private database: typeof withRuntimeDatabase = withRuntimeDatabase,

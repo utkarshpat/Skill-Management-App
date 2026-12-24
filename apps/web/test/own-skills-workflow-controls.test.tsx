@@ -70,6 +70,14 @@ beforeEach(async () => {
         pageSize: 3,
         categories: [{ name: 'Data', count: 1 }],
       });
+    if (url === '/api/my-skills/' + original.id + '/draft') {
+      assert.equal(init?.method, 'DELETE');
+      writes.push(JSON.parse(String(init?.body)));
+      if (writeFailure)
+        return Response.json({ error: { message: 'Draft changed.' } }, { status: 409 });
+      claims = [];
+      return Response.json({ deleted: true });
+    }
     if (url === '/api/my-skills') {
       const body = JSON.parse(String(init?.body));
       writes.push(body);
@@ -370,4 +378,19 @@ test('empty skill profile can start an authorized first claim without creating a
     /Start building your skill profile/,
   );
   assert.equal(writes.length, 0);
+});
+
+test('skill draft deletion requires confirmation and retains the record on a conflict', async () => {
+  claims = [{ ...original }];
+  await mount();
+  await click('Delete SQL reporting draft');
+  await click('Keep draft');
+  assert.deepEqual(writes, []);
+  writeFailure = 409;
+  await click('Delete SQL reporting draft');
+  await click('Delete draft', document.querySelector('.form-dialog')!);
+  assert.match(document.body.textContent!, /Draft changed/);
+  assert.deepEqual(writes, [{ revision: 5 }]);
+  await click('Keep draft');
+  assert.ok(document.querySelector('[aria-label="Edit SQL reporting draft"]'));
 });

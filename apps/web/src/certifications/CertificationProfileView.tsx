@@ -1,3 +1,4 @@
+import { PersonalDraftDelete } from '../PersonalDraftDelete';
 import { useState } from 'react';
 import {
   Award,
@@ -320,6 +321,14 @@ export function CertificationProfileView({
                               >
                                 <Pencil size={15} />
                               </button>
+                            )}
+                            {canManage && record.canEdit && record.status === 'DRAFT' && (
+                              <PersonalDraftDelete
+                                record={record}
+                                name={record.certificationName}
+                                kind="certificate"
+                                disabled={loading}
+                              />
                             )}
                             {canRenew &&
                               record.status === 'APPROVED' &&

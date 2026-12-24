@@ -94,7 +94,7 @@ test('database operator checks are read-only; migrations select reviewed files, 
     await run('check');
     assert.equal(roleRead, true);
     assert.ok(logs.some(s => s.includes('1, 87')));
-    missing = new Set([86, 87, 148, 149, 150, 151, 152]);
+    missing = new Set([86, 87, 148, 149, 150, 151, 152, 153]);
     await run('migrate');
     assert.equal(process.exitCode, 0);
     assert.ok(commits > 80);
@@ -106,7 +106,7 @@ test('database operator checks are read-only; migrations select reviewed files, 
     assert.ok(batches.some(s => s.includes('CREATE OR ALTER PROCEDURE dbo.AiTokenBudget')));
     assert.ok(batches.some(s => s.includes('COALESCE(NULLIF(assigned.token_limit,0),@employee)')));
     assert.ok(batches.some(s => s.includes('#demandCertHits')));
-    assert.deepEqual(recorded, [86, 87, 148, 149, 150, 151, 152]);
+    assert.deepEqual(recorded, [86, 87, 148, 149, 150, 151, 152, 153]);
     assert.ok(logs.some(s => s.includes('Migration 148 applied.')));
     assert.ok(logs.some(s => s.includes('Migration 149 applied.')));
     assert.ok(logs.some(s => s.includes('Migration 150 applied.')));

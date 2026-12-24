@@ -61,6 +61,12 @@ export type CertificationChange =
       feedback: string;
     };
 export interface CertificationStore {
+  deleteDraft?(
+    actor: string,
+    id: string,
+    revision: number,
+    submission?: { id: string; revision: number },
+  ): Promise<void>;
   read(
     actor: string,
     query: CertificationQuery,

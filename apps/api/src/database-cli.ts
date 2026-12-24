@@ -185,6 +185,7 @@ if (command !== 'check' && command !== 'migrate') {
           [150, '150_non_baseline_quotas_and_demand_matching.sql'],
           [151, '151_private_file_manifests.sql'],
           [152, '152_delete_unlinked_personal_drafts.sql'],
+          [153, '153_delete_personal_draft_records.sql'],
         ] as const) {
           const transaction = new sql.Transaction(pool);
           await transaction.begin();

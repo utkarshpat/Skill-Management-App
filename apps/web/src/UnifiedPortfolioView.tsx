@@ -1,3 +1,4 @@
+import { PersonalDraftDelete } from './PersonalDraftDelete';
 import { displayProficiencyName } from './proficiency';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
@@ -766,6 +767,14 @@ export function UnifiedPortfolioView({
                                     <Pencil size={15} />
                                   </button>
                                 )}
+                              {canClaim && claim.status === 'DRAFT' && (
+                                <PersonalDraftDelete
+                                  record={claim}
+                                  name={claim.skillName}
+                                  kind="skill"
+                                  disabled={loading}
+                                />
+                              )}
                               {canClaim && claim.status !== 'APPROVED' && (
                                 <button
                                   type="button"
@@ -894,6 +903,17 @@ export function UnifiedPortfolioView({
                                 <Pencil size={15} />
                               </button>
                             )}
+                            {canManageCertificates &&
+                              record.canEdit &&
+                              onEditCertificate &&
+                              record.status === 'DRAFT' && (
+                                <PersonalDraftDelete
+                                  record={record}
+                                  name={record.certificationName}
+                                  kind="certificate"
+                                  disabled={loading}
+                                />
+                              )}
                             {canRenewCertificates &&
                               record.status === 'APPROVED' &&
                               (recordValidity === 'Expired' || recordValidity === 'Expires soon') &&

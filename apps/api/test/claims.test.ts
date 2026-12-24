@@ -78,7 +78,11 @@ test('own-skills HTTP binds actor to identity and denies revoked or fabricated p
   let options = 0,
     saves = 0,
     journeyReads = 0;
+  const deletes: unknown[] = [];
   const claims: ClaimsStore = {
+    deleteDraft: async (actor, claim, revision, submission) => {
+      deletes.push({ actor, claim, revision, submission });
+    },
     journey: async actor => {
       actors.push(actor);
       journeyReads++;
@@ -152,6 +156,17 @@ test('own-skills HTTP binds actor to identity and denies revoked or fabricated p
       ).status,
       400,
     );
+    const claim = randomUUID();
+    const remove = (body: object) =>
+      fetch(url + '/' + claim + '/draft', {
+        method: 'DELETE',
+        headers,
+        body: JSON.stringify(body),
+      });
+    assert.equal((await remove({ revision: 1, actorId: randomUUID() })).status, 400);
+    assert.equal((await remove({ revision: 1, submissionId: randomUUID() })).status, 400);
+    assert.equal((await remove({ revision: 1 })).status, 200);
+    assert.deepEqual(deletes, [{ actor: id, claim, revision: 1, submission: undefined }]);
     assert.equal(saves, 1);
     assert.ok(actors.every(actor => actor === id));
     state.people[0].overrides.push(
@@ -160,6 +175,8 @@ test('own-skills HTTP binds actor to identity and denies revoked or fabricated p
     );
     assert.equal((await fetch(url + '/catalogue', { headers })).status, 403);
     assert.equal(options, 1);
+    assert.equal((await remove({ revision: 1 })).status, 403);
+    assert.equal(deletes.length, 1);
     assert.equal(
       (await fetch(url, { method: 'POST', headers, body: JSON.stringify(draft()) })).status,
       403,
