@@ -1,8 +1,6 @@
 import { useState } from 'react';
 import { Trash2 } from 'lucide-react';
-import { authenticatedFetch } from './auth';
 import { readApiResponse } from './api-response';
-import { FormDialog } from './FormDialog';
 import { toast } from './toast';
 import type { Submission } from './capabilities/capability-model';
 
@@ -24,7 +22,12 @@ export function PersonalDraftDelete({
   kind: 'skill' | 'certificate';
   disabled: boolean;
 }) {
-  const [target, setTarget] = useState<{ id: string; revision: number; recordRevision: number }>();
+  const [target, setTarget] = useState<{
+    id: string;
+    revision: number;
+    recordRevision: number;
+    Dialog: typeof import('./FormDialog').FormDialog;
+  }>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   if (record.status !== 'DRAFT') return null;
@@ -40,10 +43,12 @@ export function PersonalDraftDelete({
     setError('');
     setBusy(true);
     try {
+      const { FormDialog: Dialog } = await import('./FormDialog');
       if (!submission) {
-        setTarget({ ...record, recordRevision: record.revision });
+        setTarget({ Dialog, ...record, recordRevision: record.revision });
         return;
       }
+      const { authenticatedFetch } = await import('./auth');
       const current = await readApiResponse<Submission>(
         await authenticatedFetch('/api/capability-submissions/' + encodeURIComponent(submission)),
         'Draft unavailable.',
@@ -60,7 +65,12 @@ export function PersonalDraftDelete({
         )
       )
         throw new Error('Draft changed. Refresh before retrying.');
-      setTarget({ id: current.id, revision: current.revision, recordRevision: record.revision });
+      setTarget({
+        Dialog,
+        id: current.id,
+        revision: current.revision,
+        recordRevision: record.revision,
+      });
     } catch (e) {
       toast.error((e as Error).message);
     } finally {
@@ -77,6 +87,7 @@ export function PersonalDraftDelete({
     setBusy(true);
     setError('');
     try {
+      const { authenticatedFetch } = await import('./auth');
       const result = await readApiResponse<{ deleted?: boolean }>(
         await authenticatedFetch(path, {
           method: 'DELETE',
@@ -111,7 +122,7 @@ export function PersonalDraftDelete({
         <Trash2 size={15} aria-hidden="true" />
       </button>
       {target && (
-        <FormDialog
+        <target.Dialog
           title={`Delete ${kind} draft?`}
           busy={busy}
           onClose={() => setTarget(undefined)}
@@ -144,7 +155,7 @@ export function PersonalDraftDelete({
             This permanently deletes the draft and removes its attachments from your profile. You
             cannot undo this action.
           </p>
-        </FormDialog>
+        </target.Dialog>
       )}
     </>
   );
