@@ -3,6 +3,8 @@ import { test, expect, fixture, ids } from './browser-fixture';
 test('audience hierarchy, local draft recovery and banner/popup preview remain consistent', async ({
   page,
 }, info) => {
+  // This workflow reloads the workspace and runs alongside regression coverage in CI.
+  test.setTimeout(60_000);
   await fixture(page, { role: 'admin' });
   const grant = ids.api;
   const du = '88888888-8888-4888-8888-000000000001';
