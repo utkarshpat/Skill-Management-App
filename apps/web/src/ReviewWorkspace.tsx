@@ -9,6 +9,7 @@ import { ArrowRight, Award, Clock3, RefreshCw, Search, ShieldCheck, X } from 'lu
 import { CertificationRecommendations } from './certifications/CertificationRecommendations';
 import { CapabilitySubmissions } from './capabilities/CapabilitySubmissions';
 import { DomainExperienceApprovals } from './DomainExperience';
+import { ReviewActor } from './business/ReviewAmendment';
 import './capability-workspace.css';
 import './review-workbench.css';
 import './certifications/certifications.css';
@@ -27,21 +28,23 @@ async function findCertificationApproval(id: string, signal: AbortSignal) {
 }
 
 export function ReviewWorkspace({
+  actorId,
   certificationsAllowed = false,
   issuerOnly = false,
   learningRecommendations,
 }: {
   certificationsAllowed?: boolean;
+  actorId?: string;
   issuerOnly?: boolean;
   learningRecommendations?: boolean;
 }) {
   const [certQueueCount, setCertQueueCount] = useState(0);
   if (issuerOnly)
     return (
-      <>
+      <ReviewActor.Provider value={actorId}>
         <CapabilitySubmissions review showEmpty />
         <CertificationReviewPanel view="queue" />
-      </>
+      </ReviewActor.Provider>
     );
   return (
     <Suspense
@@ -54,26 +57,28 @@ export function ReviewWorkspace({
         </section>
       }
     >
-      <SkillReviews
-        unified
-        includeCombined
-        learningRecommendations={learningRecommendations}
-        compactEmpty={certQueueCount > 0}
-        queueContent={
-          <>
-            <DomainExperienceApprovals />
-            {certificationsAllowed && (
-              <CertificationReviewPanel view="queue" onPendingCount={setCertQueueCount} />
-            )}
-          </>
-        }
-        teamContent={
-          certificationsAllowed ? <CertificationReviewPanel view="analytics" /> : undefined
-        }
-        recommendationContent={
-          certificationsAllowed ? <CertificationReviewPanel view="recommendations" /> : undefined
-        }
-      />
+      <ReviewActor.Provider value={actorId}>
+        <SkillReviews
+          unified
+          includeCombined
+          learningRecommendations={learningRecommendations}
+          compactEmpty={certQueueCount > 0}
+          queueContent={
+            <>
+              <DomainExperienceApprovals />
+              {certificationsAllowed && (
+                <CertificationReviewPanel view="queue" onPendingCount={setCertQueueCount} />
+              )}
+            </>
+          }
+          teamContent={
+            certificationsAllowed ? <CertificationReviewPanel view="analytics" /> : undefined
+          }
+          recommendationContent={
+            certificationsAllowed ? <CertificationReviewPanel view="recommendations" /> : undefined
+          }
+        />
+      </ReviewActor.Provider>
     </Suspense>
   );
 }

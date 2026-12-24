@@ -292,6 +292,7 @@ export function Workspace({
       {view === 'learning' && <Learning actionsContainer={pageActions} />}
       {view === 'skill-reviews' && (
         <SkillReviews
+          actorId={state.person.id}
           certificationsAllowed={Boolean(state.capabilities.certifications)}
           learningRecommendations={
             state.capabilities.learningRecommendations ?? Boolean(state.capabilities.learning)

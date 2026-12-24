@@ -57,6 +57,9 @@ interface Masters {
   certificationTotal: number;
   skillTotal: number;
 }
+export type ReviewDraft =
+  | { type: 'SKILL'; id: string; name: string; category: string }
+  | { type: 'CERTIFICATION'; name: string; provider: string; category: string };
 interface Amendment {
   id: string;
   type: string;
@@ -119,34 +122,40 @@ function workflowUnavailable(error: { status?: number }) {
 export function BusinessWorkflows({
   context,
   view,
+  reviewDraft,
+  onReviewClose,
   catalogueMode = false,
   experienceCatalogueAllowed = false,
   experienceRequestsAllowed = false,
 }: {
   context: BusinessContext;
+  reviewDraft?: ReviewDraft;
+  onReviewClose?: (saved: boolean) => void;
   view: 'amendments' | 'demand';
   catalogueMode?: boolean;
   experienceCatalogueAllowed?: boolean;
   experienceRequestsAllowed?: boolean;
 }) {
-  const [params, setParams] = useSearchParams();
-  const directCatalogue = view === 'amendments' && context.canApprove;
+  const [routeParams, setParams] = useSearchParams();
+  const params = reviewDraft ? new URLSearchParams() : routeParams;
+  const directCatalogue = !reviewDraft && view === 'amendments' && context.canApprove;
+  const [prefilled, setPrefilled] = useState(!reviewDraft);
   const [requestDetail, setRequestDetail] = useState<Amendment>();
   const [requestError, setRequestError] = useState('');
   const [openDefinitions, setOpenDefinitions] = useState<Set<string>>(() => new Set());
-  const [amendmentStep, setAmendmentStep] = useState(0);
+  const [amendmentStep, setAmendmentStep] = useState(reviewDraft ? 1 : 0);
   const [amendmentMode, setAmendmentMode] = useState<'new' | 'edit'>('new');
   const [selectedMaster, setSelectedMaster] = useState<Master>();
   const [providerName, setProviderName] = useState('');
   const [masterSearch, setMasterSearch] = useState(''),
-    [masterTerm, setMasterTerm] = useState(''),
+    [masterTerm, setMasterTerm] = useState(reviewDraft?.name ?? ''),
     [masterPage, setMasterPage] = useState(1);
   const [list, setList] = useState<List>(),
     [masters, setMasters] = useState<Masters>(),
     [error, setError] = useState(''),
     [page, setPage] = useState(1),
     [attempt, setAttempt] = useState(0),
-    [composing, setComposing] = useState(false),
+    [composing, setComposing] = useState(Boolean(reviewDraft)),
     [type, setType] = useState('CERTIFICATION'),
     [skillType, setSkillType] = useState<'TECHNICAL' | 'FUNCTIONAL'>('TECHNICAL'),
     [vendor, setVendor] = useState(''),
@@ -224,7 +233,7 @@ export function BusinessWorkflows({
     setOpenDefinitions(current => (current.size ? new Set() : current));
   }, [view, catalogueMode, page]);
   useEffect(() => {
-    if (catalogueMode) return;
+    if (catalogueMode || reviewDraft) return;
     const abort = new AbortController();
     setError('');
     authenticatedFetch(
@@ -263,16 +272,95 @@ export function BusinessWorkflows({
   useEffect(() => {
     if (!needsMasters) return;
     const abort = new AbortController();
-    authenticatedFetch(
-      '/api/business/workflow/masters?' +
-        new URLSearchParams({
-          page: String(masterPage),
-          search: masterTerm,
-          includeInactive: String(view === 'amendments'),
-        }),
-      { signal: abort.signal },
-    )
-      .then(r => readApiResponse<Masters>(r, 'Master choices are unavailable.'))
+    const load = async (search: string, page: number) =>
+      readApiResponse<Masters>(
+        await authenticatedFetch(
+          '/api/business/workflow/masters?' +
+            new URLSearchParams({
+              page: String(page),
+              search,
+              includeInactive: String(view === 'amendments'),
+            }),
+          { signal: abort.signal },
+        ),
+        'Master choices are unavailable.',
+      );
+    load(masterTerm, masterPage)
+      .then(async choices => {
+        if (!reviewDraft || prefilled || abort.signal.aborted) return choices;
+        const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+        const find = (page: Masters) =>
+          reviewDraft.type === 'SKILL'
+            ? page.skills.find(item => same(item.id, reviewDraft.id))
+            : page.certifications.find(
+                item =>
+                  same(item.name, reviewDraft.name) &&
+                  same(item.provider ?? '', reviewDraft.provider),
+              );
+        let target = find(choices);
+        const total =
+          reviewDraft.type === 'SKILL' ? choices.skillTotal : choices.certificationTotal;
+        for (let page = 2; !target && (page - 1) * choices.pageSize < total; page++) {
+          const more = await load(masterTerm, page);
+          if (more.revision !== choices.revision)
+            throw Error('Catalogue changed. Retry the request.');
+          target = find(more);
+        }
+        if (!target && reviewDraft.type === 'SKILL')
+          throw Error('The claimed skill is unavailable in the current catalogue.');
+        let issuer: Master | undefined;
+        if (!target && reviewDraft.type === 'CERTIFICATION') {
+          const providers = await load(reviewDraft.provider, 1);
+          if (providers.revision !== choices.revision)
+            throw Error('Catalogue changed. Retry the request.');
+          issuer = providers.providers.find(
+            p => p.active !== false && same(p.name, reviewDraft.provider),
+          );
+          for (
+            let page = 2;
+            !issuer && (page - 1) * providers.pageSize < providers.providerTotal;
+            page++
+          ) {
+            const more = await load(reviewDraft.provider, page);
+            if (more.revision !== choices.revision)
+              throw Error('Catalogue changed. Retry the request.');
+            issuer = more.providers.find(
+              p => p.active !== false && same(p.name, reviewDraft.provider),
+            );
+          }
+        }
+        if (abort.signal.aborted) return choices;
+        intent.current = crypto.randomUUID();
+        setType(reviewDraft.type);
+        setAmendmentStep(1);
+        setName(target?.name ?? reviewDraft.name);
+        setCategory(target?.category ?? reviewDraft.category);
+        setReason(
+          'Please review this catalogue entry for a pending ' +
+            (reviewDraft.type === 'SKILL' ? 'skill' : 'certificate') +
+            ' claim.',
+        );
+        setProvider(target?.providerId ?? issuer?.id ?? '');
+        setProviderName(
+          target?.provider ?? (reviewDraft.type === 'CERTIFICATION' ? reviewDraft.provider : ''),
+        );
+        if (target) {
+          setTarget(target.id);
+          setSelectedMaster({ ...target, catalogueRevision: choices.revision });
+          setAmendmentMode('edit');
+          setSkillType(target.skillType ?? 'TECHNICAL');
+          setVendor(target.vendor ?? '');
+          setDescription(target.description ?? '');
+          setActive(target.active !== false);
+          setRelatedCertifications(
+            (target.relatedCertifications ?? []).map(c => ({ ...c, id: c.id.toLowerCase() })),
+          );
+          setRelatedSkillIds((target.relatedSkillIds ?? []).map(id => id.toLowerCase()));
+          setSuggestSkills(Boolean(target.relatedSkillIds?.length));
+        }
+        setPrefilled(true);
+        return choices;
+      })
       .then(choices => {
         if (!abort.signal.aborted) {
           setMasters(choices);
@@ -394,7 +482,8 @@ export function BusinessWorkflows({
       setDecision(undefined);
       setComposing(false);
       setPage(1);
-      if (preview.command.operation === 'PROPOSE' && saved.id) {
+      if (reviewDraft) onReviewClose?.(true);
+      else if (preview.command.operation === 'PROPOSE' && saved.id) {
         const next = new URLSearchParams(params);
         next.set('request', saved.id);
         setParams(next);
@@ -412,6 +501,12 @@ export function BusinessWorkflows({
   }
   function draft() {
     if (!masters) return;
+    if (reviewDraft && type === 'CERTIFICATION' && !provider) {
+      setError(
+        'Choose an approved provider. If the issuer is missing, request that provider first.',
+      );
+      return;
+    }
     if (view === 'amendments' && type === 'CERTIFICATION') {
       const archived = unavailableMappedSkills(relatedSkillIds, knownSkills);
       if (archived.length) {
@@ -580,8 +675,8 @@ export function BusinessWorkflows({
     setError('');
     setAmendmentStep(1);
   }
-  return (
-    <section className="bo-panel">
+  const overview = (
+    <>
       <div className="bo-record-heading">
         <div>
           <h2>
@@ -1074,6 +1169,31 @@ export function BusinessWorkflows({
           )}
         </section>
       )}
+    </>
+  );
+  return (
+    <section className={reviewDraft ? undefined : 'bo-panel'}>
+      {!reviewDraft && overview}
+      {reviewDraft && !prefilled && (
+        <FormDialog title="Catalogue amendment request" onClose={() => onReviewClose?.(false)}>
+          {error ? (
+            <p role="alert">
+              {error}{' '}
+              <button
+                type="button"
+                onClick={() => {
+                  setError('');
+                  setAttempt(n => n + 1);
+                }}
+              >
+                Retry
+              </button>
+            </p>
+          ) : (
+            <p role="status">Checking catalogue entries…</p>
+          )}
+        </FormDialog>
+      )}
       {composing && !preview && termKind && amendmentStep === 1 && (
         <ExperienceCatalogueEntryDialog
           kind={termKind}
@@ -1089,7 +1209,7 @@ export function BusinessWorkflows({
           }}
         />
       )}
-      {composing && !preview && !(termKind && amendmentStep === 1) && (
+      {prefilled && composing && !preview && !(termKind && amendmentStep === 1) && (
         <FormDialog
           title={
             view === 'amendments'
@@ -1098,7 +1218,13 @@ export function BusinessWorkflows({
                 : `${amendmentMode === 'new' ? 'Add' : 'Amend'} ${typeLabel.toLowerCase()}`
               : 'New scoped demand'
           }
-          className={view === 'amendments' ? 'bo-amendment-dialog' : ''}
+          className={
+            reviewDraft
+              ? 'bo-amendment-dialog bo-review-request'
+              : view === 'amendments'
+                ? 'bo-amendment-dialog'
+                : ''
+          }
           subtitle={
             view === 'amendments'
               ? termKind
@@ -1109,13 +1235,14 @@ export function BusinessWorkflows({
               : undefined
           }
           page={view === 'amendments' ? amendmentStep : undefined}
+          initialFocus={reviewDraft ? 'input[name="catalogue-entry-name"]' : undefined}
           busy={busy}
-          onClose={() => setComposing(false)}
+          onClose={() => (reviewDraft ? onReviewClose?.(false) : setComposing(false))}
           onSubmit={view === 'amendments' && amendmentStep === 0 ? nextAmendmentStep : draft}
           formId="business-compose"
           footer={
             <>
-              {view === 'amendments' && amendmentStep === 1 && (
+              {!reviewDraft && view === 'amendments' && amendmentStep === 1 && (
                 <button
                   type="button"
                   className="secondary-button"
@@ -1135,7 +1262,7 @@ export function BusinessWorkflows({
                 type="button"
                 className="secondary-button"
                 disabled={busy}
-                onClick={() => setComposing(false)}
+                onClick={() => (reviewDraft ? onReviewClose?.(false) : setComposing(false))}
               >
                 Cancel
               </button>
@@ -1170,7 +1297,7 @@ export function BusinessWorkflows({
             </>
           }
         >
-          {view === 'amendments' && (
+          {view === 'amendments' && !reviewDraft && (
             <div
               className="bo-amendment-progress"
               aria-label={directCatalogue ? 'Catalogue save steps' : 'Request steps'}
@@ -1401,8 +1528,11 @@ export function BusinessWorkflows({
             {(view === 'demand' || amendmentStep === 1) && (
               <>
                 <label>
-                  Name <span className="bo-required">*</span>
+                  <span>
+                    Name <span className="bo-required">*</span>
+                  </span>
                   <input
+                    name="catalogue-entry-name"
                     required
                     maxLength={view === 'demand' ? 150 : 100}
                     placeholder={
@@ -1447,7 +1577,9 @@ export function BusinessWorkflows({
                   type !== 'PROVIDER' &&
                   !(type === 'SKILL' && skillType === 'FUNCTIONAL') && (
                     <label>
-                      Category <span className="bo-required">*</span>
+                      <span>
+                        Category <span className="bo-required">*</span>
+                      </span>
                       <input
                         required
                         maxLength={80}
@@ -1458,7 +1590,9 @@ export function BusinessWorkflows({
                   )}
                 {view === 'amendments' && type === 'CERTIFICATION' && (
                   <label>
-                    Provider <span className="bo-required">*</span>
+                    <span>
+                      Provider <span className="bo-required">*</span>
+                    </span>
                     <select
                       required
                       value={provider}
@@ -1469,7 +1603,11 @@ export function BusinessWorkflows({
                         );
                       }}
                     >
-                      <option value="">Choose approved provider</option>
+                      <option value="">
+                        {reviewDraft && providerName
+                          ? providerName + ' · Select approved provider'
+                          : 'Choose approved provider'}
+                      </option>
                       {directCatalogue && <option value="__new__">Enter a new issuer</option>}
                       {provider &&
                         provider !== '__new__' &&
@@ -1489,8 +1627,25 @@ export function BusinessWorkflows({
                     <span className="bo-note">
                       {directCatalogue
                         ? 'Choose the issuing organization. A new issuer is saved with this certification; an existing matching issuer is reused.'
-                        : 'Use the provider search above. If the issuer is missing, request that provider first.'}
+                        : reviewDraft
+                          ? 'Use the provider search below. If the issuer is missing, request that provider first.'
+                          : 'Use the provider search above. If the issuer is missing, request that provider first.'}
                     </span>
+                    {reviewDraft?.type === 'CERTIFICATION' && !provider && (
+                      <button
+                        type="button"
+                        className="secondary-button"
+                        disabled={busy}
+                        onClick={() => {
+                          resetSelection('PROVIDER', 'new');
+                          setName(reviewDraft.provider);
+                          setReason('Please add this issuer for a pending certificate claim.');
+                          setMasterTerm(reviewDraft.provider);
+                        }}
+                      >
+                        Request provider first
+                      </button>
+                    )}
                   </label>
                 )}
                 {view === 'amendments' &&
@@ -1807,6 +1962,7 @@ export function BusinessWorkflows({
       {preview && (
         <FormDialog
           title="Preview & confirm"
+          className={reviewDraft ? 'bo-review-request' : undefined}
           busy={busy}
           onClose={() => setPreview(undefined)}
           footer={

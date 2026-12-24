@@ -864,6 +864,27 @@
 .bo-amendment-dialog .bo-admin-form {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
+.form-dialog.bo-review-request {
+  height: min(820px, calc(100dvh - 32px));
+}
+.bo-review-request .bo-admin-form {
+  padding-top: 0;
+}
+.bo-review-request .bo-choice-search {
+  order: 1;
+}
+.bo-review-request .bo-review dl {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: 10px 14px;
+  overflow-wrap: anywhere;
+}
+.bo-review-request .bo-review dd {
+  margin: 0;
+}
+.bo-review-request .bo-review dt {
+  color: var(--muted);
+}
 @media (max-width: 600px) {
   .bo-amendment-dialog .bo-admin-form {
     grid-template-columns: minmax(0, 1fr);

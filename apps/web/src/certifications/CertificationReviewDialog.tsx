@@ -5,6 +5,7 @@ import { AskSkillGenie, certificateQuestion } from '../AskSkillGenie';
 import type { CertificationRecord } from './types';
 import { credentialValidity } from './certification-model';
 import { CertificationImage } from './CertificationImage';
+import { ReviewAmendment } from '../business/ReviewAmendment';
 export function CertificationReviewDialog({
   certification,
   onClose,
@@ -165,6 +166,19 @@ export function CertificationReviewDialog({
           </a>
         )}
         {certification.notes && <p>{certification.notes}</p>}
+        {canDecide &&
+          certification.status === 'SUBMITTED' &&
+          certification.reviewAccess?.allowed && (
+            <ReviewAmendment
+              reviewerId={certification.reviewerId}
+              draft={{
+                type: 'CERTIFICATION',
+                name: certification.certificationName,
+                category: certification.category,
+                provider: certification.provider,
+              }}
+            />
+          )}
         <p>
           Check the credential details and issuer link. Approval does not extend validity or
           establish skill proficiency.

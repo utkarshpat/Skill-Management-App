@@ -16,6 +16,7 @@ import type { Claim } from './MySkills';
 import { ReviewHistory } from './ReviewHistory';
 import { ReviewAssistance } from './ReviewAssistance';
 import { ClaimReviewAccess } from './ClaimReviewAccess';
+import { ReviewAmendment } from './business/ReviewAmendment';
 import { ClaimEvidence } from './ClaimEvidence';
 import { RelatedCapabilities } from './capabilities/RelatedCapabilities';
 import { formatSkillDate } from './skill-dates';
@@ -215,6 +216,16 @@ export function SkillClaimDialog({
         {review ? (
           <aside className="claim-decision-panel">
             <h3>Your decision</h3>
+            {allowed && claim.status === 'SUBMITTED' && (
+              <ReviewAmendment
+                draft={{
+                  type: 'SKILL',
+                  id: claim.skillId,
+                  name: claim.skillName,
+                  category: claim.category,
+                }}
+              />
+            )}
             {history && <ClaimReviewAccess decision={claim.reviewAccess} />}
             <div className="claim-decision-choices">
               {[

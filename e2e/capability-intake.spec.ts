@@ -129,7 +129,9 @@ test('certificate upload waits for confirmed storage when availability fails', a
   const dialog = page.getByRole('dialog', { name: 'Add skill', exact: true });
   await dialog.getByRole('button', { name: 'Add certificate', exact: true }).click();
   await expect(dialog.locator('input[type="file"]')).toBeDisabled();
-  await expect(dialog.getByLabel('Certification name')).toBeEnabled();
+  await expect(
+    dialog.getByRole('combobox', { name: 'Choose an approved credential definition' }),
+  ).toBeEnabled();
   available = true;
   await dialog.getByRole('button', { name: 'Retry upload availability' }).click();
   await expect(dialog.locator('input[type="file"]')).toBeEnabled();
@@ -185,6 +187,7 @@ test('certificate-only intake saves and submits with background requests pending
       .getByRole('button', { name: 'Add certificate' })
       .click();
     const dialog = page.getByRole('dialog', { name: 'Add certificate', exact: true });
+    await dialog.getByRole('button', { name: 'Enter an unlisted certificate' }).click();
     await dialog.getByLabel('Certification name').fill('Certificate-only test');
     await dialog.getByLabel('Issuer').fill('Test issuer');
     await dialog.getByLabel('Category').fill('Engineering');
@@ -306,6 +309,14 @@ test('Add skill defaults to Technical and can select a flat Functional skill by 
     route.fulfill({ status: 503, json: { error: { message: 'Options unavailable' } } }),
   );
   await page.route('**/api/my-skills/domain-experience', route => {
+    if (route.request().method() === 'POST') {
+      expect(route.request().postDataJSON()).toMatchObject({
+        domainId: 'domain-1',
+        startOn: '2025-01-01',
+        rank: 2,
+      });
+      return route.fulfill({ json: {} });
+    }
     expect(route.request().method()).toBe('GET');
     return route.fulfill({
       json: { canClaim: true, terms: [{ id: 'domain-1', kind: 'DOMAIN', name: 'Testing' }] },
@@ -341,12 +352,12 @@ test('Add skill defaults to Technical and can select a flat Functional skill by 
   await page.getByRole('button', { name: 'Add skill', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Add skill', exact: true });
   await expect(dialog.getByLabel('Search related skills')).toBeEnabled();
-  const certificate = (await dialog
-    .getByRole('button', { name: 'Add certificate', exact: true })
-    .boundingBox())!;
-  const skillType = (await dialog.getByRole('group', { name: 'Skill type' }).boundingBox())!;
-  expect(skillType.y).toBeGreaterThanOrEqual(certificate.y + certificate.height);
-  expect(Math.abs(skillType.x - certificate.x)).toBeLessThan(1);
+  await expect(
+    dialog.locator('.cap-skill-controls').getByRole('button', { name: 'Add certificate' }),
+  ).toHaveCount(0);
+  const support = dialog.locator('.cap-skill-support');
+  await expect(support.getByRole('button', { name: 'Add certificate', exact: true })).toBeVisible();
+  await expect(support.getByRole('button', { name: 'Link existing certificate' })).toBeDisabled();
   await expect(dialog.getByRole('button', { name: 'Technical', exact: true })).toHaveAttribute(
     'aria-pressed',
     'true',
@@ -366,6 +377,10 @@ test('Add skill defaults to Technical and can select a flat Functional skill by 
   const domain = dialog.getByRole('region', { name: 'Add domain experience' });
   await domain.getByLabel('Work domain').selectOption('domain-1');
   await expect(page.getByRole('dialog')).toHaveCount(1);
+  await expect(
+    dialog.locator('.form-dialog-footer').getByRole('button', { name: 'Submit to N+1' }),
+  ).toBeVisible();
+  await expect(domain.getByRole('button', { name: 'Submit to N+1' })).toHaveCount(0);
   await expect(dialog.getByLabel('Search related skills')).toBeHidden();
   await domain.getByRole('button', { name: 'Back to skills', exact: true }).click();
   await expect(dialog.getByRole('button', { name: 'Functional', exact: true })).toHaveAttribute(
@@ -376,6 +391,50 @@ test('Add skill defaults to Technical and can select a flat Functional skill by 
   await expect(dialog.getByRole('button', { name: 'Remove Oracle EPM' })).toBeVisible();
   await dialog.getByRole('button', { name: 'Domain', exact: true }).click();
   await expect(domain.getByLabel('Work domain')).toHaveValue('domain-1');
+  await domain.getByLabel('Start date').fill('2025-01-01');
+  await domain.getByLabel('Proposed level').selectOption('2');
+  await dialog
+    .locator('.form-dialog-footer')
+    .getByRole('button', { name: 'Submit to N+1' })
+    .click();
+  await expect(dialog.getByLabel('Search related skills')).toBeVisible();
+});
+
+test('returning to Certificates opens the form and filters catalogue matches as you type', async ({
+  page,
+}) => {
+  await mockIntake(page);
+  await page.route('**/api/capability-submissions/options', route =>
+    route.fulfill({
+      json: {
+        claims: [],
+        certifications: [],
+        definitions: [
+          {
+            id: 'scrum',
+            name: 'Scrum Fundamentals',
+            provider: 'Scrum Institute',
+            category: 'Agile',
+          },
+          { id: 'azure', name: 'Azure Fundamentals', provider: 'Microsoft', category: 'Cloud' },
+        ],
+      },
+    }),
+  );
+  await page.goto('/my-skills');
+  await page.getByRole('button', { name: 'Add skill', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Add skill', exact: true });
+  await dialog.getByRole('button', { name: 'Certificates', exact: true }).click();
+  const catalogue = dialog.getByRole('combobox', {
+    name: 'Choose an approved credential definition',
+  });
+  await catalogue.fill('sc');
+  await expect(dialog.getByRole('option', { name: /Scrum Fundamentals/ })).toBeVisible();
+  await expect(dialog.getByRole('option', { name: /Azure Fundamentals/ })).toHaveCount(0);
+  await dialog.getByRole('option', { name: /Scrum Fundamentals/ }).click();
+  await expect(catalogue).toHaveValue('Scrum Fundamentals');
+  await expect(dialog.locator('.cap-credential-summary')).toHaveText('Scrum Institute · Agile');
+  await expect(dialog.getByLabel('Certification name', { exact: true })).toHaveCount(0);
 });
 
 test('portfolio add actions open the right step and preserve the linked draft when switching', async ({
@@ -397,6 +456,7 @@ test('portfolio add actions open the right step and preserve the linked draft wh
   await expect(
     certificateEntry.getByRole('button', { name: 'Certificates', exact: true }),
   ).toHaveAttribute('aria-current', 'step');
+  await certificateEntry.getByRole('button', { name: 'Enter an unlisted certificate' }).click();
   await certificateEntry.getByLabel('Certification name').fill('Certificate entered before upload');
   await certificateEntry.getByRole('button', { name: 'Skills', exact: true }).click();
   await certificateEntry.getByRole('button', { name: 'Certificates', exact: true }).click();
@@ -433,6 +493,7 @@ test('portfolio add actions open the right step and preserve the linked draft wh
     mimeType: 'text/plain',
     buffer: Buffer.from('Synthetic proof of SQL certification'),
   });
+  await composer.getByRole('button', { name: 'Enter an unlisted certificate' }).click();
   await composer.getByLabel('Certification name').fill('Synthetic SQL credential');
   await composer.getByLabel(/^Issuer/).fill('Example issuer');
   await composer.getByLabel('Category').fill('Databases');
@@ -547,6 +608,7 @@ test('late skill options keep inherited links on the original certificate only',
     await page.goto(`/certifications?editRecord=${record.id}`);
     const dialog = page.getByRole('dialog', { name: 'Add certificate', exact: true });
     await dialog.getByRole('button', { name: 'Add another certificate' }).click();
+    await dialog.getByRole('button', { name: 'Enter an unlisted certificate' }).click();
     await dialog.getByLabel('Certification name').last().fill('Unrelated credential');
     const saved = page.waitForRequest(
       request =>

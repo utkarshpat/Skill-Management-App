@@ -235,11 +235,10 @@ test('AI autofill selects the approved credential and certificate upload precede
   assert.equal(saved, 0);
   assert.match(base().textContent!, /Catalogue credential selected \(96% match\)/);
   assert.equal(
-    [...base().querySelectorAll('select')].find(select =>
-      select.parentElement?.textContent?.includes('Choose an approved credential definition'),
-    )?.value,
-    'azure-definition',
+    base().querySelector<HTMLInputElement>('input[role="combobox"]')?.value,
+    'Azure Fundamentals',
   );
+  assert.doesNotMatch(base().querySelector('.cap-fields')!.textContent!, /Certification name \*/);
   await click('Continue', base());
   await click('Preview', base());
   await click('Submit for approval', base());
@@ -257,6 +256,7 @@ test('unmatched certificate autofill preserves manual identity and points to N+1
     entry: 'certificate',
     initialEvidenceFile: new File(['Unlisted certificate'], 'unlisted.txt', { type: 'text/plain' }),
   });
+  await click('Enter an unlisted certificate', base());
   await fill('Certification name', 'My manual credential', base());
   await click('Autofill with AI', base());
   assert.match(base().textContent!, /Not available in the catalogue.*ask your N\+1/);
@@ -298,10 +298,19 @@ test('approved skills and credentials can be linked without new proficiency or r
   const result = base().querySelector('.cap-skill-results')!;
   await click('SQL reporting', result);
   assert.match(skill().textContent!, /linked without changing its proficiency/);
-  const supporting = skill().querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+  await click('Done', skill());
+  await click('Link existing certificate', base());
+  await fill('Search existing certificates', 'unmatched', base());
+  assert.match(
+    base().querySelector('.cap-skill-support')!.textContent!,
+    /No matching approved certificates/,
+  );
+  await fill('Search existing certificates', 'azu', base());
+  const supporting = base().querySelector<HTMLInputElement>(
+    '.cap-skill-support input[type="checkbox"]',
+  )!;
   assert.equal(supporting.checked, false);
   await act(async () => supporting.click());
-  await click('Done', skill());
   await click('Preview', base());
   assert.match(base().querySelector('footer')!.textContent!, /Save links/, base().textContent!);
   await click('Save links', base());
@@ -381,13 +390,11 @@ test('renewal requires a new file and AI extraction preserves the original crede
     new File(['Renewed credential'], 'renewal.txt', { type: 'text/plain' }),
   );
   await click('Autofill with AI', base());
-  const named = (label: string) =>
-    [...base().querySelectorAll('label')]
-      .find(l => l.textContent?.trim().startsWith(label))!
-      .querySelector('input')!;
-  assert.equal(named('Certification name').value, 'Oracle Database SQL');
-  assert.equal(named('Issuer').value, 'Oracle');
-  assert.equal(named('Issuer').disabled, true);
+  assert.match(
+    base().querySelector('.cap-credential-summary')!.textContent!,
+    /Oracle Database SQL.*Oracle/,
+  );
+  assert.equal(base().querySelector('.cap-fields input[role="combobox"]'), null);
   assert.equal(calls.length, 1);
   assert.equal(saved, 0);
 });

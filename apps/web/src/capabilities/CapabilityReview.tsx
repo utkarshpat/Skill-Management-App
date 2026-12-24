@@ -7,6 +7,7 @@ import type { AssistantRecordAction } from '../assistant-record';
 import { authenticatedFetch } from '../auth';
 import { readApiResponse } from '../api-response';
 import { CapabilityEvidence } from './CapabilityEvidence';
+import { ReviewAmendment } from '../business/ReviewAmendment';
 import { toast } from '../toast';
 import type { Submission } from './capability-model';
 import {
@@ -625,6 +626,26 @@ export function CapabilityReview({
 
               {canDecide && row.needsReview && (
                 <footer className="cap-review-decision-footer">
+                  {data?.reviewerId && (
+                    <ReviewAmendment
+                      reviewerId={data.reviewerId}
+                      draft={
+                        isSkill
+                          ? {
+                              type: 'SKILL',
+                              id: row.skillId,
+                              name: row.name,
+                              category: row.category,
+                            }
+                          : {
+                              type: 'CERTIFICATION',
+                              name: row.name,
+                              provider: row.provider,
+                              category: row.category,
+                            }
+                      }
+                    />
+                  )}
                   <div className="cap-decision-choice-row">
                     <span className="cap-decision-legend">
                       {decision.action

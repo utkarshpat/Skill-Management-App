@@ -9,6 +9,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { authenticatedFetch } from './auth';
 import { readApiResponse } from './api-response';
 import { FormDialog } from './FormDialog';
@@ -115,6 +116,11 @@ function ReadState({ error, refresh }: { error?: string; refresh: () => void }) 
     <p role="status">Loading domain experience…</p>
   );
 }
+type InlineClaim = {
+  onBusy: (busy: boolean) => void;
+  onChange: () => void;
+  submitSlot: HTMLElement | null;
+};
 function EditDialog({
   title,
   save,
@@ -134,7 +140,7 @@ function EditDialog({
   valid?: boolean;
   onBack?: () => void;
   subtitle?: string;
-  inline?: { onBusy: (busy: boolean) => void; onChange: () => void };
+  inline?: InlineClaim;
 }) {
   const [busy, setBusy] = useState(false),
     [error, setError] = useState('');
@@ -157,6 +163,11 @@ function EditDialog({
       inline?.onBusy(false);
     }
   }
+  const submitButton = (
+    <button className="primary-button" disabled={busy || !valid} type="submit" form={formId}>
+      {busy ? 'Saving…' : label}
+    </button>
+  );
   const actions = (
     <>
       <button
@@ -167,9 +178,7 @@ function EditDialog({
       >
         {inline ? 'Back to skills' : onBack ? 'Back' : 'Cancel'}
       </button>
-      <button className="primary-button" disabled={busy || !valid} type="submit" form={formId}>
-        {busy ? 'Saving…' : label}
-      </button>
+      {!inline && submitButton}
     </>
   );
   const form = (
@@ -183,6 +192,7 @@ function EditDialog({
         </p>
       )}
       {inline && <div className="dx-inline-actions">{actions}</div>}
+      {inline?.submitSlot && createPortal(submitButton, inline.submitSlot)}
     </form>
   );
   if (inline) return form;
@@ -424,7 +434,7 @@ function ExperienceDialog({
   entry?: Experience;
   onClose: () => void;
   onSaved: () => void;
-  inline?: { onBusy: (busy: boolean) => void; onChange: () => void };
+  inline?: InlineClaim;
 }) {
   const [intentId] = useState(() => (entry ? undefined : crypto.randomUUID()));
   const [draft, setDraft] = useState({
@@ -538,11 +548,13 @@ export function DomainExperienceClaimForm({
   onSaved,
   onBusy,
   onChange,
+  submitSlot,
 }: {
   onBack: () => void;
   onSaved: () => void;
   onBusy: (busy: boolean) => void;
   onChange: () => void;
+  submitSlot: HTMLElement | null;
 }) {
   const { data, error, refresh } = useExperienceData<ExperienceData>(ownPath);
   return (
@@ -554,7 +566,7 @@ export function DomainExperienceClaimForm({
           terms={data.terms}
           onClose={onBack}
           onSaved={onSaved}
-          inline={{ onBusy, onChange }}
+          inline={{ onBusy, onChange, submitSlot }}
         />
       ) : (
         <p role="status">

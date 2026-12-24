@@ -81,6 +81,7 @@ export interface SelectedCertificate {
   staged?: boolean;
 }
 export interface Submission {
+  reviewerId?: string;
   id: string;
   revision: number;
   status: string;

@@ -74,6 +74,7 @@ test('a received certification recommendation link works without portfolio acces
 const submission = '88888888-8888-4888-8888-000000000001';
 const submitted = {
   id: submission,
+  reviewerId: ids.person,
   revision: 5,
   status: 'SUBMITTED',
   canReroute: true,
@@ -143,6 +144,74 @@ async function review(
   await page.goto('/test/e2e/harness.html?fixture=' + mode);
   return writes;
 }
+test('manager can request a skill correction and a new credential without deciding the claim', async ({
+  page,
+}) => {
+  const decisions = await review(page, {});
+  const credential = submitted.certifications[0];
+  const skill = submitted.skills[0];
+  const writes: any[] = [];
+  await page.route('**/api/business/workflow/masters?**', route =>
+    route.fulfill({
+      json: {
+        revision: 1,
+        page: 1,
+        pageSize: 25,
+        skillTotal: 1,
+        providerTotal: 1,
+        certificationTotal: 0,
+        skills: [
+          {
+            id: skill.skillId,
+            name: skill.name,
+            category: skill.category,
+            description: 'Catalogue description',
+            active: true,
+          },
+        ],
+        certifications: [],
+        providers: [{ id: 'issuer', name: credential.provider, active: true }],
+      },
+    }),
+  );
+  await page.route('**/api/business/workflow/preview', route => {
+    const command = route.request().postDataJSON();
+    return route.fulfill({
+      json: { receipt: 'receipt', command, details: command.payload, revision: 1 },
+    });
+  });
+  await page.route('**/api/business/workflow', route => {
+    writes.push(route.request().postDataJSON());
+    return route.fulfill({ json: { id: 'request' } });
+  });
+  const row = page
+    .locator('article')
+    .filter({ has: page.getByRole('radiogroup', { name: 'Decision for SQL' }) });
+  await row.getByRole('radio', { name: 'Request changes', exact: true }).click();
+  const note = row.getByRole('textbox', { name: /Feedback notes/ });
+  await note.fill('Keep this review note');
+  for (const [index, item] of [skill, credential].entries()) {
+    await page.getByRole('button', { name: 'Request catalogue amendment' }).nth(index).click();
+    const dialog = page.getByRole('dialog', {
+      name: index ? 'Add certification' : 'Amend technical skill',
+    });
+    await expect(dialog.getByLabel(/^Name/)).toHaveValue(
+      index ? credential.certificationName : skill.name,
+    );
+    await expect(dialog.getByLabel(/^Category/)).toHaveValue(item.category);
+    if (index) await expect(dialog.getByLabel(/^Provider/)).toHaveValue('issuer');
+    await dialog.getByRole('button', { name: 'Preview request' }).click();
+    await page.getByRole('button', { name: 'Submit amendment request' }).click();
+    await expect(note).toHaveValue('Keep this review note');
+  }
+  expect(
+    writes.map(write => [write.operation, write.payload.type, write.payload.targetId]),
+  ).toEqual([
+    ['PROPOSE', 'SKILL', skill.skillId],
+    ['PROPOSE', 'CERTIFICATION', null],
+  ]);
+  expect(decisions).toHaveLength(0);
+});
 test('manager review: change requests require notes and approvals can be saved without them', async ({
   page,
 }) => {

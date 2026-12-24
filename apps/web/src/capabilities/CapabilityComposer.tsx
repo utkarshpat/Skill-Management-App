@@ -7,6 +7,7 @@ import {
   Award,
   Check,
   Info,
+  Link2,
   Pencil,
   Plus,
   Search,
@@ -20,6 +21,7 @@ import type { Claim } from '../MySkills';
 import { fetchOwnSkillProfile } from '../own-skill-profile';
 import { FormDialog } from '../FormDialog';
 import { DomainExperienceClaimForm } from '../DomainExperience';
+import { RecommendationPicker } from '../certifications/RecommendationPicker';
 import { authenticatedFetch } from '../auth';
 import { readApiResponse } from '../api-response';
 import { toast } from '../toast';
@@ -58,6 +60,56 @@ import {
   mergeCertificateAutofillFields,
 } from './certificate-intake';
 const root = '/api/capability-submissions';
+type CredentialDefinition = {
+  id: string;
+  name: string;
+  provider: string;
+  category: string;
+  relatedSkills?: SkillChoice[];
+};
+
+function CredentialDefinitionPicker({
+  definitions,
+  selected,
+  onSelect,
+  loading,
+}: {
+  definitions: CredentialDefinition[];
+  selected?: CredentialDefinition;
+  onSelect: (definition: CredentialDefinition) => void;
+  loading: boolean;
+}) {
+  const [query, setQuery] = useState<string>();
+  const search = query?.trim().toLowerCase() ?? '';
+  const matches = definitions.filter(definition =>
+    `${definition.name} ${definition.provider} ${definition.category}`
+      .toLowerCase()
+      .includes(search),
+  );
+  return (
+    <RecommendationPicker
+      label="Choose an approved credential definition"
+      placeholder="Search certification, issuer or category…"
+      maxLength={200}
+      query={query ?? ''}
+      selected={query === undefined ? selected : undefined}
+      options={matches}
+      describe={definition => `${definition.provider} · ${definition.category}`}
+      onQueryChange={setQuery}
+      onSelect={definition => {
+        onSelect(definition);
+        setQuery(undefined);
+      }}
+      status={
+        loading
+          ? 'Loading catalogue credentials…'
+          : !matches.length
+            ? 'No matching credentials.'
+            : undefined
+      }
+    />
+  );
+}
 type CredentialMatch =
   | {
       status: 'matched';
@@ -68,7 +120,7 @@ type CredentialMatch =
 
 const catalogueMessages = {
   not_found:
-    'Not available in the catalogue. Enter the certificate details manually and ask your N+1 to request a catalogue amendment if needed.',
+    'Not available in the catalogue. Choose Enter an unlisted certificate and ask your N+1 to request a catalogue amendment if needed.',
   ambiguous:
     'Several catalogue credentials are too close to choose automatically. Select the exact credential, or ask your N+1 for a catalogue amendment if it is missing.',
   unreadable:
@@ -303,6 +355,10 @@ export function CapabilityComposer({
   const [skillType, setSkillType] = useState<'TECHNICAL' | 'FUNCTIONAL'>('TECHNICAL');
   const [domainTab, setDomainTab] = useState<'active' | 'inactive'>();
   const [domainBusy, setDomainBusy] = useState(false);
+  const [domainSubmitSlot, setDomainSubmitSlot] = useState<HTMLSpanElement | null>(null);
+  const [linkSkill, setLinkSkill] = useState<string>();
+  const [linkSearch, setLinkSearch] = useState('');
+  const [manualIdentity, setManualIdentity] = useState<Record<string, boolean>>({});
   const domainDirty = useRef(false);
   const showingDomain = page === 1 && allowDomainClaim && domainTab === 'active';
   const [cataloguePage, setCataloguePage] = useState(1);
@@ -331,7 +387,7 @@ export function CapabilityComposer({
   const [initializing, setInitializing] = useState(true),
     [personalReady, setPersonalReady] = useState(false),
     [bootstrapAttempt, setBootstrapAttempt] = useState(0),
-    [definitions, setDefinitions] = useState<any[]>([]);
+    [definitions, setDefinitions] = useState<CredentialDefinition[]>([]);
   const [draftReady, setDraftReady] = useState(!submissionId);
   const [draftAttempt, setDraftAttempt] = useState(0);
   const [draftLoading, setDraftLoading] = useState(Boolean(submissionId));
@@ -408,44 +464,61 @@ export function CapabilityComposer({
       )
       .map(existingCertificate),
   ];
-  const skillCertificates = (skillId: string) => (
-    <fieldset disabled={working} className="cap-related cap-skill-certificates cap-wide">
-      <legend>Supporting certificates</legend>
-      {!certificateChoices.length && <p>No approved certificates or uploads to link.</p>}
-      {certs.length >= 10 && <p>You can include up to 10 certificates in a submission.</p>}
-      {certificateChoices.map((certificate, index) => {
-        const selected = certs.find(c => c.id === certificate.id);
-        return (
-          <label key={certificate.id}>
-            <input
-              type="checkbox"
-              checked={certificate.skillIds.includes(skillId)}
-              disabled={!selected && certs.length >= 10}
-              onChange={event => {
-                if (!event.target.checked) {
-                  replaceCertificates(
-                    certs.flatMap(c =>
-                      c.id === certificate.id ? unlinkCertificateSkill(c, skillId) : [c],
-                    ),
-                  );
-                } else if (selected) {
-                  patchCertificate(selected.id, {
-                    skillIds: [...new Set([...selected.skillIds, skillId])],
-                  });
-                } else {
-                  setHasCertificate(true);
-                  replaceCertificates([...certs, { ...certificate, skillIds: [skillId] }]);
-                }
-              }}
-            />
-            {certificate.fields.certificationName || `Certificate ${index + 1}`}
-            {certificate.fields.provider && ` · ${certificate.fields.provider}`}
-            {certificate.reuse && ' · Approved'}
-          </label>
-        );
-      })}
-    </fieldset>
-  );
+  const skillCertificates = (skillId: string, existingOnly = false) => {
+    const choices = existingOnly
+      ? certificateChoices.filter(
+          c =>
+            c.reuse &&
+            `${c.fields.certificationName} ${c.fields.provider}`
+              .toLowerCase()
+              .includes(linkSearch.trim().toLowerCase()),
+        )
+      : certificateChoices;
+    return (
+      <fieldset disabled={working} className="cap-related cap-skill-certificates cap-wide">
+        <legend>Supporting certificates</legend>
+        {!choices.length && (
+          <p>
+            {existingOnly
+              ? 'No matching approved certificates.'
+              : 'No approved certificates or uploads to link.'}
+          </p>
+        )}
+        {certs.length >= 10 && <p>You can include up to 10 certificates in a submission.</p>}
+        {choices.map((certificate, index) => {
+          const selected = certs.find(c => c.id === certificate.id);
+          return (
+            <label key={certificate.id}>
+              <input
+                type="checkbox"
+                checked={certificate.skillIds.includes(skillId)}
+                disabled={!selected && certs.length >= 10}
+                onChange={event => {
+                  if (!event.target.checked) {
+                    replaceCertificates(
+                      certs.flatMap(c =>
+                        c.id === certificate.id ? unlinkCertificateSkill(c, skillId) : [c],
+                      ),
+                    );
+                  } else if (selected) {
+                    patchCertificate(selected.id, {
+                      skillIds: [...new Set([...selected.skillIds, skillId])],
+                    });
+                  } else {
+                    setHasCertificate(true);
+                    replaceCertificates([...certs, { ...certificate, skillIds: [skillId] }]);
+                  }
+                }}
+              />
+              {certificate.fields.certificationName || `Certificate ${index + 1}`}
+              {certificate.fields.provider && ` · ${certificate.fields.provider}`}
+              {certificate.reuse && ' · Approved'}
+            </label>
+          );
+        })}
+      </fieldset>
+    );
+  };
   const patchSkill = (skillId: string, patch: Partial<SelectedSkill>) => {
     dirty.current = true;
     setSkills(old => old.map(s => (s.id === skillId ? { ...s, ...patch } : s)));
@@ -500,9 +573,9 @@ export function CapabilityComposer({
         ),
       );
   }
-  const addCertificate = () => {
+  const addCertificate = (markDirty = true) => {
     if (working || certs.length >= 10) return;
-    dirty.current = true;
+    if (markDirty) dirty.current = true;
     const certificateId = crypto.randomUUID();
     setExpandedCertificate(certificateId);
     setHasCertificate(true);
@@ -843,7 +916,7 @@ export function CapabilityComposer({
             if (!abort.signal.aborted) setSearching(false);
           });
       },
-      cataloguePage === 1 && query.trim() ? 250 : 0,
+      cataloguePage === 1 && query.trim() ? 150 : 0,
     );
     return () => {
       clearTimeout(timer);
@@ -1240,178 +1313,202 @@ export function CapabilityComposer({
       if (mounted.current) setBusy(false);
     }
   }
-  const certificateFieldsUI = (c: SelectedCertificate) => (
-    <div className="cap-fields">
-      <label className="cap-wide">
-        Choose an approved credential definition
-        <select
-          disabled={working || c.reuse || Boolean(c.renewedFromId) || !personalReady}
-          value={
-            definitions.find(
-              d =>
-                d.name === c.fields.certificationName &&
-                d.provider === c.fields.provider &&
-                d.category === c.fields.category,
-            )?.id ?? ''
-          }
-          onChange={e => {
-            const definition = definitions.find(d => d.id === e.target.value);
-            if (definition) {
-              patchCertificate(c.id, {
-                fields: {
-                  ...c.fields,
-                  certificationName: definition.name,
-                  provider: definition.provider,
-                  category: definition.category,
-                },
-              });
-              setSuggestions(previous =>
-                mergeCertificateSuggestions(
-                  previous,
-                  c.id,
-                  (definition.relatedSkills ?? []).map((skill: SkillChoice) => ({
-                    skill,
-                    reason:
-                      'Catalogue mapping — confirm this skill is supported by your certificate.',
-                  })),
-                ),
+  const certificateFieldsUI = (c: SelectedCertificate) => {
+    const selected = definitions.find(
+      d =>
+        d.name === c.fields.certificationName &&
+        d.provider === c.fields.provider &&
+        d.category === c.fields.category,
+    );
+    const lockedIdentity = c.reuse || Boolean(c.renewedFromId);
+    const manual =
+      !lockedIdentity && !selected && (manualIdentity[c.id] || Boolean(c.fields.certificationName));
+    return (
+      <div className="cap-fields">
+        {!lockedIdentity && (
+          <fieldset className="cap-wide cap-credential-picker" disabled={working}>
+            <CredentialDefinitionPicker
+              definitions={definitions}
+              selected={selected}
+              loading={initializing}
+              onSelect={definition => {
+                if (working) return;
+                patchCertificate(c.id, {
+                  fields: {
+                    ...c.fields,
+                    certificationName: definition.name,
+                    provider: definition.provider,
+                    category: definition.category,
+                  },
+                });
+                setManualIdentity(old => ({ ...old, [c.id]: false }));
+                setSuggestions(previous =>
+                  mergeCertificateSuggestions(
+                    previous,
+                    c.id,
+                    (definition.relatedSkills ?? []).map(skill => ({
+                      skill,
+                      reason:
+                        'Catalogue mapping — confirm this skill is supported by your certificate.',
+                    })),
+                  ),
+                );
+              }}
+            />
+          </fieldset>
+        )}
+        {(selected || lockedIdentity) && (
+          <div className="cap-wide cap-credential-summary">
+            {lockedIdentity && <strong>{c.fields.certificationName}</strong>}
+            <span>
+              {c.fields.provider} · {c.fields.category}
+            </span>
+          </div>
+        )}
+        {!selected && !lockedIdentity && !manual && (
+          <div className="cap-wide">
+            <button
+              type="button"
+              className="secondary-button"
+              disabled={working}
+              onClick={() => setManualIdentity(old => ({ ...old, [c.id]: true }))}
+            >
+              Enter an unlisted certificate
+            </button>
+          </div>
+        )}
+        {[
+          ...(manual
+            ? [
+                ['certificationName', 'Certification name', 200],
+                ['provider', 'Issuer', 120],
+                ['category', 'Category', 80],
+              ]
+            : []),
+          ['certificationDate', 'Issue date', 10],
+          ['expiryDate', 'Valid till', 10],
+        ].map(([key, label, max]) => (
+          <label key={String(key)} className={key === 'certificationName' ? 'cap-wide' : undefined}>
+            <span>
+              {label}
+              {['certificationName', 'provider', 'category', 'certificationDate'].includes(
+                String(key),
+              ) ||
+              (key === 'expiryDate' && c.fields.expiryDate !== null) ? (
+                <span className="cert-required-mark"> *</span>
+              ) : null}
+            </span>
+            <input
+              type={
+                String(key).includes('Date') ? 'date' : key === 'credentialUrl' ? 'url' : 'text'
+              }
+              value={String(c.fields[key as keyof typeof c.fields] ?? '')}
+              maxLength={Number(max)}
+              disabled={
+                working ||
+                c.reuse ||
+                (Boolean(c.renewedFromId) &&
+                  ['certificationName', 'provider'].includes(String(key))) ||
+                (key === 'expiryDate' && c.fields.expiryDate === null)
+              }
+              max={key === 'certificationDate' ? new Date().toISOString().slice(0, 10) : undefined}
+              min={key === 'expiryDate' ? c.fields.certificationDate || undefined : undefined}
+              onChange={e =>
+                patchCertificate(c.id, {
+                  fields: {
+                    ...c.fields,
+                    [key]: key === 'expiryDate' ? e.target.value || '' : e.target.value,
+                  },
+                })
+              }
+            />
+          </label>
+        ))}
+        <div className="cap-wide cap-expiry-options">
+          <div className="cap-expiry-presets" aria-label="Certificate validity duration">
+            {[
+              [6, '6 months'],
+              [12, '1 year'],
+              [18, '18 months'],
+              [24, '2 years'],
+            ].map(([months, label]) => {
+              const expiry = addCredentialMonths(c.fields.certificationDate, Number(months));
+              return (
+                <button
+                  type="button"
+                  key={months}
+                  className="secondary-button"
+                  disabled={working || c.reuse || !expiry}
+                  aria-pressed={Boolean(expiry && c.fields.expiryDate === expiry)}
+                  onClick={() =>
+                    patchCertificate(c.id, { fields: { ...c.fields, expiryDate: expiry } })
+                  }
+                >
+                  {label}
+                </button>
               );
-            }
-          }}
-        >
-          <option value="">
-            {initializing
-              ? 'Loading catalogue choices… enter details below'
-              : 'Select a catalogue credential or enter the details below…'}
-          </option>
-          {definitions.map(d => (
-            <option key={d.id} value={d.id}>
-              {d.name} · {d.provider}
-            </option>
-          ))}
-        </select>
-      </label>
-      {[
-        ['certificationName', 'Certification name', 200],
-        ['provider', 'Issuer', 120],
-        ['category', 'Category', 80],
-        ['certificationDate', 'Issue date', 10],
-        ['expiryDate', 'Valid till', 10],
-      ].map(([key, label, max]) => (
-        <label key={String(key)} className={key === 'certificationName' ? 'cap-wide' : undefined}>
-          <span>
-            {label}
-            {['certificationName', 'provider', 'category', 'certificationDate'].includes(
-              String(key),
-            ) ||
-            (key === 'expiryDate' && c.fields.expiryDate !== null) ? (
-              <span className="cert-required-mark"> *</span>
-            ) : null}
-          </span>
-          <input
-            type={String(key).includes('Date') ? 'date' : key === 'credentialUrl' ? 'url' : 'text'}
-            value={String(c.fields[key as keyof typeof c.fields] ?? '')}
-            maxLength={Number(max)}
-            disabled={
-              working ||
-              c.reuse ||
-              (Boolean(c.renewedFromId) &&
-                ['certificationName', 'provider'].includes(String(key))) ||
-              (key === 'expiryDate' && c.fields.expiryDate === null)
-            }
-            max={key === 'certificationDate' ? new Date().toISOString().slice(0, 10) : undefined}
-            min={key === 'expiryDate' ? c.fields.certificationDate || undefined : undefined}
-            onChange={e =>
-              patchCertificate(c.id, {
-                fields: {
-                  ...c.fields,
-                  [key]: key === 'expiryDate' ? e.target.value || '' : e.target.value,
-                },
-              })
-            }
-          />
-        </label>
-      ))}
-      <div className="cap-wide cap-expiry-options">
-        <div className="cap-expiry-presets" aria-label="Certificate validity duration">
-          {[
-            [6, '6 months'],
-            [12, '1 year'],
-            [18, '18 months'],
-            [24, '2 years'],
-          ].map(([months, label]) => {
-            const expiry = addCredentialMonths(c.fields.certificationDate, Number(months));
-            return (
-              <button
-                type="button"
-                key={months}
-                className="secondary-button"
-                disabled={working || c.reuse || !expiry}
-                aria-pressed={Boolean(expiry && c.fields.expiryDate === expiry)}
-                onClick={() =>
-                  patchCertificate(c.id, { fields: { ...c.fields, expiryDate: expiry } })
-                }
-              >
-                {label}
-              </button>
-            );
-          })}
+            })}
+          </div>
+          <label className="cap-checkbox">
+            <input
+              type="checkbox"
+              checked={c.fields.expiryDate === null}
+              disabled={working || c.reuse}
+              onChange={e =>
+                patchCertificate(c.id, {
+                  fields: { ...c.fields, expiryDate: e.target.checked ? null : '' },
+                })
+              }
+            />
+            Lifetime valid
+          </label>
         </div>
-        <label className="cap-checkbox">
-          <input
-            type="checkbox"
-            checked={c.fields.expiryDate === null}
+        {(
+          [
+            ['credentialId', 'Credential ID', 200],
+            ['credentialUrl', 'Verification URL', 1000],
+          ] as const
+        ).map(([key, label, max]) => (
+          <label key={key}>
+            {label}
+            <input
+              type={key === 'credentialUrl' ? 'url' : 'text'}
+              value={c.fields[key]}
+              maxLength={max}
+              disabled={working || c.reuse}
+              onChange={e =>
+                patchCertificate(c.id, { fields: { ...c.fields, [key]: e.target.value } })
+              }
+            />
+          </label>
+        ))}
+        <label>
+          Notes
+          <textarea
+            maxLength={2000}
             disabled={working || c.reuse}
+            value={c.fields.notes}
             onChange={e =>
               patchCertificate(c.id, {
-                fields: { ...c.fields, expiryDate: e.target.checked ? null : '' },
+                fields: { ...c.fields, notes: e.target.value },
               })
             }
           />
-          Lifetime valid
         </label>
       </div>
-      {(
-        [
-          ['credentialId', 'Credential ID', 200],
-          ['credentialUrl', 'Verification URL', 1000],
-        ] as const
-      ).map(([key, label, max]) => (
-        <label key={key}>
-          {label}
-          <input
-            type={key === 'credentialUrl' ? 'url' : 'text'}
-            value={c.fields[key]}
-            maxLength={max}
-            disabled={working || c.reuse}
-            onChange={e =>
-              patchCertificate(c.id, { fields: { ...c.fields, [key]: e.target.value } })
-            }
-          />
-        </label>
-      ))}
-      <label>
-        Notes
-        <textarea
-          maxLength={2000}
-          disabled={working || c.reuse}
-          value={c.fields.notes}
-          onChange={e =>
-            patchCertificate(c.id, {
-              fields: { ...c.fields, notes: e.target.value },
-            })
-          }
-        />
-      </label>
-    </div>
-  );
+    );
+  };
   const close = () => {
     if (busy || uploadBusy || domainBusy) return;
     if (dirty.current || domainDirty.current) setDiscard(true);
     else onClose();
   };
   function openCertificates() {
-    if (!certs.length) addCertificate();
+    if (!certs.length) addCertificate(false);
+    else {
+      setHasCertificate(true);
+      setExpandedCertificate(expandedCertificate ?? certs[0].id);
+    }
     setError('');
     setPage(0);
   }
@@ -1434,6 +1531,10 @@ export function CapabilityComposer({
         onPageChange={visiblePage => {
           const next = visiblePage;
           if (working) return;
+          if (next === 0) {
+            openCertificates();
+            return;
+          }
           if (page === 0 && next > 0 && isRenewal && !hasUploadedCertificate) {
             setError('Upload the renewed certificate before continuing.');
             return;
@@ -1635,7 +1736,7 @@ export function CapabilityComposer({
                       type="button"
                       className="secondary-button"
                       disabled={working || certs.length >= 10}
-                      onClick={addCertificate}
+                      onClick={() => addCertificate()}
                     >
                       <Plus size={16} /> Add another certificate
                     </button>
@@ -1646,7 +1747,7 @@ export function CapabilityComposer({
                     type="button"
                     className="secondary-button"
                     disabled={working}
-                    onClick={addCertificate}
+                    onClick={() => addCertificate()}
                   >
                     <Plus size={16} /> Upload a certificate
                   </button>
@@ -1677,18 +1778,6 @@ export function CapabilityComposer({
                       </p>
                     </div>
                     <div className="cap-skill-controls">
-                      <div className="cap-step-actions">
-                        <button
-                          type="button"
-                          className="secondary-button"
-                          disabled={working}
-                          onClick={openCertificates}
-                        >
-                          {certs.length ? <Award size={16} /> : <Plus size={16} />}
-                          {certs.length ? 'Manage certificates' : 'Add certificate'}
-                        </button>
-                        <span className="cap-count">{skills.length}/10</span>
-                      </div>
                       <div className="cap-step-actions" role="group" aria-label="Skill type">
                         {(['TECHNICAL', 'FUNCTIONAL'] as const).map(type => (
                           <button
@@ -1734,6 +1823,7 @@ export function CapabilityComposer({
                       <DomainExperienceClaimForm
                         onBack={() => setDomainTab('inactive')}
                         onBusy={setDomainBusy}
+                        submitSlot={domainSubmitSlot}
                         onChange={() => {
                           domainDirty.current = true;
                         }}
@@ -1773,7 +1863,7 @@ export function CapabilityComposer({
                           : 'Search skill name or category…'
                       }
                     />
-                    <details className="cap-show-all">
+                    <details className="cap-show-all" hidden={Boolean(query.trim())}>
                       <summary>Show all</summary>{' '}
                       <div className="cap-skill-grid" aria-busy={searching}>
                         {options
@@ -1831,7 +1921,7 @@ export function CapabilityComposer({
                       {[
                         ...new Map(visibleSuggestions.map(v => [v.skill.id, v.skill])).values(),
                         ...options
-                          .slice(0, 12)
+                          .slice(0, query.trim() ? options.length : 12)
                           .filter(
                             option => !visibleSuggestions.some(v => v.skill.id === option.id),
                           ),
@@ -1873,6 +1963,19 @@ export function CapabilityComposer({
                           );
                         })}
                       {searching && <span role="status">Searching catalogue…</span>}
+                      {query.trim() && options.length < catalogueTotal && (
+                        <button
+                          type="button"
+                          disabled={working || searching}
+                          onClick={() => {
+                            setSearching(true);
+                            setCataloguePage(loadedCataloguePage.current + 1);
+                            setCatalogueAttempt(value => value + 1);
+                          }}
+                        >
+                          Show more skills <Plus size={16} />
+                        </button>
+                      )}
                       {!searching &&
                         !catalogueError &&
                         !options.length &&
@@ -1993,6 +2096,66 @@ export function CapabilityComposer({
                           );
                         })}
                       </div>
+                    )}
+                  </section>
+                  <section className="cap-skill-support" hidden={showingDomain}>
+                    <div className="cap-step-actions">
+                      <h4>Supporting certificates</h4>
+                      <button
+                        type="button"
+                        className="secondary-button"
+                        disabled={working}
+                        onClick={openCertificates}
+                      >
+                        <Plus size={16} /> Add certificate
+                      </button>
+                      <button
+                        type="button"
+                        className="secondary-button"
+                        disabled={working || !skills.length}
+                        aria-expanded={Boolean(
+                          linkSkill && skills.some(s => s.choice.id === linkSkill),
+                        )}
+                        onClick={() =>
+                          setLinkSkill(
+                            skills.some(s => s.choice.id === linkSkill)
+                              ? undefined
+                              : skills[0]?.choice.id,
+                          )
+                        }
+                      >
+                        <Link2 size={16} /> Link existing certificate
+                      </button>
+                    </div>
+                    {linkSkill && skills.some(s => s.choice.id === linkSkill) && (
+                      <>
+                        {skills.length > 1 && (
+                          <label>
+                            Link to skill
+                            <select
+                              value={linkSkill}
+                              disabled={working}
+                              onChange={e => setLinkSkill(e.target.value)}
+                            >
+                              {skills.map(s => (
+                                <option key={s.choice.id} value={s.choice.id}>
+                                  {s.choice.name}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                        )}
+                        <label>
+                          Search existing certificates
+                          <input
+                            type="search"
+                            value={linkSearch}
+                            maxLength={200}
+                            onChange={event => setLinkSearch(event.target.value)}
+                          />
+                        </label>
+                        {skillCertificates(linkSkill, true)}
+                      </>
                     )}
                   </section>
                 </section>
@@ -2131,6 +2294,7 @@ export function CapabilityComposer({
               >
                 Cancel
               </button>
+              <span className="cap-domain-submit" ref={setDomainSubmitSlot} />
             </>
           ) : (
             <>
@@ -2138,7 +2302,7 @@ export function CapabilityComposer({
                 type="button"
                 className="secondary-button"
                 disabled={working || page === 0}
-                onClick={() => setPage(p => p - 1)}
+                onClick={() => (page === 1 ? openCertificates() : setPage(1))}
               >
                 <ArrowLeft size={16} />
                 Back

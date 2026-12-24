@@ -286,6 +286,11 @@ test('selecting a skill after a certificate upload links it and submits the new 
   );
   try {
     await settle();
+    await act(async () => {
+      [...document.querySelectorAll('button')]
+        .find(button => button.textContent?.trim() === 'Enter an unlisted certificate')!
+        .click();
+    });
     await fill('Certification name', 'SQL Foundations');
     await fill('Issuer', 'Data Skills Institute');
     await fill('Category', 'Databases');
