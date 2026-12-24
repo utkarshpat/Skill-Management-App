@@ -436,7 +436,12 @@ test('returning to Certificates opens the form and filters catalogue matches as 
   await expect(dialog.getByRole('option', { name: /Azure Fundamentals/ })).toHaveCount(0);
   await dialog.getByRole('option', { name: /Scrum Fundamentals/ }).click();
   await expect(catalogue).toHaveValue('Scrum Fundamentals');
-  await expect(dialog.locator('.cap-credential-summary')).toHaveText('Scrum Institute · Agile');
+  const selectedCertificate = dialog.locator('.cap-selected-cert-card');
+  await expect(selectedCertificate).toContainText('Scrum Fundamentals');
+  await expect(selectedCertificate).toContainText('Scrum Institute · Agile');
+  await expect(
+    selectedCertificate.getByRole('button', { name: 'Clear selected certificate' }),
+  ).toBeVisible();
   await expect(dialog.getByLabel('Certification name', { exact: true })).toHaveCount(0);
 });
 
