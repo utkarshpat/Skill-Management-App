@@ -273,22 +273,16 @@ export async function signOut() {
     companySession = false;
     sessionExpired = true;
     if (backendSignIn) {
-      const logout = new URL('https://login.microsoftonline.com/' + tenant + '/oauth2/v2.0/logout');
-      logout.searchParams.set(
-        'post_logout_redirect_uri',
-        new URL('/api/auth/signed-out', redirectUri).href,
-      );
-      if (response.status === 200) {
-        const { logoutHint } = await response.json();
-        if (typeof logoutHint === 'string' && logoutHint)
-          logout.searchParams.set('logout_hint', logoutHint);
-      }
-      window.location.assign(logout.toString());
+      window.location.assign('/api/auth/login?mode=default&returnTo=%2F');
       return;
     }
     await microsoft.initialize();
   }
-  await microsoft.client?.logoutRedirect({ account: microsoft.client.getActiveAccount() });
+  const client = microsoft.client;
+  if (!client) return;
+  await client.clearCache({ account: client.getActiveAccount() });
+  sessionExpired = true;
+  await client.loginRedirect({ scopes: scopes(), redirectStartPage: redirectUri });
 }
 async function acquireProfileToken() {
   const client = microsoft.client;

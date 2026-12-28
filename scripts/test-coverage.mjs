@@ -38,10 +38,10 @@ for (const app of apps) {
       '--extension=.tsx',
       '--exclude=**/*.d.ts',
       '--reporter=json-summary',
-      '--reporter=json',
-      '--reporter=lcov',
-      '--reporter=html',
-      '--reporter=cobertura',
+      // Web reports are written after remapping. Raw generated names can be invalid Windows paths.
+      ...(app === 'web'
+        ? []
+        : ['--reporter=json', '--reporter=lcov', '--reporter=html', '--reporter=cobertura']),
       `--reports-dir=${destination}`,
       process.execPath,
       '--import',

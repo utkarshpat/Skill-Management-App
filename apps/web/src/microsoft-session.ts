@@ -8,7 +8,7 @@ type Client = Pick<
   | 'getAllAccounts'
   | 'setActiveAccount'
   | 'loginRedirect'
-  | 'logoutRedirect'
+  | 'clearCache'
   | 'acquireTokenSilent'
   | 'acquireTokenRedirect'
 >;

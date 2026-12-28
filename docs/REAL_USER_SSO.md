@@ -8,7 +8,7 @@ Hosted company sign-in uses a server-side OpenID Connect (OIDC) authorization-co
 
 The server issues an opaque `__Host-skill-session` cookie with `Secure`, `HttpOnly`, `SameSite=Strict` and host-only scope. A verified OIDC login starts a fixed eight-hour app session. The ID token must be valid at sign-in. Hosted OIDC state and application sessions use shared SQL storage after migration 113. They remain available across app instances and process restarts until expiry or sign-out. Mutating cookie-authenticated requests require the configured exact Origin. Current authorization and active employee mapping are still checked by the existing backend/SQL policy. A valid Microsoft sign-in alone does not provision a profile, link by email, activate an employee or grant workspace access.
 
-At the bare app URL, the page first attempts silent OIDC sign-in with `prompt=none` and a remembered, verified `login_hint`. The hint only helps Entra find an account; it is not proof or authorization. If Entra has no usable SSO session or requires interaction, the app shows its Microsoft sign-in action. Entra/Conditional Access can still require an account choice or other interaction. Explicit sign-out ends the app session and redirects to Entra's OIDC logout endpoint; because that also ends the relevant Entra browser session, the next visit may require interactive sign-in rather than silent SSO.
+At the bare app URL, the page first attempts silent OIDC sign-in with `prompt=none` and a remembered, verified `login_hint`. The hint only helps Entra find an account; it is not proof or authorization. If Entra requires interaction, the app starts one standard sign-in attempt automatically. Entra may require account selection, credentials or MFA. A failed interactive attempt offers a manual retry.
 
 `GET /api/auth/config` exposes the public tenant/client identifiers and supported session/sign-in mode with no-store caching. The same-origin SPA does not receive a secret or Entra tokens in the backend OIDC mode. This permits one deployment artifact with App Service environment settings. Missing or malformed configuration fails closed. Never put `ENTRA_WEB_CLIENT_SECRET` in Vite variables, browser code, source control or chat.
 
@@ -57,14 +57,7 @@ When Entra sign-in, `SERVE_WEB=true` and an exact HTTPS `PUBLIC_APP_ORIGIN` are 
 the backend OIDC callback issues an opaque, host-only, Secure, HttpOnly session cookie.
 The server verifies the ID token before issuing it and uses the verified tenant/object ID
 for current workspace access checks. Cookie-authenticated writes require the configured
-Origin. Logout revokes the local session before redirecting to Microsoft's OIDC logout
-endpoint. This is relying-party-initiated OIDC logout, not SAML Single Logout (SLO); no
-Entra front-channel logout notification endpoint is implemented. The signed-out callback
-returns to `/?signin=signed-out`. A separate login-hint cookie is retained to help a later
-silent attempt identify the account, but a hint never authenticates a user. Explicit logout
-ends the relevant Entra browser session, so the next silent attempt can fail and show the
-interactive sign-in action. This does not promise sign-out from every Microsoft app or
-browser profile.
+Origin. Sign-out revokes the SkillEDGE session and immediately starts a new Microsoft sign-in. The Microsoft browser session remains active. An existing session can sign the user back in without a click. The retained login hint only helps select the account.
 
 Hosted OIDC sessions expire eight hours after issuance. The legacy bearer-to-cookie exchange caps its session at the earlier of the bearer token expiry and eight hours. The backend OIDC flow requests `openid profile`. It makes no Graph call and requires no Graph `User.Read` permission. Deploy migration 113 before the matching app. From that deployment onwards, hosted sessions survive an App Service restart. The first deployment requires one fresh Microsoft sign-in because earlier sessions were stored in the process.
 

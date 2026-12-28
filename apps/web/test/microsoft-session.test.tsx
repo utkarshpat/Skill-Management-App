@@ -24,7 +24,7 @@ function fixture() {
       active = value;
     },
     loginRedirect: async () => {},
-    logoutRedirect: async () => {},
+    clearCache: async () => {},
     acquireTokenSilent: async () => ({ accessToken: 'sdk-managed' }) as AuthenticationResult,
     acquireTokenRedirect: async () => {},
   };

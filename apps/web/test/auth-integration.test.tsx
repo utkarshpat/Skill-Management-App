@@ -96,7 +96,7 @@ async function fixture() {
     loginRedirect: async (input: unknown) => {
       calls.login.push(input);
     },
-    logoutRedirect: async (input: unknown) => {
+    clearCache: async (input: unknown) => {
       calls.logout.push(input);
     },
     acquireTokenSilent: async (input: unknown): Promise<AuthenticationResult> => {
@@ -141,8 +141,8 @@ async function fixture() {
   mock.method(PublicClientApplication.prototype, 'loginRedirect', (input: unknown) =>
     client.loginRedirect(input),
   );
-  mock.method(PublicClientApplication.prototype, 'logoutRedirect', (input: unknown) =>
-    client.logoutRedirect(input),
+  mock.method(PublicClientApplication.prototype, 'clearCache', (input: unknown) =>
+    client.clearCache(input),
   );
   mock.method(PublicClientApplication.prototype, 'acquireTokenSilent', (input: unknown) =>
     client.acquireTokenSilent(input),
@@ -302,6 +302,10 @@ test('login uses explicit account selection; logout uses the active account and 
   sessionStorage.setItem('pending-learning-draft', 'legacy');
   await f.auth.signOut();
   assert.deepEqual(f.calls.logout, [{ account }]);
+  assert.deepEqual(f.calls.login[1], {
+    scopes: [`api://${config.apiClientId}/access_as_user`],
+    redirectStartPage: 'http://localhost:3000/',
+  });
   assert.equal(businessDraftHandoff.take('actor', ticket), undefined);
   assert.equal(sessionStorage.getItem('pending-learning-draft'), null);
 });
@@ -424,7 +428,7 @@ test('SDK redirect/logout failures propagate rather than looking successful', as
     throw Error('Login failed');
   };
   await assert.rejects(f.auth.signIn(), /Login failed/);
-  f.client.logoutRedirect = async () => {
+  f.client.clearCache = async () => {
     throw Error('Logout failed');
   };
   await assert.rejects(f.auth.signOut(), /Logout failed/);
@@ -713,7 +717,7 @@ test('backend-managed sign-in redirects to the server without initializing MSAL'
   assert.equal(f.calls.initialize, 0);
 });
 
-test('backend logout revokes the cookie and uses the registered Web return without loading MSAL', async () => {
+test('backend logout revokes the cookie and starts a fresh sign-in without loading MSAL', async () => {
   const f = await fixture();
   const paths: string[] = [];
   f.transport(async (input, init) => {
@@ -733,11 +737,5 @@ test('backend logout revokes the cookie and uses the registered Web return witho
   await f.auth.signOut();
   assert.equal(f.auth.signedIn(), false);
   assert.equal(f.calls.initialize, 0);
-  const logout = new URL(paths[0]);
-  assert.equal(logout.origin, 'https://login.microsoftonline.com');
-  assert.equal(logout.searchParams.get('logout_hint'), 'opaque-account-hint');
-  assert.equal(
-    logout.searchParams.get('post_logout_redirect_uri'),
-    'http://localhost:3000/api/auth/signed-out',
-  );
+  assert.deepEqual(paths, ['/api/auth/login?mode=default&returnTo=%2F']);
 });

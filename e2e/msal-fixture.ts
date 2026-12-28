@@ -26,13 +26,12 @@ export class PublicClientApplication {
   async acquireTokenRedirect() {
     throw new Error('Unexpected interactive acquisition in synthetic test');
   }
-  async loginRedirect() {
-    sessionStorage.removeItem('synthetic-signed-out');
+  async loginRedirect(options?: { redirectStartPage?: string }) {
+    if (!options?.redirectStartPage) sessionStorage.removeItem('synthetic-signed-out');
     location.assign('/');
   }
-  async logoutRedirect() {
+  async clearCache() {
     if ((window as any).__syntheticSignoutFailure) throw new Error('Synthetic sign-out failure');
     sessionStorage.setItem('synthetic-signed-out', 'true');
-    location.assign('/');
   }
 }

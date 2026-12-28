@@ -14,6 +14,7 @@ type CompanyOidcFlow = {
   verifier: string;
   expiresAt: number;
   returnTo: string;
+  silent?: boolean;
 };
 const flowLifetime = 5 * 60 * 1000;
 const random = () => randomBytes(32).toString('base64url');
@@ -60,7 +61,13 @@ export function registerCompanyCallback(
         ? requestedPath
         : '/';
     if (
-      !(await pending.write(state, { nonce, verifier, expiresAt: now + flowLifetime, returnTo }))
+      !(await pending.write(state, {
+        nonce,
+        verifier,
+        expiresAt: now + flowLifetime,
+        returnTo,
+        silent: mode === 'silent',
+      }))
     ) {
       res.sendStatus(503);
       return;
@@ -122,6 +129,23 @@ export function registerCompanyCallback(
       return;
     }
     res.clearCookie(flowCookie, browserCookie);
+    // Only a validated silent attempt may start an interactive sign-in.
+    if (
+      flow.silent &&
+      flow.expiresAt > Date.now() &&
+      req.query.code === undefined &&
+      typeof req.query.error === 'string' &&
+      [
+        'login_required',
+        'interaction_required',
+        'account_selection_required',
+        'consent_required',
+      ].includes(req.query.error)
+    ) {
+      const params = new URLSearchParams({ mode: 'default', returnTo: flow.returnTo });
+      res.redirect('/api/auth/login?' + params);
+      return;
+    }
     const retry = (result: 'failed' | 'company-required') => {
       const target = new URL(origin + flow.returnTo);
       target.searchParams.set('signin', result);

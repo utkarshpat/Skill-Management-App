@@ -141,10 +141,18 @@ test('backend callback binds PKCE and nonce, consumes state once, and authorizes
         silent.authorization.searchParams.get('state'),
       silent.cookie,
     );
-    assert.equal(
-      noMicrosoftSession.headers.get('location'),
-      '/requests?view=mine&signin=failed#open',
+    const fallback = new URL(noMicrosoftSession.headers.get('location')!, origin);
+    assert.equal(fallback.pathname, '/api/auth/login');
+    assert.equal(fallback.searchParams.get('mode'), 'default');
+    assert.equal(fallback.searchParams.get('returnTo'), '/requests?view=mine#open');
+    const interactive = await start(fallback.search);
+    assert.equal(interactive.authorization.searchParams.has('prompt'), false);
+    const failed = await get(
+      '/api/auth/callback?error=login_required&state=' +
+        interactive.authorization.searchParams.get('state'),
+      interactive.cookie,
     );
+    assert.equal(failed.headers.get('location'), '/requests?view=mine&signin=failed#open');
     assert.equal(exchanges, 0);
     const first = await start('?mode=silent&returnTo=%2Frequests');
     assert.equal(first.authorization.searchParams.get('prompt'), 'none');
