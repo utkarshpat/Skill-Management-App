@@ -498,7 +498,11 @@ function Welcome({
               />
             </span>
           </h1>
-          <p className="signin-intro">Sign in to your workspace.</p>
+          <p className="signin-intro">
+            {signInResult === 'signed-out'
+              ? 'You’ve signed out of SkillEDGE.'
+              : 'Sign in to your workspace.'}
+          </p>
           {sessionNotice && <p role="status">{sessionNotice}</p>}
           <button
             className="microsoft-button"

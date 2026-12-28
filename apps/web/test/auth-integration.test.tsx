@@ -300,12 +300,12 @@ test('login uses explicit account selection; logout uses the active account and 
     summary: '',
   });
   sessionStorage.setItem('pending-learning-draft', 'legacy');
+  const paths: string[] = [];
+  mock.method(window.location, 'replace', (path: string) => paths.push(path));
   await f.auth.signOut();
   assert.deepEqual(f.calls.logout, [{ account }]);
-  assert.deepEqual(f.calls.login[1], {
-    scopes: [`api://${config.apiClientId}/access_as_user`],
-    redirectStartPage: 'http://localhost:3000/',
-  });
+  assert.equal(f.calls.login.length, 1);
+  assert.deepEqual(paths, ['/?signin=signed-out']);
   assert.equal(businessDraftHandoff.take('actor', ticket), undefined);
   assert.equal(sessionStorage.getItem('pending-learning-draft'), null);
 });
@@ -717,7 +717,7 @@ test('backend-managed sign-in redirects to the server without initializing MSAL'
   assert.equal(f.calls.initialize, 0);
 });
 
-test('backend logout revokes the cookie and starts a fresh sign-in without loading MSAL', async () => {
+test('backend logout revokes the cookie and stops on the signed-out page without loading MSAL', async () => {
   const f = await fixture();
   const paths: string[] = [];
   f.transport(async (input, init) => {
@@ -733,9 +733,9 @@ test('backend logout revokes the cookie and starts a fresh sign-in without loadi
     assert.deepEqual(paths, []);
     return Response.json({ logoutHint: 'opaque-account-hint' });
   });
-  mock.method(window.location, 'assign', (path: string) => paths.push(path));
+  mock.method(window.location, 'replace', (path: string) => paths.push(path));
   await f.auth.signOut();
   assert.equal(f.auth.signedIn(), false);
   assert.equal(f.calls.initialize, 0);
-  assert.deepEqual(paths, ['/api/auth/login?mode=default&returnTo=%2F']);
+  assert.deepEqual(paths, ['/api/auth/signed-out']);
 });

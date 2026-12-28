@@ -57,7 +57,7 @@ When Entra sign-in, `SERVE_WEB=true` and an exact HTTPS `PUBLIC_APP_ORIGIN` are 
 the backend OIDC callback issues an opaque, host-only, Secure, HttpOnly session cookie.
 The server verifies the ID token before issuing it and uses the verified tenant/object ID
 for current workspace access checks. Cookie-authenticated writes require the configured
-Origin. Sign-out revokes the SkillEDGE session and immediately starts a new Microsoft sign-in. The Microsoft browser session remains active. An existing session can sign the user back in without a click. The retained login hint only helps select the account.
+Origin. Sign-out revokes the SkillEDGE session and preserves Microsoft SSO. The signed-out page waits for Continue with Microsoft, including after refresh. Opening a clean workspace URL starts automatic SSO again. The retained login hint only helps select the account.
 
 Hosted OIDC sessions expire eight hours after issuance. The legacy bearer-to-cookie exchange caps its session at the earlier of the bearer token expiry and eight hours. The backend OIDC flow requests `openid profile`. It makes no Graph call and requires no Graph `User.Read` permission. Deploy migration 113 before the matching app. From that deployment onwards, hosted sessions survive an App Service restart. The first deployment requires one fresh Microsoft sign-in because earlier sessions were stored in the process.
 

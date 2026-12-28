@@ -425,7 +425,39 @@ test('workspace error stops spinner; retry recovers and sign out ends session', 
     .getByRole('button', { name: 'Account menu for ' + people.employee.displayName })
     .click();
   await page.getByRole('button', { name: 'Sign out', exact: true }).click();
+  await expect(page).toHaveURL(/\?signin=signed-out$/);
+  await page.reload();
+  await expect(page.getByText('You’ve signed out of SkillEDGE.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Continue with Microsoft' })).toBeVisible();
+});
+test('signed-out page waits for a click while a clean new tab starts SSO', async ({
+  page,
+  context,
+}) => {
+  await context.route('**/api/auth/config', route =>
+    route.fulfill({
+      json: {
+        enabled: true,
+        tenantId: ids.tenant,
+        webClientId: ids.api,
+        apiClientId: ids.api,
+        cookieSession: true,
+        backendSignIn: true,
+        sessionActive: false,
+      },
+    }),
+  );
+  await context.route('**/api/auth/login?*', route =>
+    route.fulfill({ contentType: 'text/html', body: '<title>Microsoft sign-in</title>' }),
+  );
+  await page.goto('/?signin=signed-out');
+  await page.reload();
+  await expect(page.getByText('You’ve signed out of SkillEDGE.')).toBeVisible();
+  const tab = await context.newPage();
+  await tab.goto('/profile');
+  await expect(tab).toHaveURL(/\/api\/auth\/login\?mode=silent&returnTo=%2Fprofile$/);
+  await page.getByRole('button', { name: 'Continue with Microsoft' }).click();
+  await expect(page).toHaveURL(/\/api\/auth\/login\?mode=default&returnTo=%2F$/);
 });
 test('one Microsoft button retries a failed sign-in with account selection', async ({ page }) => {
   await page.route('**/api/auth/config', route =>

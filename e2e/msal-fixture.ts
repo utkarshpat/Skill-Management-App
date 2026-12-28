@@ -26,8 +26,8 @@ export class PublicClientApplication {
   async acquireTokenRedirect() {
     throw new Error('Unexpected interactive acquisition in synthetic test');
   }
-  async loginRedirect(options?: { redirectStartPage?: string }) {
-    if (!options?.redirectStartPage) sessionStorage.removeItem('synthetic-signed-out');
+  async loginRedirect() {
+    sessionStorage.removeItem('synthetic-signed-out');
     location.assign('/');
   }
   async clearCache() {

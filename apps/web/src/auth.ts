@@ -273,7 +273,7 @@ export async function signOut() {
     companySession = false;
     sessionExpired = true;
     if (backendSignIn) {
-      window.location.assign('/api/auth/login?mode=default&returnTo=%2F');
+      window.location.replace('/api/auth/signed-out');
       return;
     }
     await microsoft.initialize();
@@ -282,7 +282,7 @@ export async function signOut() {
   if (!client) return;
   await client.clearCache({ account: client.getActiveAccount() });
   sessionExpired = true;
-  await client.loginRedirect({ scopes: scopes(), redirectStartPage: redirectUri });
+  window.location.replace('/?signin=signed-out');
 }
 async function acquireProfileToken() {
   const client = microsoft.client;
