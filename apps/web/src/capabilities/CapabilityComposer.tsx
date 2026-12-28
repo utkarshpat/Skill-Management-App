@@ -1389,7 +1389,7 @@ export function CapabilityComposer({
     !matchingDefinition(c) &&
     (manualIdentity[c.id] ||
       (Boolean(c.fields.certificationName) && !initializing && !optionsError));
-  const unlistedNote = (
+  const unlistedNote = () => (
     <div className="cap-wide cap-unlisted-note" role="status">
       <Info size={18} aria-hidden="true" />
       <span>
@@ -1443,7 +1443,7 @@ export function CapabilityComposer({
             />
           </fieldset>
         )}
-        {page === 0 && manual && showUnlistedNote(c) && unlistedNote}
+        {page === 0 && manual && showUnlistedNote(c) && unlistedNote()}
         {lockedIdentity && (
           <div className="cap-wide cap-credential-summary">
             <strong>{c.fields.certificationName}</strong>
@@ -2346,7 +2346,7 @@ export function CapabilityComposer({
                     {certs.map(c => (
                       <div className="cap-final-item" key={c.id}>
                         <strong>{c.fields.certificationName}</strong>
-                        {page === 2 && showUnlistedNote(c) && unlistedNote}
+                        {page === 2 && showUnlistedNote(c) && unlistedNote()}
                         {c.renewedFromId && (
                           <span className="cap-pill">
                             Renewal · replaces previous version after approval

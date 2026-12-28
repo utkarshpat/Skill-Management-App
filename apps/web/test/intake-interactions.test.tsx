@@ -132,9 +132,9 @@ test('catalogue browsing advances through all pages, retries the failed page and
 test('uncertain-save reconciliation stays locked on ambiguous reads, safely handles initial absence and prevents overlapping reads', async () => {
   const source = await composer();
   const start = source.indexOf('  async function recover()');
-  const code = compile(
-    source.slice(start, source.indexOf('  const certificateFieldsUI', start)) + '\nrecover();',
-  );
+  const end = source.indexOf('\n  }', start);
+  assert.ok(start >= 0 && end > start);
+  const code = compile(source.slice(start, end + '\n  }'.length) + '\nrecover();');
   const state = {
     recovery: true,
     busy: false,
