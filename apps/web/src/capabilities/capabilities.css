@@ -1,3 +1,60 @@
+dialog.form-dialog.cap-approval-confirmation[open] {
+  width: min(480px, calc(100vw - 32px));
+  height: fit-content;
+  min-height: 0;
+  max-height: calc(100dvh - 32px);
+  border-radius: 18px;
+}
+.cap-approval-confirmation .form-dialog-body {
+  flex: 0 1 auto;
+  padding: 20px;
+  overflow-y: auto;
+}
+.cap-confirmation-heading {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px;
+  background: var(--success-soft, #eaf5ee);
+  color: var(--success-ink, #23744f);
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+}
+.cap-confirmation-heading svg {
+  flex-shrink: 0;
+}
+.cap-confirmation-heading p {
+  margin: 4px 0 0;
+  color: var(--ink);
+  font-size: 14px;
+}
+.cap-confirmation-group {
+  margin-top: 18px;
+  overflow-wrap: anywhere;
+}
+.cap-confirmation-group h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--accent-ink);
+  font-size: 15px;
+  margin: 0;
+}
+.cap-confirmation-group[data-outcome='APPROVE'] h3 {
+  color: var(--success-ink, #23744f);
+}
+.cap-confirmation-group[data-outcome='REQUEST_CHANGES'] h3 {
+  color: var(--warning-ink, #8a6015);
+}
+.cap-confirmation-group[data-outcome='REJECT'] h3 {
+  color: var(--critical-ink, #ad3434);
+}
+.cap-confirmation-group ul {
+  margin: 6px 0 0;
+  padding-left: 25px;
+  font-size: 14px;
+  line-height: 1.6;
+}
 .capability-composer {
   width: min(1180px, calc(100vw - 32px));
   height: min(820px, calc(100dvh - 32px));
@@ -250,6 +307,45 @@
   color: var(--ink);
   border-radius: 9px;
   cursor: pointer;
+}
+.cap-missing-skill,
+.cap-unlisted-note {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.cap-missing-skill {
+  flex-wrap: wrap;
+}
+.cap-skill-results .cap-missing-skill button {
+  color: var(--accent-ink);
+  border-color: var(--accent-ink);
+}
+.cap-unlisted-note {
+  align-items: flex-start;
+  padding: 12px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--warning-ink, #8a6015) 10%, var(--surface));
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.cap-unlisted-note svg {
+  flex-shrink: 0;
+  color: var(--warning-ink, #8a6015);
+}
+.cap-final-item .cap-unlisted-note {
+  margin-top: 8px;
+}
+.form-dialog.cap-new-skill-request {
+  width: min(520px, calc(100vw - 32px));
+  height: fit-content;
+  min-height: 0;
+}
+.cap-new-skill-request textarea {
+  display: block;
+  width: 100%;
+  margin-top: 8px;
 }
 .cap-skill-results small {
   color: var(--muted);
@@ -1978,6 +2074,32 @@
 }
 .cap-review-decision-footer > .secondary-button {
   align-self: flex-start;
+}
+.cap-catalogue-warning,
+.cap-amendment-status {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+}
+.cap-catalogue-warning {
+  background: var(--critical-soft, #fbeeee);
+  color: var(--critical-ink, #ad3434);
+  border: 1px solid color-mix(in srgb, var(--critical, #c94a4a) 28%, transparent);
+}
+.cap-catalogue-warning svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+.cap-amendment-status {
+  background: var(--surface);
+  color: var(--warning-ink, #8a6015);
+  font-weight: 600;
 }
 .cap-decision-choice-row {
   display: flex;

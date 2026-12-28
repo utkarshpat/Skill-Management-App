@@ -59,6 +59,11 @@ export class SqlCertificationStore implements CertificationStore {
           503,
           'Certification storage is unavailable. Apply migration 053 before enabling this feature.',
         );
+      if (number === 51018)
+        throw new AccessError(
+          409,
+          'The certificate must match an approved catalogue entry before approval.',
+        );
       if (number === 51014)
         throw new AccessError(
           409,

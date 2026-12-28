@@ -344,6 +344,11 @@ export class SqlCapabilitySubmissionStore implements CapabilitySubmissionStore {
       });
     } catch (error) {
       const number = (error as { number?: number }).number;
+      if (number === 51018)
+        throw new AccessError(
+          409,
+          'The certificate must match an approved catalogue entry before approval.',
+        );
       if (number === 51014)
         throw new AccessError(
           409,

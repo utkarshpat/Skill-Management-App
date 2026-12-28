@@ -74,6 +74,7 @@ const migrations = [
   [151, '151_private_file_manifests.sql'],
   [152, '152_delete_unlinked_personal_drafts.sql'],
   [153, '153_delete_personal_draft_records.sql'],
+  [154, '154_certificate_catalogue_review.sql'],
 ];
 const literal = value => "N'" + value.replaceAll("'", "''") + "'";
 export function transactionMigration(
@@ -217,7 +218,8 @@ complete, run 04_091_search_people_administration.sql first.
 64. Apply 64_151_private_file_manifests.sql after 150.
 65. Apply 65_152_delete_unlinked_personal_drafts.sql after 151.
 66. Apply 66_153_delete_personal_draft_records.sql after 152.
-64. Deploy the matching application ZIP, restore traffic and verify SSO, scoped totals/export,
+67. Apply 67_154_certificate_catalogue_review.sql after 153.
+68. Deploy the matching application ZIP, restore traffic and verify SSO, scoped totals/export,
    module audiences, request topic/recipient discovery, assigned-manager review and People & Access search.
 
 Publishing follows existing effective Business Analytics or Admin assignments. Select an eligible concrete audience when publishing.

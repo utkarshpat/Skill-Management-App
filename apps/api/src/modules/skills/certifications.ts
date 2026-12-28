@@ -30,6 +30,7 @@ export interface Certification extends CertificationFields {
   id: string;
   revision: number;
   personId: string;
+  catalogueStatus?: 'LISTED' | 'UNLISTED' | 'SUBMITTED' | 'APPROVED' | 'REJECTED';
   reviewerId?: string;
   name: string;
   employeeCode: string;

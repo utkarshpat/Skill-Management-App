@@ -1,6 +1,6 @@
 {
   "version": "2026-12-18",
-  "revision": "1962d6455a21a364",
+  "revision": "f866f837e7afba76",
   "basis": "Repository source and migrations; not live introspection",
   "schema": {
     "migrations": [
@@ -155,7 +155,8 @@
       "150_non_baseline_quotas_and_demand_matching.sql",
       "151_private_file_manifests.sql",
       "152_delete_unlinked_personal_drafts.sql",
-      "153_delete_personal_draft_records.sql"
+      "153_delete_personal_draft_records.sql",
+      "154_certificate_catalogue_review.sql"
     ],
     "tables": {
       "SchemaMigration": {
@@ -9707,6 +9708,12 @@
       "kind": "PROCEDURE",
       "signature": "@account_id uniqueidentifier,\n @actor_id uniqueidentifier,\n @kind varchar(20),\n @id uniqueidentifier,\n @expected_revision int,\n @submission_id uniqueidentifier=NULL,\n @submission_revision int=NULL",
       "source": "database/migrations/153_delete_personal_draft_records.sql"
+    },
+    {
+      "name": "CertificateCatalogueStatus",
+      "kind": "FUNCTION",
+      "signature": "(\n @account uniqueidentifier,@name nvarchar(200),@provider nvarchar(120),@category nvarchar(80)\n) RETURNS varchar(20)",
+      "source": "database/migrations/154_certificate_catalogue_review.sql"
     }
   ],
   "groups": {

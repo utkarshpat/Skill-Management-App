@@ -191,6 +191,8 @@ test('certificate-only intake saves and submits with background requests pending
       .getByRole('combobox', { name: 'Choose an approved credential definition' })
       .fill('Unlisted certificate');
     await dialog.getByRole('option', { name: /Enter an unlisted certificate/ }).click();
+    const note = dialog.getByText(/Your manager must request a catalogue entry/);
+    await expect(note).toBeVisible();
     await dialog.getByLabel('Certification name').fill('Certificate-only test');
     await dialog.getByLabel('Issuer').fill('Test issuer');
     await dialog.getByLabel('Category').fill('Engineering');
@@ -203,6 +205,7 @@ test('certificate-only intake saves and submits with background requests pending
     });
     await dialog.getByRole('button', { name: 'Preview without skills' }).click();
     await expect(dialog.getByText('Preview your certifications')).toBeVisible();
+    await expect(note).toBeVisible();
     await dialog.getByRole('button', { name: 'Submit for approval' }).click();
     await expect(dialog).toBeHidden();
     expect(calls).toEqual(['save', 'file', 'submit']);
@@ -435,6 +438,7 @@ test('returning to Certificates opens the form and filters catalogue matches as 
   await expect(dialog.getByRole('option', { name: /Scrum Fundamentals/ })).toBeVisible();
   await expect(dialog.getByRole('option', { name: /Azure Fundamentals/ })).toHaveCount(0);
   await dialog.getByRole('option', { name: /Scrum Fundamentals/ }).click();
+  await expect(dialog.getByText(/Your manager must request a catalogue entry/)).toHaveCount(0);
   await expect(catalogue).toHaveValue('Scrum Fundamentals');
   const selectedCertificate = dialog.locator('.cap-selected-cert-card');
   await expect(selectedCertificate).toContainText('Scrum Fundamentals');
@@ -766,6 +770,61 @@ test('personal portfolios fetch only the requested server page and preserve glob
   await expect(
     renewalSummary.getByRole('button', { name: 'Portfolio certificate 11 Approved', exact: true }),
   ).toBeVisible();
+});
+
+test('missing skill request goes to the reporting manager and preserves the search', async ({
+  page,
+}) => {
+  await mockIntake(page);
+  const sent: unknown[] = [];
+  await page.route('**/api/my-skills/catalogue?**', route =>
+    route.fulfill({ json: { skills: [], total: 0, page: 1, pageSize: 12 } }),
+  );
+  await page.route('**/api/workflows', route => {
+    sent.push(route.request().postDataJSON());
+    return route.fulfill({ json: { saved: true } });
+  });
+  await page.goto('/my-skills');
+  await page.getByRole('button', { name: 'Add skill', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Add skill', exact: true });
+  const search = dialog.getByRole('textbox', { name: 'Search related skills' });
+  const button = dialog.getByRole('button', { name: 'Request a new skill' });
+  await expect(button).toHaveCount(0);
+  await search.fill('Missing skill');
+  await button.click();
+  const request = page.getByRole('dialog', { name: 'Request a new skill' });
+  await expect(request.getByRole('textbox')).toHaveValue(/Missing skill/);
+  await request.getByRole('button', { name: 'Send to my manager' }).click();
+  await expect(dialog.getByText('Request sent to your manager.', { exact: true })).toBeVisible();
+  await expect(search).toHaveValue('Missing skill');
+  await expect(button).toHaveCount(0);
+  expect(sent).toEqual([
+    expect.objectContaining({
+      category: 'SKILL',
+      kind: 'REQUEST',
+      action: 'CREATE',
+      recipientId: '55555555-5555-4555-8555-000000000001',
+      title: 'New skill: Missing skill',
+    }),
+  ]);
+});
+
+test('missing skill offers a message to copy when requests are disabled', async ({ page }) => {
+  await mockIntake(page);
+  await page.route('**/api/my-skills/catalogue?**', route =>
+    route.fulfill({ json: { skills: [], total: 0, page: 1, pageSize: 12 } }),
+  );
+  await page.route('**/api/workflows/options?**', route =>
+    route.fulfill({ json: { canRequest: false, categories: [], recipients: [] } }),
+  );
+  await page.goto('/my-skills');
+  await page.getByRole('button', { name: 'Add skill', exact: true }).click();
+  await page.getByRole('textbox', { name: 'Search related skills' }).fill('Missing skill');
+  await page.getByRole('button', { name: 'Request a new skill' }).click();
+  const request = page.getByRole('dialog', { name: 'Request a new skill' });
+  await expect(request.getByText(/Copy the message below/)).toBeVisible();
+  await expect(request.getByRole('textbox')).toHaveValue(/Missing skill/);
+  await expect(request.getByRole('button', { name: 'Send to my manager' })).toHaveCount(0);
 });
 
 test('skill-only preview clears an earlier empty-selection error and submits without a certificate', async ({

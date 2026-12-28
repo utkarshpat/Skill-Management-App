@@ -12,6 +12,7 @@ export function RecommendationPicker<T extends Option>({
   onQueryChange,
   onSelect,
   describe,
+  isManualEntry,
   status,
   actions,
   maxLength,
@@ -25,6 +26,7 @@ export function RecommendationPicker<T extends Option>({
   onQueryChange: (value: string) => void;
   onSelect: (option: T) => void;
   describe: (option: T) => string;
+  isManualEntry?: (option: T) => boolean;
   status?: ReactNode;
   actions?: ReactNode;
   maxLength?: number;
@@ -172,6 +174,7 @@ export function RecommendationPicker<T extends Option>({
                   role="option"
                   aria-selected={option.id === selected?.id}
                   data-active={index === activeIndex || undefined}
+                  data-manual-entry={isManualEntry?.(option) || undefined}
                   onMouseDown={event => event.preventDefault()}
                   onClick={() => select(option)}
                 >

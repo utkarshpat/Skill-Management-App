@@ -8,6 +8,7 @@ import { CapabilityComposer } from '../../src/capabilities/CapabilityComposer';
 import { BusinessOperations } from '../../src/business/BusinessOperations';
 import { BusinessAdministration } from '../../src/business/BusinessAdministration';
 import { CapabilityReview } from '../../src/capabilities/CapabilityReview';
+import { ApprovalConfirmation, type ApprovalResult } from '../../src/capabilities/ApprovalConfirmation';
 import { TeamCapability } from '../../src/TeamCapability';
 import { initializeAuth } from '../../src/auth';
 import { ThemeProvider } from '../../src/Theme';
@@ -22,6 +23,7 @@ const context = {
 };
 function Harness() {
   const [outcome, setOutcome] = useState('');
+  const [confirmation, setConfirmation] = useState<ApprovalResult>();
   const [ready, setReady] = useState(false),
     [value, setValue] = useState<any[]>([]);
   useEffect(() => {
@@ -30,6 +32,8 @@ function Harness() {
   if (!ready) return <p>Preparing synthetic fixture</p>;
   const mode = new URLSearchParams(location.search).get('fixture');
   if (outcome) return <p role="status">{outcome}</p>;
+  if (confirmation)
+    return <ApprovalConfirmation result={confirmation} onClose={() => setOutcome('Review closed')} />;
   if (mode === 'capability-review' || mode === 'capability-history')
     return (
       <CapabilityReview
@@ -37,7 +41,10 @@ function Harness() {
         employeeName="Aditi Menon"
         readOnly={mode === 'capability-history'}
         onClose={() => setOutcome('Review closed')}
-        onSaved={() => setOutcome('Approval decision confirmed')}
+        onSaved={result => {
+          if (result) setConfirmation(result);
+          else setOutcome('Request sent to your current manager.');
+        }}
       />
     );
   if (mode === 'team')

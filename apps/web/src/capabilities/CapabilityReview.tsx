@@ -7,6 +7,7 @@ import type { AssistantRecordAction } from '../assistant-record';
 import { authenticatedFetch } from '../auth';
 import { readApiResponse } from '../api-response';
 import { CapabilityEvidence } from './CapabilityEvidence';
+import type { ApprovalResult } from './ApprovalConfirmation';
 import { ReviewAmendment } from '../business/ReviewAmendment';
 import { toast } from '../toast';
 import type { Submission } from './capability-model';
@@ -42,7 +43,7 @@ export function CapabilityReview({
   submissionLabel?: string;
   readOnly?: boolean;
   onClose: () => void;
-  onSaved: () => void;
+  onSaved: (result?: ApprovalResult) => void;
   onRefresh?: () => void;
   onReopen?: (section?: 'evidence' | 'feedback') => void;
   initialSection?: 'evidence' | 'feedback';
@@ -130,7 +131,10 @@ export function CapabilityReview({
     }
     for (const c of data.certifications) {
       if (c.needsReview) {
-        initial['CERTIFICATION' + c.id] = { action: 'APPROVE', feedback: '' };
+        initial['CERTIFICATION' + c.id] = {
+          action: c.catalogueStatus && c.catalogueStatus !== 'LISTED' ? '' : 'APPROVE',
+          feedback: '',
+        };
       }
     }
     setDecisions(prev => {
@@ -196,9 +200,11 @@ export function CapabilityReview({
         latest.certifications.some(
           row => row.needsReview && !unchanged.has('CERTIFICATION' + row.id),
         );
-      setNeedsRefresh(stillPending && !changed);
+      setNeedsRefresh(Boolean(message) && stillPending && !changed);
       setError(
-        stillPending && changed ? `${message} Check the updated request before saving.` : message,
+        message && stillPending && changed
+          ? `${message} Check the updated request before saving.`
+          : message,
       );
       window.dispatchEvent(new Event('notifications-updated'));
       onRefresh?.();
@@ -215,7 +221,31 @@ export function CapabilityReview({
     }
   }
 
+  const blocked = rows.filter(
+    row =>
+      row.kind === 'CERTIFICATION' &&
+      row.needsReview &&
+      row.catalogueStatus &&
+      row.catalogueStatus !== 'LISTED' &&
+      decisions[row.kind + row.id]?.action === 'APPROVE',
+  );
+  const amendment = blocked.find(
+    row => row.catalogueStatus === 'UNLISTED' || row.catalogueStatus === 'REJECTED',
+  );
+  const refreshCatalogue = async () => {
+    if (!data || lock.current) return;
+    lock.current = true;
+    setBusy(true);
+    try {
+      await refreshApproval(data, '');
+    } finally {
+      lock.current = false;
+      setBusy(false);
+    }
+  };
+
   async function save() {
+    if (blocked.length) return;
     if (!data || readOnly || data.status !== 'SUBMITTED' || needsRefresh || lock.current) return;
     const pending = rows.filter(r => r.needsReview);
     if (!pending.length || pending.some(row => decisions[row.kind + row.id]?.action === '')) return;
@@ -250,8 +280,13 @@ export function CapabilityReview({
         }),
         'Decision was not confirmed. Reload before retrying.',
       );
-      toast.success('Individual decisions saved for this approval request.');
-      onSaved();
+      onSaved({
+        employeeName,
+        decisions: pending.map(row => ({
+          name: row.name,
+          action: decisions[row.kind + row.id]?.action ?? 'APPROVE',
+        })),
+      });
     } catch (e) {
       setError((e as Error).message);
       if ([403, 409].includes((e as { status?: number }).status ?? 0))
@@ -351,7 +386,44 @@ export function CapabilityReview({
               Send to current manager
             </button>
           )}
-          {canDecide && pendingCount > 0 && (
+          {canDecide && !needsRefresh && amendment && data?.reviewerId && (
+            <ReviewAmendment
+              key={amendment.id}
+              primary
+              reviewerId={data.reviewerId}
+              draft={{
+                type: 'CERTIFICATION',
+                name: amendment.name,
+                provider: amendment.provider,
+                category: amendment.category,
+              }}
+              onRequested={() => {
+                setData(
+                  current =>
+                    current && {
+                      ...current,
+                      certifications: current.certifications.map(row =>
+                        row.id === amendment.id ? { ...row, catalogueStatus: 'SUBMITTED' } : row,
+                      ),
+                    },
+                );
+              }}
+            />
+          )}
+          {canDecide &&
+            !needsRefresh &&
+            blocked.length > 0 &&
+            (!amendment || !data?.reviewerId) && (
+              <button
+                type="button"
+                className="admin-primary"
+                disabled={busy}
+                onClick={() => void refreshCatalogue()}
+              >
+                Check amendment status
+              </button>
+            )}
+          {canDecide && pendingCount > 0 && !blocked.length && (
             <button
               type="button"
               className="admin-primary"
@@ -654,26 +726,27 @@ export function CapabilityReview({
 
               {canDecide && row.needsReview && (
                 <footer className="cap-review-decision-footer">
-                  {data?.reviewerId && (
-                    <ReviewAmendment
-                      reviewerId={data.reviewerId}
-                      draft={
-                        isSkill
-                          ? {
-                              type: 'SKILL',
-                              id: row.skillId,
-                              name: row.name,
-                              category: row.category,
-                            }
-                          : {
-                              type: 'CERTIFICATION',
-                              name: row.name,
-                              provider: row.provider,
-                              category: row.category,
-                            }
-                      }
-                    />
-                  )}
+                  {data?.reviewerId &&
+                    (isSkill || !row.catalogueStatus || row.catalogueStatus === 'LISTED') && (
+                      <ReviewAmendment
+                        reviewerId={data.reviewerId}
+                        draft={
+                          isSkill
+                            ? {
+                                type: 'SKILL',
+                                id: row.skillId,
+                                name: row.name,
+                                category: row.category,
+                              }
+                            : {
+                                type: 'CERTIFICATION',
+                                name: row.name,
+                                provider: row.provider,
+                                category: row.category,
+                              }
+                        }
+                      />
+                    )}
                   <div className="cap-decision-choice-row">
                     <span className="cap-decision-legend">
                       {decision.action
@@ -754,6 +827,26 @@ export function CapabilityReview({
                       </button>
                     </div>
                   </div>
+                  {!isSkill && row.catalogueStatus === 'SUBMITTED' && (
+                    <p className="cap-amendment-status" role="status">
+                      Request already pending. Awaiting catalogue approval.
+                    </p>
+                  )}
+                  {blocked.includes(row) && (
+                    <div className="cap-catalogue-warning" role="alert">
+                      <AlertCircle size={18} aria-hidden="true" />
+                      <span>
+                        {row.catalogueStatus === 'SUBMITTED'
+                          ? 'Wait for the catalogue amendment to be approved before approving this certificate.'
+                          : row.catalogueStatus === 'APPROVED'
+                            ? 'The amendment was approved, but the certificate details still do not match. Request changes before approval.'
+                            : row.catalogueStatus === 'REJECTED'
+                              ? 'The amendment was rejected. Request a corrected amendment before approving this certificate.'
+                              : 'This certificate is not in the approved catalogue. Request a catalogue amendment first. You can approve the claim after the amendment is approved.'}
+                        {pendingCount > 1 && ' All decisions will be saved together.'}
+                      </span>
+                    </div>
+                  )}
                   <div className="cap-feedback-input-row">
                     <label htmlFor={`fb-${key}`}>
                       Feedback notes{' '}

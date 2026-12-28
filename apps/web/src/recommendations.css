@@ -381,6 +381,13 @@
   outline: 1px solid var(--accent-ink);
   outline-offset: -1px;
 }
+.cert-recommend-picker-results [role='option'][data-manual-entry] {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+.cert-recommend-picker-results [role='option'][data-manual-entry]:is(:hover, [data-active='true']) {
+  background: color-mix(in srgb, var(--accent-soft), var(--accent-ink) 10%);
+}
 .cert-recommend-picker-results [role='option'] svg {
   flex: none;
 }

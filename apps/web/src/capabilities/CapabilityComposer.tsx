@@ -20,6 +20,7 @@ import { ClaimEvidence } from '../ClaimEvidence';
 import type { Claim } from '../MySkills';
 import { fetchOwnSkillProfile } from '../own-skill-profile';
 import { FormDialog } from '../FormDialog';
+import { NewSkillRequest } from './NewSkillRequest';
 import { DomainExperienceClaimForm } from '../DomainExperience';
 import { RecommendationPicker } from '../certifications/RecommendationPicker';
 import { authenticatedFetch } from '../auth';
@@ -111,6 +112,7 @@ function CredentialDefinitionPicker({
       query={query ?? ''}
       selected={query === undefined ? selected : undefined}
       options={options}
+      isManualEntry={definition => definition.id === UNLISTED_CREDENTIAL_ID}
       describe={definition => `${definition.provider} · ${definition.category}`}
       onQueryChange={setQuery}
       onSelect={definition => {
@@ -382,6 +384,8 @@ export function CapabilityComposer({
   const loadedCataloguePage = useRef(0);
   const [catalogueAttempt, setCatalogueAttempt] = useState(0);
   const [skillType, setSkillType] = useState<'TECHNICAL' | 'FUNCTIONAL'>('TECHNICAL');
+  const [skillRequest, setSkillRequest] = useState<{ name: string; skillType: typeof skillType }>();
+  const [sentRequests, setSentRequests] = useState<string[]>([]);
   const [domainTab, setDomainTab] = useState<'active' | 'inactive'>();
   const [domainBusy, setDomainBusy] = useState(false);
   const [domainSubmitSlot, setDomainSubmitSlot] = useState<HTMLSpanElement | null>(null);
@@ -431,8 +435,14 @@ export function CapabilityComposer({
   const skillsReady = personalReady || (!needsInitialSkills && knownClaims !== undefined);
   const selectionPending = needsInitialSkills && !personalReady;
   const activeSuggestions = activeCertificateSuggestions(certs, definitions, suggestions);
+  const searchTerm = query.trim().toLowerCase();
   const visibleSuggestions = activeSuggestions.filter(
-    suggestion => (suggestion.skill.skillType ?? 'TECHNICAL') === skillType,
+    ({ skill }) =>
+      (skill.skillType ?? 'TECHNICAL') === skillType &&
+      (!searchTerm ||
+        [skill.name, skill.category, skill.vendor].some(value =>
+          value?.toLowerCase().includes(searchTerm),
+        )),
   );
   const hasUploadedCertificate = certs.some(c => Boolean(c.file || c.uploaded || c.reuse));
   const hasCertificateDetails = certs.some(
@@ -1366,13 +1376,30 @@ export function CapabilityComposer({
       if (mounted.current) setBusy(false);
     }
   }
-  const certificateFieldsUI = (c: SelectedCertificate) => {
-    const selected = definitions.find(
+  const matchingDefinition = (c: SelectedCertificate) =>
+    definitions.find(
       d =>
         d.name === c.fields.certificationName &&
         d.provider === c.fields.provider &&
         d.category === c.fields.category,
     );
+  const showUnlistedNote = (c: SelectedCertificate) =>
+    !c.reuse &&
+    !c.renewedFromId &&
+    !matchingDefinition(c) &&
+    (manualIdentity[c.id] ||
+      (Boolean(c.fields.certificationName) && !initializing && !optionsError));
+  const unlistedNote = (
+    <div className="cap-wide cap-unlisted-note" role="status">
+      <Info size={18} aria-hidden="true" />
+      <span>
+        Your manager must request a catalogue entry for this unlisted certificate before approval.
+        {skills.length > 0 && ' Your skills and certificate will be reviewed together.'}
+      </span>
+    </div>
+  );
+  const certificateFieldsUI = (c: SelectedCertificate) => {
+    const selected = matchingDefinition(c);
     const lockedIdentity = c.reuse || Boolean(c.renewedFromId);
     const manual =
       !lockedIdentity && !selected && (manualIdentity[c.id] || Boolean(c.fields.certificationName));
@@ -1416,6 +1443,7 @@ export function CapabilityComposer({
             />
           </fieldset>
         )}
+        {page === 0 && manual && showUnlistedNote(c) && unlistedNote}
         {lockedIdentity && (
           <div className="cap-wide cap-credential-summary">
             <strong>{c.fields.certificationName}</strong>
@@ -2059,11 +2087,22 @@ export function CapabilityComposer({
                         !catalogueError &&
                         !options.length &&
                         !visibleSuggestions.length && (
-                          <p>
-                            No {skillType === 'FUNCTIONAL' ? 'functional' : 'technical'} skills
-                            found. If a skill is missing, ask your N+1 to request a catalogue
-                            amendment.
-                          </p>
+                          <div className="cap-missing-skill">
+                            <span>No {skillType.toLowerCase()} skills found.</span>
+                            {searchTerm &&
+                              loadedCataloguePage.current === 1 &&
+                              (sentRequests.includes(skillType + ':' + searchTerm) ? (
+                                <span role="status">Request sent to your manager.</span>
+                              ) : (
+                                <button
+                                  type="button"
+                                  disabled={working}
+                                  onClick={() => setSkillRequest({ name: query.trim(), skillType })}
+                                >
+                                  Request a new skill
+                                </button>
+                              ))}
+                          </div>
                         )}
                     </div>
                   </div>
@@ -2307,6 +2346,7 @@ export function CapabilityComposer({
                     {certs.map(c => (
                       <div className="cap-final-item" key={c.id}>
                         <strong>{c.fields.certificationName}</strong>
+                        {page === 2 && showUnlistedNote(c) && unlistedNote}
                         {c.renewedFromId && (
                           <span className="cap-pill">
                             Renewal · replaces previous version after approval
@@ -2533,6 +2573,19 @@ export function CapabilityComposer({
           )
         }
       ></FormDialog>
+      {skillRequest && (
+        <NewSkillRequest
+          {...skillRequest}
+          onClose={() => setSkillRequest(undefined)}
+          onSent={() => {
+            setSentRequests(old => [
+              ...old,
+              skillRequest.skillType + ':' + skillRequest.name.toLowerCase(),
+            ]);
+            setSkillRequest(undefined);
+          }}
+        />
+      )}
       {editingSkill &&
         skills
           .filter(s => s.choice.id === editingSkill)

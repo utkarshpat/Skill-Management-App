@@ -149,6 +149,24 @@ test('manager can request a skill correction and a new credential without decidi
 }) => {
   const decisions = await review(page, {});
   const credential = submitted.certifications[0];
+  let catalogueStatus = 'UNLISTED';
+  await page.route('**/api/capability-submissions/' + submission, route =>
+    route.fulfill({
+      json: {
+        ...submitted,
+        certifications: submitted.certifications.map((item, index) =>
+          index ? item : { ...item, catalogueStatus },
+        ),
+      },
+    }),
+  );
+  await page.reload();
+  const certificate = page.getByRole('radiogroup', {
+    name: 'Decision for ' + credential.certificationName,
+  });
+  await certificate.getByRole('radio', { name: 'Approve', exact: true }).click();
+  await expect(page.getByText(/This certificate is not in the approved catalogue/)).toBeVisible();
+  await expect(page.getByRole('button', { name: /Save approval decisions/ })).toHaveCount(0);
   const skill = submitted.skills[0];
   const writes: any[] = [];
   await page.route('**/api/business/workflow/masters?**', route =>
@@ -191,7 +209,8 @@ test('manager can request a skill correction and a new credential without decidi
   const note = row.getByRole('textbox', { name: /Feedback notes/ });
   await note.fill('Keep this review note');
   for (const [index, item] of [skill, credential].entries()) {
-    await page.getByRole('button', { name: 'Request catalogue amendment' }).nth(index).click();
+    const scope = index ? page.locator('.form-dialog-footer') : row;
+    await scope.getByRole('button', { name: 'Request catalogue amendment' }).click();
     const dialog = page.getByRole('dialog', {
       name: index ? 'Add certification' : 'Amend technical skill',
     });
@@ -211,6 +230,27 @@ test('manager can request a skill correction and a new credential without decidi
     ['PROPOSE', 'CERTIFICATION', null],
   ]);
   expect(decisions).toHaveLength(0);
+  await expect(page.getByText(/Request already pending/)).toBeVisible();
+  const footer = page.locator('.form-dialog-footer');
+  await expect(footer.getByRole('button', { name: 'Request catalogue amendment' })).toHaveCount(0);
+  const check = footer.getByRole('button', { name: 'Check amendment status' });
+  catalogueStatus = 'SUBMITTED';
+  await check.click();
+  await expect(note).toHaveValue('Keep this review note');
+  await expect(page.getByText(/Request already pending/)).toBeVisible();
+  await certificate.getByRole('radio', { name: 'Reject', exact: true }).click();
+  await expect(footer.getByRole('button', { name: /Save approval decisions/ })).toBeVisible();
+  await certificate.getByRole('radio', { name: 'Approve', exact: true }).click();
+  catalogueStatus = 'LISTED';
+  await check.click();
+  await expect(note).toHaveValue('Keep this review note');
+  await footer.getByRole('button', { name: /Save approval decisions/ }).click();
+  await expect(page.getByText('Approval decision confirmed')).toBeVisible();
+  expect(decisions).toHaveLength(1);
+  expect(decisions[0].decisions.map((item: any) => item.action)).toEqual([
+    'REQUEST_CHANGES',
+    'APPROVE',
+  ]);
 });
 test('manager review: change requests require notes and approvals can be saved without them', async ({
   page,
@@ -234,6 +274,12 @@ test('manager review: change requests require notes and approvals can be saved w
   ).toHaveCount(0);
   await save.click();
   await expect(page.getByText('Approval decision confirmed', { exact: true })).toBeVisible();
+  const confirmation = page.getByRole('dialog', { name: 'Approval decision confirmed' });
+  await expect(confirmation).toContainText('Approved (1)');
+  await expect(confirmation).toContainText('Changes requested (1)');
+  await expect(confirmation).toContainText('SQL');
+  await confirmation.getByRole('button', { name: 'Done' }).click();
+  await expect(confirmation).toBeHidden();
   expect(writes).toHaveLength(1);
   expect(writes[0].revision).toBe(5);
   expect(writes[0].decisions.map((d: any) => [d.kind, d.action, d.revision])).toEqual([
@@ -502,7 +548,9 @@ test('employee history: view-only snapshots show saved proficiency and can rerou
     return r.fulfill({ json: { saved: true } });
   });
   await page.getByRole('button', { name: 'Send to current manager', exact: true }).click();
-  await expect(page.getByText('Approval decision confirmed', { exact: true })).toBeVisible();
+  await expect(
+    page.getByText('Request sent to your current manager.', { exact: true }),
+  ).toBeVisible();
   expect(writes[0].revision).toBe(5);
   expect(writes[0].skills).toHaveLength(3);
   expect(writes[0]).not.toHaveProperty('managerId');

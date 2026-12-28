@@ -32,9 +32,18 @@ export function CertificationReviewDialog({
     [busy, setBusy] = useState(false),
     [needsRefresh, setNeedsRefresh] = useState(false);
   const saving = useRef(false);
+  const [approvalSelected, setApprovalSelected] = useState(false);
+  const [requested, setRequested] = useState(false);
+  const catalogueStatus = requested ? 'SUBMITTED' : certification.catalogueStatus;
+  const blocked = Boolean(catalogueStatus && catalogueStatus !== 'LISTED');
+  const pending = catalogueStatus === 'SUBMITTED';
   const canDecide = certification.canReview && !needsRefresh;
   async function decide(action: 'APPROVE' | 'REQUEST_CHANGES' | 'REJECT') {
     if (saving.current || !canDecide) return;
+    if (action === 'APPROVE' && blocked) {
+      setApprovalSelected(true);
+      return;
+    }
     if (action !== 'APPROVE' && !feedback.trim()) {
       setError('Add a decision note for the rejection or change request.');
       return;
@@ -90,14 +99,34 @@ export function CertificationReviewDialog({
             <MessageSquareMore size={15} aria-hidden="true" />
             Request changes
           </button>
-          <button
-            className="primary-button button-tone-teal"
-            disabled={busy || !canDecide}
-            onClick={() => void decide('APPROVE')}
-          >
-            <CheckCheck size={16} aria-hidden="true" />
-            {busy ? 'Saving…' : 'Approve'}
-          </button>
+          {canDecide && approvalSelected && blocked ? (
+            pending || catalogueStatus === 'APPROVED' ? (
+              <button type="button" className="primary-button" onClick={onRefresh}>
+                Check amendment status
+              </button>
+            ) : (
+              <ReviewAmendment
+                primary
+                reviewerId={certification.reviewerId}
+                draft={{
+                  type: 'CERTIFICATION',
+                  name: certification.certificationName,
+                  category: certification.category,
+                  provider: certification.provider,
+                }}
+                onRequested={() => setRequested(true)}
+              />
+            )
+          ) : (
+            <button
+              className="primary-button button-tone-teal"
+              disabled={busy || !canDecide}
+              onClick={() => void decide('APPROVE')}
+            >
+              <CheckCheck size={16} aria-hidden="true" />
+              {busy ? 'Saving…' : 'Approve'}
+            </button>
+          )}
         </div>
       }
     >
@@ -168,7 +197,8 @@ export function CertificationReviewDialog({
         {certification.notes && <p>{certification.notes}</p>}
         {canDecide &&
           certification.status === 'SUBMITTED' &&
-          certification.reviewAccess?.allowed && (
+          certification.reviewAccess?.allowed &&
+          !blocked && (
             <ReviewAmendment
               reviewerId={certification.reviewerId}
               draft={{
@@ -184,6 +214,20 @@ export function CertificationReviewDialog({
           establish skill proficiency.
         </p>
       </section>
+      {canDecide && pending && (
+        <p className="cap-amendment-status" role="status">
+          Request already pending. Awaiting catalogue approval.
+        </p>
+      )}
+      {canDecide && approvalSelected && blocked && (
+        <p className="cap-catalogue-warning" role="alert">
+          {pending
+            ? 'Wait for the catalogue amendment to be approved before approving this certificate.'
+            : catalogueStatus === 'APPROVED'
+              ? 'The amendment was approved, but the certificate details still do not match. Request changes before approval.'
+              : 'This certificate is not in the approved catalogue. Request a catalogue amendment first. You can approve the claim after the amendment is approved.'}
+        </p>
+      )}
       {!certification.canReview && (
         <p role="alert">
           Assigned approval is unavailable:{' '}

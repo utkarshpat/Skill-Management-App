@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { authenticatedFetch } from '../auth';
 import { readApiResponse } from '../api-response';
 import { CapabilityComposer, CapabilityReview } from './DeferredCapabilityDialogs';
+import { ApprovalConfirmation, type ApprovalResult } from './ApprovalConfirmation';
 import { ArrowRight, Award, CheckCircle2, Clock3, Code2 } from 'lucide-react';
 import { useLocation, useSearchParams } from 'react-router';
 import './capabilities.css';
@@ -56,6 +57,7 @@ export function CapabilitySubmissions({
   const location = useLocation();
   const consumed = useRef<string | undefined>(undefined);
   const [expanded, setExpanded] = useState(false);
+  const [confirmation, setConfirmation] = useState<ApprovalResult>();
   const [loading, setLoading] = useState(true);
   const [records, setRecords] = useState<any[]>([]),
     [error, setError] = useState(''),
@@ -142,7 +144,10 @@ export function CapabilitySubmissions({
           setGenieSection(section);
           setOpened(opened);
         }}
-        onSaved={done}
+        onSaved={result => {
+          setConfirmation(result);
+          done();
+        }}
         onRefresh={() => setAttempt(v => v + 1)}
       />
     ) : (
@@ -164,6 +169,9 @@ export function CapabilitySubmissions({
           open: setOpened,
         })}
         {dialog}
+        {confirmation && (
+          <ApprovalConfirmation result={confirmation} onClose={() => setConfirmation(undefined)} />
+        )}
       </>
     );
   }
@@ -273,6 +281,9 @@ export function CapabilitySubmissions({
         </button>
       )}
       {dialog}
+      {confirmation && (
+        <ApprovalConfirmation result={confirmation} onClose={() => setConfirmation(undefined)} />
+      )}
     </section>
   );
 }

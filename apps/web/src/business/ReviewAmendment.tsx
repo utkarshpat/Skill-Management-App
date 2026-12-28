@@ -11,9 +11,13 @@ export const ReviewActor = createContext<string | undefined>(undefined);
 export function ReviewAmendment({
   draft,
   reviewerId,
+  primary = false,
+  onRequested,
 }: {
   draft: ReviewDraft;
   reviewerId?: string;
+  primary?: boolean;
+  onRequested?: () => void;
 }) {
   const [context, setContext] = useState<BusinessContext>();
   const actorId = useContext(ReviewActor);
@@ -49,7 +53,12 @@ export function ReviewAmendment({
   if (actorId && reviewerId && actorId.toLowerCase() !== reviewerId.toLowerCase()) return null;
   return (
     <>
-      <button type="button" className="secondary-button" disabled={loading} onClick={open}>
+      <button
+        type="button"
+        className={primary ? 'admin-primary' : 'secondary-button'}
+        disabled={loading}
+        onClick={open}
+      >
         {loading ? 'Checking access…' : 'Request catalogue amendment'}
       </button>
       {error && <p role="alert">{error}</p>}
@@ -60,10 +69,12 @@ export function ReviewAmendment({
           reviewDraft={draft}
           onReviewClose={saved => {
             setContext(undefined);
-            if (saved)
+            if (saved) {
+              onRequested?.();
               toast.success(
                 'Catalogue request submitted. Your approval decision is still pending.',
               );
+            }
           }}
         />
       )}

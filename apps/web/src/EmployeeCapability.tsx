@@ -1,5 +1,6 @@
 import { displayProficiencyName } from './proficiency';
 import { CapabilityReview } from './capabilities/CapabilityReview';
+import { ApprovalConfirmation, type ApprovalResult } from './capabilities/ApprovalConfirmation';
 import { readApiResponse } from './api-response';
 import { useEffect, useRef, useState } from 'react';
 import {
@@ -61,6 +62,7 @@ export function EmployeeCapability({
   const [combined, setCombined] = useState<any[]>([]);
   const [combinedError, setCombinedError] = useState('');
   const [submission, setSubmission] = useState<string>();
+  const [confirmation, setConfirmation] = useState<ApprovalResult>();
   const [genieSection, setGenieSection] = useState<'evidence' | 'feedback'>();
   useEffect(() => {
     const abort = new AbortController();
@@ -563,13 +565,17 @@ export function EmployeeCapability({
             setGenieSection(section);
             setSubmission(submission);
           }}
-          onSaved={() => {
+          onSaved={result => {
+            setConfirmation(result);
             setSubmission(undefined);
             setAttempt(n => n + 1);
             onSaved();
             window.dispatchEvent(new Event('notifications-updated'));
           }}
         />
+      )}
+      {confirmation && (
+        <ApprovalConfirmation result={confirmation} onClose={() => setConfirmation(undefined)} />
       )}
       <p className="employee-access-note">
         <ShieldCheck size={16} />
