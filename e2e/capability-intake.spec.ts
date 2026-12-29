@@ -772,60 +772,64 @@ test('personal portfolios fetch only the requested server page and preserve glob
   ).toBeVisible();
 });
 
-test('missing skill request goes to the reporting manager and preserves the search', async ({
-  page,
-}) => {
-  await mockIntake(page);
-  const sent: unknown[] = [];
-  await page.route('**/api/my-skills/catalogue?**', route =>
-    route.fulfill({ json: { skills: [], total: 0, page: 1, pageSize: 12 } }),
-  );
-  await page.route('**/api/workflows', route => {
-    sent.push(route.request().postDataJSON());
-    return route.fulfill({ json: { saved: true } });
+for (const type of ['TECHNICAL', 'FUNCTIONAL']) {
+  test('unlisted skill submission uses the normal approval flow for ' + type, async ({ page }) => {
+    await mockIntake(page);
+    await page.route('**/api/my-skills/catalogue?**', route =>
+      route.fulfill({ json: { skills: [], total: 0, page: 1, pageSize: 12 } }),
+    );
+    const saved: any[] = [];
+    await page.route('**/api/capability-submissions', route => {
+      const body = route.request().postDataJSON();
+      saved.push(body.skills[0]);
+      return route.fulfill({
+        json: {
+          id: body.id,
+          revision: 1,
+          status: 'DRAFT',
+          skills: [{ id: body.skills[0].id, revision: 1 }],
+          certifications: [],
+        },
+      });
+    });
+    await page.route('**/api/capability-submissions/submit', route =>
+      route.fulfill({
+        json: {
+          id: route.request().postDataJSON().id,
+          revision: 2,
+          status: 'SUBMITTED',
+          skills: [],
+          certifications: [],
+        },
+      }),
+    );
+    await page.goto('/my-skills');
+    await page.getByRole('button', { name: 'Add skill', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Add skill', exact: true });
+    if (type === 'FUNCTIONAL')
+      await dialog.getByRole('button', { name: 'Functional', exact: true }).click();
+    const button = dialog.getByRole('button', { name: 'Enter an unlisted skill' });
+    await expect(button).toHaveCount(0);
+    await dialog.getByRole('textbox', { name: 'Search related skills' }).fill('Missing skill');
+    await button.click();
+    const skill = page.getByRole('dialog', { name: 'Missing skill' });
+    await expect(skill.getByText(/Your manager must request/)).toBeVisible();
+    if (type === 'FUNCTIONAL') await skill.getByLabel('Vendor').fill('Example');
+    await skill.getByRole('radio', { name: 'Autonomous', exact: true }).check();
+    await skill.getByRole('button', { name: 'Done', exact: true }).click();
+    await dialog.getByRole('button', { name: 'Preview', exact: true }).click();
+    await expect(dialog.getByText(/Your manager must request/)).toBeVisible();
+    await dialog.getByRole('button', { name: 'Submit for approval' }).click();
+    await expect(dialog).toBeHidden();
+    expect(saved).toHaveLength(1);
+    expect(saved[0].skillId).toBe(saved[0].id);
+    expect(saved[0].unlisted).toEqual({
+      name: 'Missing skill',
+      type,
+      vendor: type === 'FUNCTIONAL' ? 'Example' : '',
+    });
   });
-  await page.goto('/my-skills');
-  await page.getByRole('button', { name: 'Add skill', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: 'Add skill', exact: true });
-  const search = dialog.getByRole('textbox', { name: 'Search related skills' });
-  const button = dialog.getByRole('button', { name: 'Request a new skill' });
-  await expect(button).toHaveCount(0);
-  await search.fill('Missing skill');
-  await button.click();
-  const request = page.getByRole('dialog', { name: 'Request a new skill' });
-  await expect(request.getByRole('textbox')).toHaveValue(/Missing skill/);
-  await request.getByRole('button', { name: 'Send to my manager' }).click();
-  await expect(dialog.getByText('Request sent to your manager.', { exact: true })).toBeVisible();
-  await expect(search).toHaveValue('Missing skill');
-  await expect(button).toHaveCount(0);
-  expect(sent).toEqual([
-    expect.objectContaining({
-      category: 'SKILL',
-      kind: 'REQUEST',
-      action: 'CREATE',
-      recipientId: '55555555-5555-4555-8555-000000000001',
-      title: 'New skill: Missing skill',
-    }),
-  ]);
-});
-
-test('missing skill offers a message to copy when requests are disabled', async ({ page }) => {
-  await mockIntake(page);
-  await page.route('**/api/my-skills/catalogue?**', route =>
-    route.fulfill({ json: { skills: [], total: 0, page: 1, pageSize: 12 } }),
-  );
-  await page.route('**/api/workflows/options?**', route =>
-    route.fulfill({ json: { canRequest: false, categories: [], recipients: [] } }),
-  );
-  await page.goto('/my-skills');
-  await page.getByRole('button', { name: 'Add skill', exact: true }).click();
-  await page.getByRole('textbox', { name: 'Search related skills' }).fill('Missing skill');
-  await page.getByRole('button', { name: 'Request a new skill' }).click();
-  const request = page.getByRole('dialog', { name: 'Request a new skill' });
-  await expect(request.getByText(/Copy the message below/)).toBeVisible();
-  await expect(request.getByRole('textbox')).toHaveValue(/Missing skill/);
-  await expect(request.getByRole('button', { name: 'Send to my manager' })).toHaveCount(0);
-});
+}
 
 test('skill-only preview clears an earlier empty-selection error and submits without a certificate', async ({
   page,

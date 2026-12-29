@@ -344,6 +344,11 @@ export class SqlCapabilitySubmissionStore implements CapabilitySubmissionStore {
       });
     } catch (error) {
       const number = (error as { number?: number }).number;
+      if (number === 51019)
+        throw new AccessError(
+          409,
+          'Publish the matching skill before approval and check for an existing claim.',
+        );
       if (number === 51018)
         throw new AccessError(
           409,

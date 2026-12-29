@@ -231,7 +231,13 @@ function TermFields({
       </label>
       <label>
         Name
-        <input required maxLength={100} value={name} onChange={e => setName(e.target.value)} />
+        <input
+          required
+          maxLength={100}
+          placeholder={kind === 'DOMAIN' ? 'e.g. Business Analysis or Project Delivery' : undefined}
+          value={name}
+          onChange={e => setName(e.target.value)}
+        />
       </label>
     </div>
   );
@@ -323,7 +329,13 @@ function TermDialog({
       {fixedKind && (
         <label>
           {mode === 'edit' ? 'Proposed name' : 'Name'}
-          <input required maxLength={100} value={name} onChange={e => setName(e.target.value)} />
+          <input
+            required
+            maxLength={100}
+            placeholder={kind === 'DOMAIN' ? 'e.g. Business Analysis or Project Delivery' : undefined}
+            value={name}
+            onChange={e => setName(e.target.value)}
+          />
         </label>
       )}
       {!admin && (

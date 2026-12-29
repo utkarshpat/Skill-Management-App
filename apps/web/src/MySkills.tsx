@@ -6,6 +6,7 @@ import {
 } from './capabilities/DeferredCapabilityDialogs';
 import { CapabilitySubmissions } from './capabilities/CapabilitySubmissions';
 import { Plus } from 'lucide-react';
+import { commonLevels } from './proficiency';
 import { authenticatedFetch } from './auth';
 import { readApiResponse } from './api-response';
 import { SkillClaimDialog } from './SkillClaimDialog';
@@ -36,6 +37,8 @@ import {
 } from './portfolio-page';
 
 export interface Claim {
+  unlistedType?: 'TECHNICAL' | 'FUNCTIONAL';
+  unlistedVendor?: string;
   activeSubmissionId?: string;
   linkedCertifications?: number;
   personId?: string;
@@ -228,6 +231,35 @@ export function MySkills({
   function edit(claim: Claim) {
     if (claim.activeSubmissionId) {
       setCombinedId(claim.activeSubmissionId);
+      setCombined(true);
+      return;
+    }
+    if (claim.unlistedType) {
+      setIntakeEntry({
+        draft: {
+          id: claim.id,
+          revision: claim.revision,
+          choice: {
+            id: claim.id,
+            name: claim.skillName,
+            category: claim.category,
+            definitionRevision: claim.definitionRevision,
+            levels: commonLevels(),
+            unlisted: {
+              type: claim.unlistedType,
+              name: claim.skillName,
+              vendor: claim.unlistedVendor ?? '',
+            },
+          },
+          reuse: false,
+          rank: claim.rank,
+          experienceMonths: claim.experienceMonths,
+          description: claim.description,
+          projects: claim.projects ?? '',
+          evidence: claim.evidence ?? '',
+          lastUsedOn: claim.lastUsedOn?.slice(0, 10) ?? '',
+        },
+      });
       setCombined(true);
       return;
     }

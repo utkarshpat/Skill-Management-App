@@ -51,6 +51,23 @@ function only(value: Record<string, any>, keys: string[]) {
   if (Object.keys(value).some(k => !keys.includes(k)))
     throw new AccessError(400, 'Only editable submission fields are accepted.');
 }
+function unlistedSkill(input: unknown, incomplete: boolean) {
+  const value = object(input);
+  only(value, ['name', 'type', 'vendor']);
+  const { type, name, vendor } = value;
+  if (
+    (type !== 'TECHNICAL' && type !== 'FUNCTIONAL') ||
+    typeof name !== 'string' ||
+    !name.trim() ||
+    name.length > 100 ||
+    typeof vendor !== 'string' ||
+    vendor.length > 100 ||
+    (type === 'TECHNICAL' && vendor.trim()) ||
+    (type === 'FUNCTIONAL' && !incomplete && !vendor.trim())
+  )
+    throw new AccessError(400, 'Check the unlisted skill name, type and vendor.');
+  return { type, name: name.trim(), vendor: vendor.trim() };
+}
 export function capabilityIntake(input: unknown) {
   const body = object(input);
   only(body, ['id', 'revision', 'skills', 'certifications']);
@@ -93,6 +110,7 @@ export function capabilityIntake(input: unknown) {
       'category',
       'description',
       'businessCode',
+      'unlisted',
       'definitionRevision',
       'levels',
     ]);
@@ -103,6 +121,7 @@ export function capabilityIntake(input: unknown) {
       revision: revision(item.revision),
       reuse: item.reuse === true,
       choice: {
+        ...(choice.unlisted !== undefined && { unlisted: unlistedSkill(choice.unlisted, true) }),
         id: certificationId(choice.id),
         name: text(choice.name, 100),
         category: text(choice.category, 80),
@@ -192,16 +211,17 @@ export function capabilityCommand(input: unknown) {
     throw new AccessError(400, 'Choose at least one skill or certification, up to 10 of each.');
   const skills = body.skills.map((input: unknown) => {
     const item = object(input);
-    only(item, ['id', 'revision', 'skillId', 'fields']);
+    only(item, ['id', 'revision', 'skillId', 'fields', 'unlisted']);
     const base = {
       id: certificationId(item.id),
       revision: revision(item.revision),
       skillId: certificationId(item.skillId),
     };
-    return {
-      ...base,
-      ...(item.fields ? { fields: claimChange({ ...object(item.fields), ...base }) } : {}),
-    };
+    const fields = item.fields ? claimChange({ ...object(item.fields), ...base }) : undefined;
+    if (item.unlisted === undefined) return { ...base, ...(fields && { fields }) };
+    if (!fields || base.id !== base.skillId || fields.rank > 4 || fields.definitionRevision !== 1)
+      throw new AccessError(400, 'Invalid unlisted skill claim.');
+    return { ...base, fields: { ...fields, unlisted: unlistedSkill(item.unlisted, false) } };
   });
   if (
     new Set(skills.map(s => s.skillId)).size !== skills.length ||

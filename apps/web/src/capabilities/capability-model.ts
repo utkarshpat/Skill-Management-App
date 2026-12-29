@@ -202,6 +202,7 @@ export function submissionPayload(
       id: s.id,
       revision: s.revision,
       skillId: s.choice.id,
+      ...(s.choice.unlisted && { unlisted: s.choice.unlisted }),
       ...(!s.reuse
         ? {
             fields: {

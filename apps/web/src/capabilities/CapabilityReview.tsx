@@ -126,7 +126,10 @@ export function CapabilityReview({
     const initial: Record<string, { action: string; feedback: string }> = {};
     for (const s of data.skills) {
       if (s.needsReview) {
-        initial['SKILL' + s.id] = { action: 'APPROVE', feedback: '' };
+        initial['SKILL' + s.id] = {
+          action: s.catalogueStatus && s.catalogueStatus !== 'LISTED' ? '' : 'APPROVE',
+          feedback: '',
+        };
       }
     }
     for (const c of data.certifications) {
@@ -223,7 +226,6 @@ export function CapabilityReview({
 
   const blocked = rows.filter(
     row =>
-      row.kind === 'CERTIFICATION' &&
       row.needsReview &&
       row.catalogueStatus &&
       row.catalogueStatus !== 'LISTED' &&
@@ -391,17 +393,30 @@ export function CapabilityReview({
               key={amendment.id}
               primary
               reviewerId={data.reviewerId}
-              draft={{
-                type: 'CERTIFICATION',
-                name: amendment.name,
-                provider: amendment.provider,
-                category: amendment.category,
-              }}
+              draft={
+                amendment.kind === 'SKILL'
+                  ? {
+                      type: 'SKILL',
+                      name: amendment.name,
+                      category: amendment.category,
+                      skillType: amendment.unlisted.type,
+                      vendor: amendment.unlisted.vendor,
+                    }
+                  : {
+                      type: 'CERTIFICATION',
+                      name: amendment.name,
+                      provider: amendment.provider,
+                      category: amendment.category,
+                    }
+              }
               onRequested={() => {
                 setData(
                   current =>
                     current && {
                       ...current,
+                      skills: current.skills.map(row =>
+                        row.id === amendment.id ? { ...row, catalogueStatus: 'SUBMITTED' } : row,
+                      ),
                       certifications: current.certifications.map(row =>
                         row.id === amendment.id ? { ...row, catalogueStatus: 'SUBMITTED' } : row,
                       ),
@@ -561,9 +576,10 @@ export function CapabilityReview({
               <header className="cap-review-card-header">
                 <div className="cap-review-header-left">
                   <span className={`cap-kind-tag ${isSkill ? 'skill' : 'cert'}`}>
-                    {isSkill ? 'SKILL' : 'CREDENTIAL'}
+                    {isSkill ? (row.unlisted ? 'UNLISTED SKILL' : 'SKILL') : 'CREDENTIAL'}
                   </span>
                   <h4 className="cap-review-title">{row.name}</h4>
+                  {isSkill && row.unlisted?.vendor && <span>{row.unlisted.vendor}</span>}
                   <div className="cap-review-meta-inline">
                     {isSkill ? (
                       <>
@@ -727,7 +743,8 @@ export function CapabilityReview({
               {canDecide && row.needsReview && (
                 <footer className="cap-review-decision-footer">
                   {data?.reviewerId &&
-                    (isSkill || !row.catalogueStatus || row.catalogueStatus === 'LISTED') && (
+                    !row.unlisted &&
+                    (!row.catalogueStatus || row.catalogueStatus === 'LISTED') && (
                       <ReviewAmendment
                         reviewerId={data.reviewerId}
                         draft={
@@ -827,7 +844,7 @@ export function CapabilityReview({
                       </button>
                     </div>
                   </div>
-                  {!isSkill && row.catalogueStatus === 'SUBMITTED' && (
+                  {row.catalogueStatus === 'SUBMITTED' && (
                     <p className="cap-amendment-status" role="status">
                       Request already pending. Awaiting catalogue approval.
                     </p>
@@ -836,13 +853,19 @@ export function CapabilityReview({
                     <div className="cap-catalogue-warning" role="alert">
                       <AlertCircle size={18} aria-hidden="true" />
                       <span>
-                        {row.catalogueStatus === 'SUBMITTED'
-                          ? 'Wait for the catalogue amendment to be approved before approving this certificate.'
-                          : row.catalogueStatus === 'APPROVED'
-                            ? 'The amendment was approved, but the certificate details still do not match. Request changes before approval.'
-                            : row.catalogueStatus === 'REJECTED'
-                              ? 'The amendment was rejected. Request a corrected amendment before approving this certificate.'
-                              : 'This certificate is not in the approved catalogue. Request a catalogue amendment first. You can approve the claim after the amendment is approved.'}
+                        {isSkill
+                          ? row.catalogueStatus === 'SUBMITTED'
+                            ? 'Wait for catalogue approval before approving this skill.'
+                            : row.catalogueStatus === 'APPROVED'
+                              ? 'The published skill does not match this claim. Request changes before approval.'
+                              : 'This skill is missing from the approved catalogue. Request a catalogue amendment first.'
+                          : row.catalogueStatus === 'SUBMITTED'
+                            ? 'Wait for the catalogue amendment to be approved before approving this certificate.'
+                            : row.catalogueStatus === 'APPROVED'
+                              ? 'The amendment was approved, but the certificate details still do not match. Request changes before approval.'
+                              : row.catalogueStatus === 'REJECTED'
+                                ? 'The amendment was rejected. Request a corrected amendment before approving this certificate.'
+                                : 'This certificate is not in the approved catalogue. Request a catalogue amendment first. You can approve the claim after the amendment is approved.'}
                         {pendingCount > 1 && ' All decisions will be saved together.'}
                       </span>
                     </div>

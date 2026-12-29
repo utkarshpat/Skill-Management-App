@@ -675,7 +675,7 @@ function SkillDefinitions({
                                   onChange={event =>
                                     setDraft({ ...draft, vendor: event.target.value })
                                   }
-                                  placeholder="e.g. Oracle"
+                                  placeholder="e.g. Oracle or SAP"
                                 />
                               </label>
                             )}

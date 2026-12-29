@@ -252,6 +252,73 @@ test('manager can request a skill correction and a new credential without decidi
     'APPROVE',
   ]);
 });
+test('manager requests an unlisted skill before the combined approval', async ({ page }) => {
+  const decisions = await review(page, {});
+  const skill = submitted.skills[0];
+  let catalogueStatus = 'UNLISTED';
+  await page.route('**/api/capability-submissions/' + submission, route =>
+    route.fulfill({
+      json: {
+        ...submitted,
+        skills: submitted.skills.map((item, index) =>
+          index
+            ? item
+            : {
+                ...item,
+                catalogueStatus,
+                unlisted: { name: item.name, type: 'TECHNICAL', vendor: '' },
+              },
+        ),
+      },
+    }),
+  );
+  await page.reload();
+  const decision = page.getByRole('radiogroup', { name: 'Decision for ' + skill.name });
+  await decision.getByRole('radio', { name: 'Approve', exact: true }).click();
+  await expect(page.getByText(/This skill is missing/)).toBeVisible();
+  const credential = submitted.certifications[0];
+  const writes: any[] = [];
+  await page.route('**/api/business/workflow/masters?**', route =>
+    route.fulfill({
+      json: {
+        revision: 1,
+        page: 1,
+        pageSize: 25,
+        skillTotal: 0,
+        providerTotal: 1,
+        certificationTotal: 0,
+        skills: [],
+        certifications: [],
+        providers: [{ id: 'issuer', name: credential.provider, active: true }],
+      },
+    }),
+  );
+  await page.route('**/api/business/workflow/preview', route => {
+    const command = route.request().postDataJSON();
+    return route.fulfill({
+      json: { receipt: 'receipt', command, details: command.payload, revision: 1 },
+    });
+  });
+  await page.route('**/api/business/workflow', route => {
+    writes.push(route.request().postDataJSON());
+    return route.fulfill({ json: { id: 'request' } });
+  });
+  const footer = page.locator('.form-dialog-footer');
+  await footer.getByRole('button', { name: 'Request catalogue amendment' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Add technical skill' });
+  await expect(dialog.getByLabel(/^Name/)).toHaveValue(skill.name);
+  await dialog.getByLabel(/^Description/).fill('New skill for this role');
+  await dialog.getByRole('button', { name: 'Preview request' }).click();
+  await page.getByRole('button', { name: 'Submit amendment request' }).click();
+  await expect(page.getByText(/Request already pending/)).toBeVisible();
+  expect(writes[0].payload.targetId).toBeNull();
+  await expect(footer.getByRole('button', { name: /Save approval decisions/ })).toHaveCount(0);
+  catalogueStatus = 'LISTED';
+  await footer.getByRole('button', { name: 'Check amendment status' }).click();
+  await expect(footer.getByRole('button', { name: /Save approval decisions/ })).toBeEnabled();
+  expect(decisions).toHaveLength(0);
+});
+
 test('manager review: change requests require notes and approvals can be saved without them', async ({
   page,
 }) => {

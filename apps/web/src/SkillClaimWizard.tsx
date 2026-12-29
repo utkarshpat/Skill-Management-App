@@ -26,6 +26,7 @@ import './skill-wizard.css';
 import { formatSkillDate, skillDateError } from './skill-dates';
 import { SkillExperienceDates } from './SkillExperienceDates';
 export interface SkillChoice {
+  unlisted?: { type: 'TECHNICAL' | 'FUNCTIONAL'; name: string; vendor: string };
   skillType?: 'TECHNICAL' | 'FUNCTIONAL';
   vendor?: string | null;
   id: string;

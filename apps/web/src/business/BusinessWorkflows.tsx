@@ -58,7 +58,14 @@ interface Masters {
   skillTotal: number;
 }
 export type ReviewDraft =
-  | { type: 'SKILL'; id: string; name: string; category: string }
+  | {
+      type: 'SKILL';
+      id?: string;
+      name: string;
+      category: string;
+      skillType?: 'TECHNICAL' | 'FUNCTIONAL';
+      vendor?: string;
+    }
   | { type: 'CERTIFICATION'; name: string; provider: string; category: string };
 interface Amendment {
   id: string;
@@ -291,7 +298,9 @@ export function BusinessWorkflows({
         const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
         const find = (page: Masters) =>
           reviewDraft.type === 'SKILL'
-            ? page.skills.find(item => same(item.id, reviewDraft.id))
+            ? page.skills.find(item =>
+                reviewDraft.id ? same(item.id, reviewDraft.id) : same(item.name, reviewDraft.name),
+              )
             : page.certifications.find(
                 item =>
                   same(item.name, reviewDraft.name) &&
@@ -306,7 +315,7 @@ export function BusinessWorkflows({
             throw Error('Catalogue changed. Retry the request.');
           target = find(more);
         }
-        if (!target && reviewDraft.type === 'SKILL')
+        if (!target && reviewDraft.type === 'SKILL' && reviewDraft.id)
           throw Error('The claimed skill is unavailable in the current catalogue.');
         let issuer: Master | undefined;
         if (!target && reviewDraft.type === 'CERTIFICATION') {
@@ -335,6 +344,11 @@ export function BusinessWorkflows({
         setAmendmentStep(1);
         setName(target?.name ?? reviewDraft.name);
         setCategory(target?.category ?? reviewDraft.category);
+        if (!target && reviewDraft.type === 'SKILL') {
+          setAmendmentMode('new');
+          setSkillType(reviewDraft.skillType ?? 'TECHNICAL');
+          setVendor(reviewDraft.vendor ?? '');
+        }
         setReason(
           'Please review this catalogue entry for a pending ' +
             (reviewDraft.type === 'SKILL' ? 'skill' : 'certificate') +
@@ -1566,6 +1580,7 @@ export function BusinessWorkflows({
                         <input
                           required
                           value={vendor}
+                          placeholder="e.g. Oracle or SAP"
                           maxLength={100}
                           onChange={e => setVendor(e.target.value)}
                         />

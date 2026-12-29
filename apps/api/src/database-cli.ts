@@ -187,6 +187,7 @@ if (command !== 'check' && command !== 'migrate') {
           [152, '152_delete_unlinked_personal_drafts.sql'],
           [153, '153_delete_personal_draft_records.sql'],
           [154, '154_certificate_catalogue_review.sql'],
+          [155, '155_unlisted_skill_claims.sql'],
         ] as const) {
           const transaction = new sql.Transaction(pool);
           await transaction.begin();

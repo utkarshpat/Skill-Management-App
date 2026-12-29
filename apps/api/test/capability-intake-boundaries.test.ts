@@ -1,6 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { capabilityIntake } from '../src/modules/skills/capability-submissions.js';
+import {
+  capabilityCommand,
+  capabilityIntake,
+} from '../src/modules/skills/capability-submissions.js';
 const id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
   claim = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
   skill = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
@@ -48,6 +51,32 @@ const draft = () => ({
     },
   ],
 });
+test('unlisted claims require a claim-local identifier, a valid level and a functional vendor', () => {
+  const unlisted = { name: ' Example ', type: 'FUNCTIONAL', vendor: ' Vendor ' };
+  const item = {
+    id: claim,
+    skillId: claim,
+    revision: 0,
+    unlisted,
+    fields: { definitionRevision: 1, rank: 2, experienceMonths: 5, description: '' },
+  };
+  const save = (row: unknown) =>
+    capabilityCommand({ id: skill, revision: 0, skills: [row], certifications: [] });
+  assert.deepEqual(save(item).skills[0].fields, {
+    ...item.fields,
+    id: claim,
+    skillId: claim,
+    revision: 0,
+    projects: '',
+    evidence: '',
+    unlisted: { name: 'Example', type: 'FUNCTIONAL', vendor: 'Vendor' },
+  });
+  assert.throws(() => save({ ...item, skillId: skill }));
+  assert.throws(() => save({ ...item, fields: { ...item.fields, rank: 5 } }));
+  assert.throws(() => save({ ...item, unlisted: { ...unlisted, vendor: '' } }));
+  assert.throws(() => save({ ...item, fields: undefined }));
+});
+
 test('incomplete intake preserves editable human data without turning partial fields into submitted claims', () => {
   const value = draft();
   const normalized = capabilityIntake(value);

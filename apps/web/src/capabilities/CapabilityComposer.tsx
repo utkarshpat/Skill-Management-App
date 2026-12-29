@@ -1,4 +1,4 @@
-import { displayProficiencyName } from '../proficiency';
+import { commonLevels, displayProficiencyName } from '../proficiency';
 import { uploadPrivateFile } from '../private-file-upload';
 import { useEffect, useRef, useState } from 'react';
 import {
@@ -20,7 +20,6 @@ import { ClaimEvidence } from '../ClaimEvidence';
 import type { Claim } from '../MySkills';
 import { fetchOwnSkillProfile } from '../own-skill-profile';
 import { FormDialog } from '../FormDialog';
-import { NewSkillRequest } from './NewSkillRequest';
 import { DomainExperienceClaimForm } from '../DomainExperience';
 import { RecommendationPicker } from '../certifications/RecommendationPicker';
 import { authenticatedFetch } from '../auth';
@@ -183,6 +182,8 @@ function unlinkCertificateSkill(certificate: SelectedCertificate, skillId: strin
 }
 
 function skillDetailsError(skill: SelectedSkill) {
+  if (skill.choice.unlisted?.type === 'FUNCTIONAL' && !skill.choice.unlisted.vendor.trim())
+    return 'Enter the vendor.';
   if (!skill.reuse && !skill.choice.levels.some(level => level.rank === skill.rank))
     return 'Choose your proficiency.';
   if (
@@ -384,8 +385,6 @@ export function CapabilityComposer({
   const loadedCataloguePage = useRef(0);
   const [catalogueAttempt, setCatalogueAttempt] = useState(0);
   const [skillType, setSkillType] = useState<'TECHNICAL' | 'FUNCTIONAL'>('TECHNICAL');
-  const [skillRequest, setSkillRequest] = useState<{ name: string; skillType: typeof skillType }>();
-  const [sentRequests, setSentRequests] = useState<string[]>([]);
   const [domainTab, setDomainTab] = useState<'active' | 'inactive'>();
   const [domainBusy, setDomainBusy] = useState(false);
   const [domainSubmitSlot, setDomainSubmitSlot] = useState<HTMLSpanElement | null>(null);
@@ -590,7 +589,16 @@ export function CapabilityComposer({
       return;
     setSkillDialogError('');
     setEditingSkill(choice.id);
-    const own = ownClaims.find(c => c.skillId === choice.id);
+    const own = ownClaims.find(c =>
+      choice.unlisted
+        ? (c.name ?? c.skillName)?.trim().toLowerCase() === choice.name.toLowerCase()
+        : c.skillId === choice.id,
+    );
+    if (choice.unlisted && own) {
+      setEditingSkill(undefined);
+      setError('You already have a claim for this skill. Open it from your skills list.');
+      return;
+    }
     if (own?.status === 'SUBMITTED') {
       setEditingSkill(undefined);
       setError(
@@ -602,7 +610,7 @@ export function CapabilityComposer({
     setSkills(old => [
       ...old,
       {
-        id: own?.id ?? crypto.randomUUID(),
+        id: own?.id ?? (choice.unlisted ? choice.id : crypto.randomUUID()),
         revision: own?.revision ?? 0,
         choice,
         reuse: own?.status === 'APPROVED',
@@ -709,7 +717,8 @@ export function CapabilityComposer({
               name: s.name,
               category: s.category,
               definitionRevision: s.definitionRevision,
-              levels: s.levels ?? [],
+              levels: s.unlisted ? commonLevels() : (s.levels ?? []),
+              ...(s.unlisted && { unlisted: s.unlisted }),
             },
             reuse: !s.needsReview,
             rank: s.rank,
@@ -2089,19 +2098,34 @@ export function CapabilityComposer({
                         !visibleSuggestions.length && (
                           <div className="cap-missing-skill">
                             <span>No {skillType.toLowerCase()} skills found.</span>
-                            {searchTerm &&
-                              loadedCataloguePage.current === 1 &&
-                              (sentRequests.includes(skillType + ':' + searchTerm) ? (
-                                <span role="status">Request sent to your manager.</span>
-                              ) : (
-                                <button
-                                  type="button"
-                                  disabled={working}
-                                  onClick={() => setSkillRequest({ name: query.trim(), skillType })}
-                                >
-                                  Request a new skill
-                                </button>
-                              ))}
+                            {searchTerm && loadedCataloguePage.current === 1 && (
+                              <button
+                                type="button"
+                                disabled={
+                                  working ||
+                                  !skillsReady ||
+                                  skills.length >= 10 ||
+                                  skills.some(
+                                    s => s.choice.name.trim().toLowerCase() === searchTerm,
+                                  )
+                                }
+                                onClick={() =>
+                                  addSkill({
+                                    id: crypto.randomUUID(),
+                                    name: query.trim(),
+                                    category:
+                                      skillType === 'FUNCTIONAL'
+                                        ? 'Functional skills'
+                                        : 'Technical skills',
+                                    definitionRevision: 1,
+                                    levels: commonLevels(),
+                                    unlisted: { type: skillType, name: query.trim(), vendor: '' },
+                                  })
+                                }
+                              >
+                                Enter an unlisted skill
+                              </button>
+                            )}
                           </div>
                         )}
                     </div>
@@ -2166,7 +2190,10 @@ export function CapabilityComposer({
                                       )}
                                     </div>
                                     <span className="cap-skill-category">
+                                      {s.choice.unlisted && 'Unlisted · '}
                                       {s.choice.category}
+                                      {s.choice.unlisted?.vendor &&
+                                        ` · ${s.choice.unlisted.vendor}`}
                                       {isComplete && s.lastUsedOn
                                         ? ` · Last used: ${s.lastUsedOn}`
                                         : ''}
@@ -2319,6 +2346,13 @@ export function CapabilityComposer({
                             : `${displayProficiencyName(s.rank, s.choice.levels.find(level => level.rank === s.rank)?.name)} · ${s.experienceMonths} months`}
                         </span>
                         <p>{s.description}</p>
+                        {s.choice.unlisted && (
+                          <p className="cap-unlisted-note">
+                            Your manager must request a catalogue entry for this unlisted skill
+                            before approval.
+                            {certs.length > 0 && ' All decisions will be saved together.'}
+                          </p>
+                        )}
                         {certs.some(c => c.skillIds.includes(s.choice.id)) && (
                           <ul aria-label={`Certificates linked to ${s.choice.name}`}>
                             {certs
@@ -2573,19 +2607,6 @@ export function CapabilityComposer({
           )
         }
       ></FormDialog>
-      {skillRequest && (
-        <NewSkillRequest
-          {...skillRequest}
-          onClose={() => setSkillRequest(undefined)}
-          onSent={() => {
-            setSentRequests(old => [
-              ...old,
-              skillRequest.skillType + ':' + skillRequest.name.toLowerCase(),
-            ]);
-            setSkillRequest(undefined);
-          }}
-        />
-      )}
       {editingSkill &&
         skills
           .filter(s => s.choice.id === editingSkill)
@@ -2626,6 +2647,32 @@ export function CapabilityComposer({
                 </>
               ) : (
                 <div className="cap-skill-fields">
+                  {s.choice.unlisted && (
+                    <>
+                      <p className="cap-unlisted-note" role="status">
+                        Your manager must request a catalogue entry for this unlisted skill before
+                        approval.
+                      </p>
+                      {s.choice.unlisted.type === 'FUNCTIONAL' && (
+                        <label>
+                          Vendor
+                          <input
+                            maxLength={100}
+                            placeholder="e.g. Oracle or SAP"
+                            value={s.choice.unlisted.vendor}
+                            onChange={e =>
+                              patchSkill(s.id, {
+                                choice: {
+                                  ...s.choice,
+                                  unlisted: { ...s.choice.unlisted!, vendor: e.target.value },
+                                },
+                              })
+                            }
+                          />
+                        </label>
+                      )}
+                    </>
+                  )}
                   <section className="cap-proficiency cap-wide">
                     <h3>
                       Proficiency level <span className="cert-required-mark">*</span>

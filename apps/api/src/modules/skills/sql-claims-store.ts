@@ -435,6 +435,11 @@ function claimError(error: unknown) {
   if (number === 51003)
     return new AccessError(403, 'Your current permissions do not allow this skill action.');
   if (number === 51004) return new AccessError(404, 'The draft or published skill is unavailable.');
+  if (number === 51019)
+    throw new AccessError(
+      409,
+      'Publish the matching skill before approval and check for an existing claim.',
+    );
   if (number === 51009)
     return new AccessError(
       409,

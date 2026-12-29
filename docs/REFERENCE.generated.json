@@ -1,6 +1,6 @@
 {
   "version": "2026-12-18",
-  "revision": "ad0d6ff1577824f0",
+  "revision": "a7b31937a1826dcf",
   "basis": "Repository source and migrations; not live introspection",
   "schema": {
     "migrations": [
@@ -156,7 +156,8 @@
       "151_private_file_manifests.sql",
       "152_delete_unlinked_personal_drafts.sql",
       "153_delete_personal_draft_records.sql",
-      "154_certificate_catalogue_review.sql"
+      "154_certificate_catalogue_review.sql",
+      "155_unlisted_skill_claims.sql"
     ],
     "tables": {
       "SchemaMigration": {
@@ -2471,6 +2472,18 @@
             "nullable": true,
             "declaration": "last_used_on date NULL",
             "source": "042_skill_last_used.sql"
+          },
+          "unlisted_type": {
+            "type": "varchar(12)",
+            "nullable": true,
+            "declaration": "unlisted_type varchar(12) NULL",
+            "source": "155_unlisted_skill_claims.sql"
+          },
+          "unlisted_vendor": {
+            "type": "nvarchar(100)",
+            "nullable": true,
+            "declaration": "unlisted_vendor nvarchar(100) NULL",
+            "source": "155_unlisted_skill_claims.sql"
           }
         },
         "pk": [
@@ -2546,6 +2559,10 @@
           {
             "sql": "FOREIGN KEY(account_id,reviewer_id) REFERENCES dbo.AccessPerson(account_id,person_id)",
             "source": "010_skill_claim_reviews.sql"
+          },
+          {
+            "sql": "CONSTRAINT CK_SkillClaim_Identity CHECK( (skill_id IS NOT NULL AND unlisted_type IS NULL AND unlisted_vendor IS NULL) OR (skill_id IS NULL AND status<>'APPROVED' AND unlisted_type IS NOT NULL AND ((unlisted_type='TECHNICAL' AND unlisted_vendor IS NULL) OR (unlisted_type='FUNCTIONAL' AND unlisted_vendor IS NOT NULL AND LEN(TRIM(unlisted_vendor))>0))) )",
+            "source": "155_unlisted_skill_claims.sql"
           }
         ],
         "indexes": [
@@ -2595,6 +2612,28 @@
             ],
             "filter": "INCLUDE(definition_revision) WHERE status='APPROVED'",
             "source": "134_incremental_analytics.sql"
+          },
+          {
+            "name": "UX_SkillClaim_Listed",
+            "unique": true,
+            "columns": [
+              "account_id",
+              "person_id",
+              "skill_id"
+            ],
+            "filter": "WHERE skill_id IS NOT NULL",
+            "source": "155_unlisted_skill_claims.sql"
+          },
+          {
+            "name": "UX_SkillClaim_Unlisted",
+            "unique": true,
+            "columns": [
+              "account_id",
+              "person_id",
+              "skill_name"
+            ],
+            "filter": "WHERE skill_id IS NULL",
+            "source": "155_unlisted_skill_claims.sql"
           }
         ],
         "domain": "Skills & claims"
@@ -9714,6 +9753,12 @@
       "kind": "FUNCTION",
       "signature": "(\n @account uniqueidentifier,@name nvarchar(200),@provider nvarchar(120),@category nvarchar(80)\n) RETURNS varchar(20)",
       "source": "database/migrations/154_certificate_catalogue_review.sql"
+    },
+    {
+      "name": "UnlistedSkillStatus",
+      "kind": "FUNCTION",
+      "signature": "(@account uniqueidentifier,@claim uniqueidentifier)\nRETURNS varchar(20)",
+      "source": "database/migrations/155_unlisted_skill_claims.sql"
     }
   ],
   "groups": {
