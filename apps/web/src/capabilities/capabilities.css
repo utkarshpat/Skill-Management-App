@@ -490,6 +490,10 @@ dialog.form-dialog.cap-approval-confirmation[open] {
   padding: 20px;
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
+.cap-skill-fields > .cap-unlisted-note {
+  grid-column: 1 / -1;
+  margin: 0;
+}
 .cap-related {
   display: flex;
   flex-wrap: wrap;

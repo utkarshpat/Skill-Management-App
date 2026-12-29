@@ -773,62 +773,84 @@ test('personal portfolios fetch only the requested server page and preserve glob
 });
 
 for (const type of ['TECHNICAL', 'FUNCTIONAL']) {
-  test('unlisted skill submission uses the normal approval flow for ' + type, async ({ page }) => {
-    await mockIntake(page);
-    await page.route('**/api/my-skills/catalogue?**', route =>
-      route.fulfill({ json: { skills: [], total: 0, page: 1, pageSize: 12 } }),
-    );
-    const saved: any[] = [];
-    await page.route('**/api/capability-submissions', route => {
-      const body = route.request().postDataJSON();
-      saved.push(body.skills[0]);
-      return route.fulfill({
-        json: {
-          id: body.id,
-          revision: 1,
-          status: 'DRAFT',
-          skills: [{ id: body.skills[0].id, revision: 1 }],
-          certifications: [],
-        },
+  test(
+    'unlisted skill submission uses the normal approval flow for ' + type,
+    async ({ page }, testInfo) => {
+      await mockIntake(page);
+      await page.route('**/api/my-skills/catalogue?**', route =>
+        route.fulfill({ json: { skills: [], total: 0, page: 1, pageSize: 12 } }),
+      );
+      const saved: any[] = [];
+      await page.route('**/api/capability-submissions', route => {
+        const body = route.request().postDataJSON();
+        saved.push(body.skills[0]);
+        return route.fulfill({
+          json: {
+            id: body.id,
+            revision: 1,
+            status: 'DRAFT',
+            skills: [{ id: body.skills[0].id, revision: 1 }],
+            certifications: [],
+          },
+        });
       });
-    });
-    await page.route('**/api/capability-submissions/submit', route =>
-      route.fulfill({
-        json: {
-          id: route.request().postDataJSON().id,
-          revision: 2,
-          status: 'SUBMITTED',
-          skills: [],
-          certifications: [],
-        },
-      }),
-    );
-    await page.goto('/my-skills');
-    await page.getByRole('button', { name: 'Add skill', exact: true }).click();
-    const dialog = page.getByRole('dialog', { name: 'Add skill', exact: true });
-    if (type === 'FUNCTIONAL')
-      await dialog.getByRole('button', { name: 'Functional', exact: true }).click();
-    const button = dialog.getByRole('button', { name: 'Enter an unlisted skill' });
-    await expect(button).toHaveCount(0);
-    await dialog.getByRole('textbox', { name: 'Search related skills' }).fill('Missing skill');
-    await button.click();
-    const skill = page.getByRole('dialog', { name: 'Missing skill' });
-    await expect(skill.getByText(/Your manager must request/)).toBeVisible();
-    if (type === 'FUNCTIONAL') await skill.getByLabel('Vendor').fill('Example');
-    await skill.getByRole('radio', { name: 'Autonomous', exact: true }).check();
-    await skill.getByRole('button', { name: 'Done', exact: true }).click();
-    await dialog.getByRole('button', { name: 'Preview', exact: true }).click();
-    await expect(dialog.getByText(/Your manager must request/)).toBeVisible();
-    await dialog.getByRole('button', { name: 'Submit for approval' }).click();
-    await expect(dialog).toBeHidden();
-    expect(saved).toHaveLength(1);
-    expect(saved[0].skillId).toBe(saved[0].id);
-    expect(saved[0].unlisted).toEqual({
-      name: 'Missing skill',
-      type,
-      vendor: type === 'FUNCTIONAL' ? 'Example' : '',
-    });
-  });
+      await page.route('**/api/capability-submissions/submit', route =>
+        route.fulfill({
+          json: {
+            id: route.request().postDataJSON().id,
+            revision: 2,
+            status: 'SUBMITTED',
+            skills: [],
+            certifications: [],
+          },
+        }),
+      );
+      await page.goto('/my-skills');
+      await page.getByRole('button', { name: 'Add skill', exact: true }).click();
+      const dialog = page.getByRole('dialog', { name: 'Add skill', exact: true });
+      if (type === 'FUNCTIONAL')
+        await dialog.getByRole('button', { name: 'Functional', exact: true }).click();
+      const button = dialog.getByRole('button', { name: 'Enter an unlisted skill' });
+      await expect(button).toHaveCount(0);
+      await dialog.getByRole('textbox', { name: 'Search related skills' }).fill('Missing skill');
+      await button.click();
+      const skill = page.getByRole('dialog', { name: 'Missing skill' });
+      const note = skill.getByText(/Your manager must request/);
+      await expect(note).toBeVisible();
+      const layout = await note.evaluate(node => {
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        const parent = node.parentElement!;
+        const style = getComputedStyle(parent);
+        return {
+          width: node.clientWidth,
+          available:
+            parent.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
+          lines: range.getClientRects().length,
+        };
+      });
+      expect(layout.width).toBeCloseTo(layout.available, 0);
+      if (testInfo.project.name === 'desktop') expect(layout.lines).toBe(1);
+      await testInfo.attach('Unlisted skill', {
+        body: await skill.screenshot(),
+        contentType: 'image/png',
+      });
+      if (type === 'FUNCTIONAL') await skill.getByLabel('Vendor').fill('Example');
+      await skill.getByRole('radio', { name: 'Autonomous', exact: true }).check();
+      await skill.getByRole('button', { name: 'Done', exact: true }).click();
+      await dialog.getByRole('button', { name: 'Preview', exact: true }).click();
+      await expect(dialog.getByText(/Your manager must request/)).toBeVisible();
+      await dialog.getByRole('button', { name: 'Submit for approval' }).click();
+      await expect(dialog).toBeHidden();
+      expect(saved).toHaveLength(1);
+      expect(saved[0].skillId).toBe(saved[0].id);
+      expect(saved[0].unlisted).toEqual({
+        name: 'Missing skill',
+        type,
+        vendor: type === 'FUNCTIONAL' ? 'Example' : '',
+      });
+    },
+  );
 }
 
 test('skill-only preview clears an earlier empty-selection error and submits without a certificate', async ({
