@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import { peopleCriterionLabel } from './people-search-prompt';
 import { useSearchParams } from 'react-router';
 import { organizationKindLabel } from '../organization-labels';
@@ -131,7 +132,10 @@ export function BusinessWorkflows({
   view,
   reviewDraft,
   onReviewClose,
+  actionsContainer,
+  catalogueBulkAction,
   catalogueMode = false,
+  catalogueReviewQueue = false,
   experienceCatalogueAllowed = false,
   experienceRequestsAllowed = false,
 }: {
@@ -139,7 +143,10 @@ export function BusinessWorkflows({
   reviewDraft?: ReviewDraft;
   onReviewClose?: (saved: boolean) => void;
   view: 'amendments' | 'demand';
+  actionsContainer?: HTMLElement | null;
+  catalogueBulkAction?: React.ReactNode;
   catalogueMode?: boolean;
+  catalogueReviewQueue?: boolean;
   experienceCatalogueAllowed?: boolean;
   experienceRequestsAllowed?: boolean;
 }) {
@@ -689,6 +696,47 @@ export function BusinessWorkflows({
     setError('');
     setAmendmentStep(1);
   }
+  const reviewQueue = catalogueReviewQueue && directCatalogue;
+  const actions = reviewQueue ? (
+    <button
+      type="button"
+      className="secondary-button"
+      disabled={!list || busy}
+      onClick={() => setAttempt(n => n + 1)}
+    >
+      <RotateCcw size={15} aria-hidden="true" /> Refresh requests
+    </button>
+  ) : (
+    <>
+      {catalogueBulkAction}
+      <button
+        type="button"
+        className={actionsContainer ? 'admin-primary' : 'primary-button'}
+        disabled={
+          (catalogueMode && !masters) ||
+          (!catalogueMode && !list) ||
+          (view === 'amendments'
+            ? !context.canAmend && !context.canApprove
+            : !context.canDemandCreate)
+        }
+        onClick={() => {
+          start();
+          if (catalogueMode) setAmendmentStep(1);
+        }}
+      >
+        <Plus size={15} aria-hidden="true" />
+        {view === 'amendments'
+          ? catalogueMode
+            ? directCatalogue
+              ? 'Add certification'
+              : 'Request certification'
+            : directCatalogue
+              ? 'Add catalogue entry'
+              : 'New catalogue request'
+          : 'New demand'}
+      </button>
+    </>
+  );
   const overview = (
     <>
       <div className="bo-record-heading">
@@ -697,56 +745,24 @@ export function BusinessWorkflows({
             {catalogueMode
               ? 'Certifications'
               : view === 'amendments'
-                ? 'Catalogue requests'
+                ? reviewQueue
+                  ? 'Catalogue approvals'
+                  : 'Catalogue requests'
                 : 'Demand & matching'}
           </h2>
           <p className="bo-note">
             {view === 'amendments'
-              ? directCatalogue
-                ? 'Add or amend catalogue definitions directly. Personal claims still follow their existing approval process.'
-                : 'Request a catalogue addition or amendment. An authorized administrator decides on it before the catalogue changes.'
+              ? reviewQueue
+                ? 'Review requests for skills, certifications and issuers here. For domain and industry requests, open Domains & industries.'
+                : directCatalogue
+                  ? catalogueMode
+                    ? 'Manage published certifications and their issuers.'
+                    : 'Add or update catalogue entries directly.'
+                  : 'Request a catalogue addition or amendment. An authorized administrator decides on it before the catalogue changes.'
               : 'Match explicit requirements against approved skills and current approved credentials. Missing evidence means “not established”; availability is not assessed.'}
           </p>
         </div>
-        {catalogueMode && directCatalogue && (
-          <button
-            type="button"
-            className="secondary-button"
-            onClick={() => {
-              const next = new URLSearchParams(params);
-              next.delete('tab');
-              next.delete('request');
-              next.set('add', 'skill');
-              setParams(next);
-            }}
-          >
-            Add skill
-          </button>
-        )}
-        <button
-          type="button"
-          className="primary-button"
-          disabled={
-            (catalogueMode && !masters) ||
-            (!catalogueMode && !list) ||
-            (view === 'amendments'
-              ? !context.canAmend && !context.canApprove
-              : !context.canDemandCreate)
-          }
-          onClick={() => {
-            start();
-            if (catalogueMode) setAmendmentStep(1);
-          }}
-        >
-          <Plus size={15} aria-hidden="true" />
-          {view === 'amendments'
-            ? catalogueMode
-              ? directCatalogue
-                ? 'Add certification'
-                : 'Request certification'
-              : 'New catalogue request'
-            : 'New demand'}
-        </button>
+        {actionsContainer ? createPortal(actions, actionsContainer) : actions}
       </div>
       {error && (
         <p className="bo-error" role="alert">
@@ -767,7 +783,7 @@ export function BusinessWorkflows({
       )}
       {catalogueMode && (
         <>
-          <div className="bo-record-filters">
+          <div className="bo-record-filters catalogue-cert-filters">
             <input
               aria-label="Search catalogue certifications"
               placeholder="Search certification or issuer"
@@ -903,7 +919,14 @@ export function BusinessWorkflows({
                 </tr>
               </thead>
               <tbody>
-                {list.rows.map(row =>
+                {(reviewQueue
+                  ? [...list.rows].sort(
+                      (a, b) =>
+                        Number((b as Amendment).status === 'SUBMITTED') -
+                        Number((a as Amendment).status === 'SUBMITTED'),
+                    )
+                  : list.rows
+                ).map(row =>
                   view === 'amendments'
                     ? (() => {
                         const a = row as Amendment;
@@ -926,13 +949,19 @@ export function BusinessWorkflows({
                             </td>
                             <td>{a.employee}</td>
                             <td>
-                              {(
-                                {
-                                  SUBMITTED: 'Pending admin approval',
-                                  APPROVED: 'Approved',
-                                  REJECTED: 'Not approved',
-                                } as Record<string, string>
-                              )[a.status] ?? a.status}
+                              <span
+                                className={
+                                  a.status === 'SUBMITTED' ? 'catalogue-pending' : undefined
+                                }
+                              >
+                                {(
+                                  {
+                                    SUBMITTED: 'Pending admin approval',
+                                    APPROVED: 'Approved',
+                                    REJECTED: 'Not approved',
+                                  } as Record<string, string>
+                                )[a.status] ?? a.status}
+                              </span>
                             </td>
                             <td>
                               <p>
@@ -1053,7 +1082,9 @@ export function BusinessWorkflows({
             {!list.rows.length && (
               <p className="bo-empty">
                 {view === 'amendments'
-                  ? 'No catalogue requests yet. Use New catalogue request to suggest an addition or correction.'
+                  ? reviewQueue
+                    ? 'No catalogue requests awaiting review.'
+                    : 'No catalogue requests yet.'
                   : 'Create a demand to explore explainable matches in your scope.'}
               </p>
             )}

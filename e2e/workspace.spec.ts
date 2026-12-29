@@ -561,7 +561,7 @@ test('amendments: approver starts at type selection and can edit Provider', asyn
     if (new URL(request.url()).pathname === '/api/business/workflow/masters') masterReads++;
   });
   await page.goto('/test/e2e/harness.html?fixture=business');
-  const create = page.getByRole('button', { name: 'New catalogue request' });
+  const create = page.getByRole('button', { name: 'Add catalogue entry' });
   await expect(create).toBeEnabled();
   expect(masterReads).toBe(0);
   await create.click();
@@ -574,29 +574,48 @@ test('amendments: approver starts at type selection and can edit Provider', asyn
   await expect(page.getByText('Update provider: Synthetic issuer')).toBeVisible();
 });
 
-test('catalogue amendments expose skill types and experience terms to the administrator', async ({
-  page,
-}) => {
+test('catalogue tabs share page actions and admins review pending amendments', async ({ page }) => {
   await fixture(page, { role: 'admin' });
-  await page.route('**/api/skills/experience-catalogue', route => {
-    expect(route.request().method()).toBe('POST');
-    expect(route.request().postDataJSON()).toEqual({ kind: 'INDUSTRY', name: 'Retail' });
-    return route.fulfill({ json: { saved: true } });
-  });
-  await page.goto('/skills?tab=amendments');
-  await page.getByRole('button', { name: 'New catalogue request' }).click();
-  const dialog = page.getByRole('dialog');
-  await expect(dialog.getByRole('button', { name: 'Technical skill' })).toBeVisible();
-  await expect(dialog.getByRole('button', { name: 'Work domain' })).toBeVisible();
-  await dialog.getByRole('button', { name: 'Functional skill' }).click();
-  await dialog.getByRole('button', { name: 'Next: entry details' }).click();
-  await expect(dialog.getByLabel('Vendor')).toBeVisible();
-  await dialog.getByRole('button', { name: 'Back', exact: true }).click();
-  await dialog.getByRole('button', { name: 'Industry', exact: true }).click();
-  await dialog.getByRole('button', { name: 'Next: entry details' }).click();
-  await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill('Retail');
-  await dialog.getByRole('button', { name: 'Add term' }).click();
-  await expect(dialog).toHaveCount(0);
+  await page.route('**/api/skills/experience-catalogue', route =>
+    route.fulfill({ json: { terms: [], requests: [], canDecide: true } }),
+  );
+  await page.route('**/api/business/workflow/amendments?**', route =>
+    route.fulfill({
+      json: {
+        page: 1,
+        pageSize: 25,
+        total: 1,
+        canApprove: true,
+        rows: [
+          {
+            id: 'request-1',
+            type: 'SKILL',
+            employee: 'Manager',
+            status: 'SUBMITTED',
+            revision: 1,
+            definition: { name: 'Data Quality' },
+            reason: 'New skill',
+          },
+        ],
+      },
+    }),
+  );
+  await page.goto('/skills');
+  const actions = page.getByRole('group', { name: 'Page actions' });
+  const tabs = page.getByRole('navigation', { name: 'Catalogue sections' });
+  await expect(actions.getByRole('button', { name: 'Add skill' })).toBeVisible();
+  await expect(actions.getByRole('button', { name: 'Add certification' })).toHaveCount(0);
+  await tabs.getByRole('button', { name: 'Certifications' }).click();
+  await expect(actions.getByRole('button', { name: 'Add certification' })).toBeEnabled();
+  await expect(actions.getByRole('button', { name: 'Bulk action' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Add skill' })).toHaveCount(0);
+  await tabs.getByRole('button', { name: 'Domains & industries' }).click();
+  await expect(actions.getByRole('button', { name: 'Add term' })).toBeVisible();
+  await tabs.getByRole('button', { name: 'Amendments' }).click();
+  await expect(actions.getByRole('button', { name: 'Refresh requests' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'New catalogue request' })).toHaveCount(0);
+  await expect(page.getByText('Pending admin approval')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Open approval' })).toBeVisible();
 });
 
 test('the domain catalogue groups searchable terms and places Amendments last', async ({

@@ -181,7 +181,10 @@ test('publisher styles a standard form with AI unavailable and saves the design'
     }),
   );
   await page.goto('/announcements');
-  await page.getByRole('button', { name: 'New announcement' }).click();
+  await page
+    .getByRole('group', { name: 'Page actions' })
+    .getByRole('button', { name: 'New announcement' })
+    .click();
   const dialog = page.locator('dialog.announcement-manager');
   await dialog.getByLabel('Title', { exact: true }).fill('Training registration');
   await dialog.getByRole('button', { name: 'Add field' }).click();

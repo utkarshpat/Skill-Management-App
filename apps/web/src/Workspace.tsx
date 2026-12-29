@@ -390,6 +390,7 @@ export function Workspace({
           {(view !== 'announcements' || (state && permitted)) && (
             <Suspense fallback={null}>
               <Announcements
+                actionsContainer={pageActions}
                 page={view === 'announcements'}
                 onPublishAccess={setCanPublishAnnouncements}
               />

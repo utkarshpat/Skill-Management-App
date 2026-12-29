@@ -264,7 +264,7 @@ test('failed demand preview preserves the draft and a failed save refresh discar
 
 test('catalogue certification creates a new issuer only after explicit review and caches selected skill names', async () => {
   await mount('amendments');
-  await click('New catalogue request');
+  await click('Add catalogue entry');
   await click('Next: entry details');
   await fill('Name', 'Cloud delivery fundamentals');
   await fill('Category', 'Cloud');
@@ -291,7 +291,7 @@ test('catalogue certification creates a new issuer only after explicit review an
 
 test('amendments preview a functional skill with its vendor and shared criteria', async () => {
   await mount('amendments');
-  await click('New catalogue request');
+  await click('Add catalogue entry');
   await click('Functional skill');
   await click('Next: entry details');
   await fill('Name', 'Enterprise Planning');
@@ -310,14 +310,14 @@ test('amendments add a work domain and route industry corrections through catalo
     experienceCatalogueAllowed: true,
     experienceRequestsAllowed: true,
   });
-  await click('New catalogue request');
+  await click('Add catalogue entry');
   await click('Work domain');
   await click('Next: entry details');
   await click('Back');
   await click('Next: entry details');
   await fill('Name', 'Business Analysis');
   await click('Add term');
-  await click('New catalogue request');
+  await click('Add catalogue entry');
   await click('Industry');
   await click('Update an existing entry');
   await click('Next: entry details');
@@ -370,7 +370,7 @@ test('catalogue proposal access alone does not expose experience requests', asyn
 test('archived skill mappings block preview until explicitly removed', async () => {
   archivedMapping = true;
   await mount('amendments');
-  await click('New catalogue request');
+  await click('Add catalogue entry');
   await click('Update an existing entry');
   await fill('Existing certification', 'azure');
   await click('Next: entry details');

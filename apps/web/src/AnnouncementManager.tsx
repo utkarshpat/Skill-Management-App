@@ -11,6 +11,7 @@ import {
   type LocalAnnouncementDraft,
 } from './announcement-local-draft';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Download,
   FileText,
@@ -173,6 +174,7 @@ async function api<T>(url: string, data?: object) {
 }
 
 export function AnnouncementManager({
+  actionsContainer,
   view,
   onViewChange,
   onUpdated,
@@ -184,6 +186,7 @@ export function AnnouncementManager({
   onUpdated: () => void;
   draftTicket?: string;
   children?: ReactNode;
+  actionsContainer?: HTMLElement | null;
 }) {
   const [managementResult, setManagementResult] = useState<{ page: number; value: Management }>();
   const [draft, setDraft] = useState<Draft>();
@@ -802,6 +805,11 @@ export function AnnouncementManager({
       </button>
     </div>
   );
+  const createAction = page === 'list' && Boolean(data?.grants.length) && (
+    <button className="admin-primary" disabled={busy} onClick={() => configure()}>
+      <Plus size={18} aria-hidden="true" /> New announcement
+    </button>
+  );
   return (
     <>
       {page === 'list' && error && (
@@ -831,11 +839,7 @@ export function AnnouncementManager({
           <>
             <div className="announcement-list-toolbar">
               <h3>Your announcements</h3>
-              {Boolean(data?.grants.length) && (
-                <button className="admin-primary" disabled={busy} onClick={() => configure()}>
-                  <Plus size={18} aria-hidden="true" /> New announcement
-                </button>
-              )}
+              {actionsContainer ? createPortal(createAction, actionsContainer) : createAction}
             </div>
             {!data && !error && <p role="status">Loading announcements…</p>}
             {data && !data.grants.length && <p>Publishing access is unavailable.</p>}

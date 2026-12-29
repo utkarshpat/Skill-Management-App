@@ -118,7 +118,27 @@
 }
 .catalogue-section-tabs {
   --bo-accent: var(--accent-ink);
+  margin-bottom: 16px;
 }
-.catalogue-amendment-tab {
-  margin-inline-start: auto;
+.catalogue-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+.catalogue-cert-filters input {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+.catalogue-pending {
+  display: inline-block;
+  border-radius: 8px;
+  background: color-mix(in srgb, #d69a22 15%, var(--surface));
+  color: var(--ink);
+  font-weight: 600;
+  padding: 6px 10px;
+}
+.catalogue-section-tabs + .dx-catalogue {
+  margin-top: 0;
 }

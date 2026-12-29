@@ -332,7 +332,9 @@ function TermDialog({
           <input
             required
             maxLength={100}
-            placeholder={kind === 'DOMAIN' ? 'e.g. Business Analysis or Project Delivery' : undefined}
+            placeholder={
+              kind === 'DOMAIN' ? 'e.g. Business Analysis or Project Delivery' : undefined
+            }
             value={name}
             onChange={e => setName(e.target.value)}
           />
@@ -882,10 +884,19 @@ export function DomainExperienceApprovals() {
     </section>
   );
 }
-export function DomainExperienceCatalogue() {
+export function DomainExperienceCatalogue({
+  actionsContainer,
+}: {
+  actionsContainer?: HTMLElement | null;
+}) {
   const { data, error, refresh } = useExperienceData<ExperienceData>(cataloguePath);
   const [editor, setEditor] = useState<'new' | TermRequest>();
   const [search, setSearch] = useState('');
+  const addTerm = data && (
+    <button type="button" className="admin-primary" onClick={() => setEditor('new')}>
+      <Plus size={16} aria-hidden="true" /> Add term
+    </button>
+  );
   const saved = () => {
     setEditor(undefined);
     refresh();
@@ -895,16 +906,23 @@ export function DomainExperienceCatalogue() {
       <div className="bo-panel">
         <header className="bo-record-heading">
           <h2 className="bo-panel-title">Domain and industry catalogue</h2>
-          {data && (
-            <button type="button" className="primary-button" onClick={() => setEditor('new')}>
-              <Plus size={16} aria-hidden="true" /> Add term
-            </button>
-          )}
+          {actionsContainer ? createPortal(addTerm, actionsContainer) : addTerm}
         </header>
         {!data ? (
           <ReadState {...{ error, refresh }} />
         ) : (
           <>
+            {data.canDecide && !!data.requests?.length && (
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={() =>
+                  document.getElementById('domain-requests')?.scrollIntoView({ block: 'center' })
+                }
+              >
+                Pending domain and industry requests ({data.requests.length})
+              </button>
+            )}
             <label className="dx-catalogue-search">
               <Search size={17} aria-hidden="true" />
               <input
@@ -953,7 +971,7 @@ export function DomainExperienceCatalogue() {
               })}
             </div>
             {data.canDecide && (
-              <section className="dx-catalogue-requests">
+              <section id="domain-requests" className="dx-catalogue-requests">
                 <h3>Pending catalogue requests</h3>
                 {data.requests?.length ? (
                   <ul className="dx-timeline">

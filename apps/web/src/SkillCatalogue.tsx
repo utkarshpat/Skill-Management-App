@@ -115,7 +115,6 @@ export function SkillCatalogue({
           )}
           {amendmentsAllowed && (
             <button
-              className="catalogue-amendment-tab"
               aria-current={amendments && !certifications ? 'page' : undefined}
               onClick={() => {
                 const next = new URLSearchParams(params);
@@ -129,7 +128,7 @@ export function SkillCatalogue({
         </nav>
       )}
       {experience ? (
-        <DomainExperienceCatalogue />
+        <DomainExperienceCatalogue actionsContainer={actionsContainer} />
       ) : amendments ? (
         amendmentError ? (
           <div role="alert" className="access-message">
@@ -143,6 +142,7 @@ export function SkillCatalogue({
           </div>
         ) : context ? (
           <CatalogueAmendments
+            actionsContainer={actionsContainer}
             experienceCatalogueAllowed={experienceCatalogueAllowed}
             experienceRequestsAllowed={experienceRequestsAllowed}
             key={certifications ? 'certifications' : 'amendments'}
@@ -164,11 +164,13 @@ export function SkillCatalogue({
 }
 
 function CatalogueAmendments({
+  actionsContainer,
   certifications,
   context,
   experienceCatalogueAllowed,
   experienceRequestsAllowed,
 }: {
+  actionsContainer: HTMLElement | null;
   certifications: boolean;
   context: BusinessContext;
   experienceCatalogueAllowed: boolean;
@@ -177,18 +179,23 @@ function CatalogueAmendments({
   const [workbookRevision, setWorkbookRevision] = useState(0);
   return (
     <div className="bo-page">
-      {certifications && context.canApprove && (
-        <ExcelBulkActions
-          kind="catalogue"
-          showImport
-          onImported={() => setWorkbookRevision(value => value + 1)}
-        />
-      )}
       <BusinessWorkflows
+        actionsContainer={actionsContainer}
+        catalogueBulkAction={
+          certifications &&
+          context.canApprove && (
+            <ExcelBulkActions
+              kind="catalogue"
+              showImport
+              onImported={() => setWorkbookRevision(value => value + 1)}
+            />
+          )
+        }
         key={workbookRevision}
         context={context}
         view="amendments"
         catalogueMode={certifications}
+        catalogueReviewQueue={!certifications && context.canApprove}
         experienceCatalogueAllowed={experienceCatalogueAllowed}
         experienceRequestsAllowed={experienceRequestsAllowed}
       />
@@ -391,24 +398,10 @@ function SkillDefinitions({
           Add skill
         </button>
       )}
-      {(certificationAccess?.canApprove || certificationAccess?.canAmend) && (
-        <button
-          className="secondary-button"
-          onClick={() => {
-            const next = new URLSearchParams(params);
-            next.set('tab', 'certifications');
-            next.set('add', 'certification');
-            setParams(next);
-          }}
-        >
-          {certificationAccess?.canApprove ? 'Add certification' : 'Request certification'}
-        </button>
-      )}
     </>
   );
   return (
     <>
-      {actionsContainer ? createPortal(actions, actionsContainer) : actions}
       {error && (
         <div className="access-message" role="alert">
           {error}
@@ -428,6 +421,8 @@ function SkillDefinitions({
       )}
       <div className="catalogue-layout">
         <section className="profile-panel catalogue-list" aria-label="Skill catalogue">
+          {!actionsContainer && <div className="catalogue-actions">{actions}</div>}
+          {actionsContainer && createPortal(actions, actionsContainer)}
           <div className="catalogue-filters">
             <label className="list-search">
               <Search size={16} aria-hidden="true" />

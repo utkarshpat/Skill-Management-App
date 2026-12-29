@@ -769,6 +769,7 @@ export function AccessAdmin({
           {(personalPath !== '/announcements' || personalCapabilities?.ownProfile) && (
             <Suspense fallback={null}>
               <Announcements
+                actionsContainer={pageActions}
                 page={personalPath === '/announcements'}
                 onPublishAccess={setCanPublishAnnouncements}
               />

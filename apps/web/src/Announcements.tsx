@@ -35,10 +35,12 @@ function refreshAnnouncements() {
 }
 
 export function Announcements({
+  actionsContainer,
   page = false,
   onPublishAccess,
 }: {
   page?: boolean;
+  actionsContainer?: HTMLElement | null;
   onPublishAccess?: (allowed: boolean) => void;
 }) {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -439,6 +441,7 @@ export function Announcements({
           {feed.canPublish ? (
             <Suspense fallback={<p role="status">Loading your announcements…</p>}>
               <AnnouncementManager
+                actionsContainer={actionsContainer}
                 view={view}
                 onViewChange={setView}
                 onUpdated={refreshAnnouncements}
