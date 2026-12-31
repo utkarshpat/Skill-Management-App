@@ -902,3 +902,50 @@
 [data-theme='dark'] .bo-access-admin .bo-access-assignment:hover {
   background: rgba(17, 135, 138, 0.2);
 }
+.bo-selected-access table,
+.bo-selected-access tbody,
+.bo-selected-access tr,
+.bo-selected-access td {
+  display: block;
+  width: 100%;
+  min-width: 0;
+}
+.bo-selected-access thead {
+  display: none;
+}
+.bo-selected-access tr {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 16px;
+}
+.bo-selected-access td:nth-child(2),
+.bo-selected-access td:nth-child(3) {
+  grid-column: 1/-1;
+}
+.bo-selected-access td:nth-child(2) {
+  background: var(--bo-accent-tint);
+  border-radius: 12px;
+}
+.bo-selected-access td:nth-child(2)::before {
+  content: 'Automatic access';
+  font-size: 0.85em;
+}
+.bo-selected-access td:last-child {
+  grid-column: 2;
+  grid-row: 1;
+}
+.bo-selected-access td:last-child button {
+  background: var(--ink);
+  color: var(--surface);
+}
+.bo-access-admin details summary {
+  cursor: pointer;
+}
+.bo-access-admin .bo-access-assignment {
+  flex-wrap: wrap;
+}
+.bo-access-admin .bo-assignment-inactive,
+.bo-access-admin .bo-assignment-expired {
+  background: #e9edf1;
+  color: #43536a;
+}
